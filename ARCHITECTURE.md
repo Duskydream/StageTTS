@@ -227,6 +227,8 @@
 | `POST` | `/api/projects/{project_id}/reanalyze-acoustics` | 刷新声学/情绪缓存（含已配置的本地 SER），供旧项目享受最新情绪路由 | — | `ReanalyzeAcousticsResponse` |
 | `POST` | `/api/projects/{project_id}/verify-speakers` | 用捆绑 ERes2NetV2 声纹模型复核说话人归属、参考音纯度与过度拆分（低置信片段标待校对） | `SpeakerVerifyRequest` | `SpeakerVerifyResponse` |
 | `GET` | `/api/projects/{project_id}/metrics` | 项目质量看板：切分、时长贴合、音频健康、源音频留白分析（真实提前说完 vs 自然留白）、参考覆盖与问题统计 | — | `ProjectMetricsResponse` |
+| `GET` | `/api/projects/{project_id}/activity?since_seq=N` | 项目统一运行时间线（解析/翻译/合成/微调/质检/重切/导出全阶段，后端权威、进程内存环形缓冲 400 条）；`since_seq` 增量拉取 | — | `ActivityLogResponse` |
+| `GET` | `/api/projects/{project_id}/activity/stream` | SSE 实时推送活动时间线；断线重连带 `since_seq` 无损续传。前端打开项目即自动恢复历史日志，关闭前端/退出项目不再丢进度 | — | SSE |
 | `GET` | `/api/projects/{project_id}/subtitles` | 导出当前剧本的 ASS 字幕文件（`layout=target\|bilingual`） | Query: `layout` | UTF-8-SIG ASS 文本 |
 | `GET` | `/api/export/dirs` | 获取工作区与本机推荐导出目录（视频/下载/桌面） | — | `ExportDirsResponse` |
 | `POST` | `/api/projects/{project_id}/render` | `pydub` 拼轨 + 四轨独立混音/自动闪避 + FFmpeg 导出成片，支持自定义文件名/本机目录落盘、ASS 硬字幕与外挂 ASS 字幕 | `RenderRequest` | `RenderResponse` |

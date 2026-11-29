@@ -483,6 +483,60 @@ export function fetchProjectMetrics(projectId: string): Promise<ProjectMetricsRe
   );
 }
 
+export type ActivityLogResponse = components["schemas"]["ActivityLogResponse"];
+
+/** 拉取项目运行时间线（sinceSeq>0 为增量）；前端关闭后重开用它恢复历史。 */
+export function fetchProjectActivity(
+  projectId: string,
+  sinceSeq = 0,
+  limit = 400,
+): Promise<ActivityLogResponse> {
+  return unwrap(
+    apiClient.GET("/api/projects/{project_id}/activity", {
+      params: { path: { project_id: projectId }, query: { since_seq: sinceSeq, limit } },
+      cache: "no-store",
+    }),
+  );
+}
+
+/**
+ * 通过 SSE 实时订阅项目活动时间线，返回关闭订阅的清理函数。
+ * EventSource 原生自动重连：后端空闲时会主动关流，浏览器会自行重连，
+ * 因此这里**不**在 onerror 里 close（否则将永久退化为轮询）。断线重连
+ * 仍用同一 sinceSeq，服务端按 seq 去重，不会重复或丢日志。
+ */
+export function subscribeProjectActivity(
+  projectId: string,
+  handlers: {
+    onUpdate: (data: ActivityLogResponse) => void;
+    onOpen?: () => void;
+    onError?: () => void;
+  },
+  sinceSeq = 0,
+): () => void {
+  if (typeof EventSource === "undefined") {
+    handlers.onError?.();
+    return () => {};
+  }
+  const url = `/api/projects/${encodeURIComponent(projectId)}/activity/stream${sinceSeq > 0 ? `?since_seq=${sinceSeq}` : ""}`;
+  const source = new EventSource(url);
+  source.onopen = () => handlers.onOpen?.();
+  source.onmessage = (event) => {
+    try {
+      handlers.onUpdate(JSON.parse(event.data) as ActivityLogResponse);
+    } catch {
+      // ignore malformed SSE chunk
+    }
+  };
+  source.onerror = () => {
+    // 让 EventSource 自行重连；仅通知调用方（用于判断是否需要轮询兜底）。
+    handlers.onError?.();
+  };
+  return () => {
+    source.close();
+  };
+}
+
 export function sendAgentChat(
   projectId: string,
   message: string,

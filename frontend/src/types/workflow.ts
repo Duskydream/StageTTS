@@ -74,4 +74,8 @@ export interface PipelineLogEntry {
   env: EnvBadge | "system";
   message: string;
   level: "info" | "success" | "warn" | "error";
+  /** 后端活动序号；本地即时日志为 null。用于增量合并去重。 */
+  seq?: number | null;
+  /** 后端阶段标签（parse/translate/synthesize/finetune/qa/segment/export）。 */
+  stage?: string | null;
 }

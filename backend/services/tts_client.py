@@ -724,8 +724,18 @@ def synthesize_segments_grouped(
             weight_scope(session, errors) as default_weights,
         ):
             tmp_dir = Path(tmp_name)
+            from backend.services.activity_log import log_activity
+
+            total_planned = sum(len(group) for group in eligible_groups.values())
+            done_count = 0
             for speaker, segs in eligible_groups.items():
                 character = script.characters.get(speaker)
+                speaker_name = character.display_name if character else speaker
+                log_activity(
+                    script.project_id, "synthesize",
+                    f"开始合成角色「{speaker_name}」{len(segs)} 句"
+                    f"{'（微调权重）' if character and (character.gpt_weights or character.sovits_weights) else ''}",
+                )
                 if engine == "gpt_sovits":
                     try:
                         _switch_weights(
@@ -866,5 +876,10 @@ def synthesize_segments_grouped(
                     seg.applied_speed_factor = seg.speed_factor
                     seg.status = "ready"
                     synthesized_ids.append(seg.id)
+                    done_count += 1
+                    log_activity(
+                        script.project_id, "synthesize",
+                        f"[{done_count}/{total_planned}] #{seg.id} 完成（{actual_duration:.1f}s）",
+                    )
 
     return synthesized_ids, errors

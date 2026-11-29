@@ -61,6 +61,7 @@ from backend.schemas import (
     ParseStatusResponse,
     ProjectListResponse,
     ProjectMetricsResponse,
+    ActivityLogResponse,
     ProjectMode,
     ProjectScript,
     ReanalyzeAcousticsResponse,
@@ -493,6 +494,14 @@ def start_character_finetune(
     req: FinetuneStartRequest | None = None,
 ) -> FinetuneJobStatus:
     safe_id = _validate_project_id(project_id)
+    from backend.services.activity_log import begin_stage
+
+    try:
+        display = load_project_script(safe_id).characters.get(speaker)
+        speaker_label = display.display_name if display and display.display_name else speaker
+    except (FileNotFoundError, ValueError):
+        speaker_label = speaker
+    begin_stage(safe_id, "finetune", f"角色「{speaker_label}」微调已启动（数据准备→SoVITS→GPT）")
     return start_finetune_job(safe_id, speaker, req or FinetuneStartRequest())
 
 
@@ -525,50 +534,64 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
         batch_errors: list[str] = []
         natural_polish = bool(req.natural_polish) if req is not None else False
         web_search = bool(req.web_search) if req is not None else False
-        translator_client = create_openai_client()
-        director_client = create_director_client(translator_client)
-        translated = translate_script(
-            candidate,
-            translator_client,
-            errors=batch_errors,
-            enable_analysis=natural_polish or web_search,
-            enable_polish=natural_polish,
-            enable_web_search=web_search,
-            director_client=director_client,
+        from backend.services.activity_log import begin_stage, end_stage, log_activity
+
+        begin_stage(safe_id, "translate", f"开始翻译 {len(eligible)} 条台词（润色={'开' if natural_polish else '关'}，联网={'开' if web_search else '关'}）")
+        try:
+            translator_client = create_openai_client()
+            director_client = create_director_client(translator_client)
+            translated = translate_script(
+                candidate,
+                translator_client,
+                errors=batch_errors,
+                log=lambda msg: log_activity(safe_id, "translate", msg),
+                enable_analysis=natural_polish or web_search,
+                enable_polish=natural_polish,
+                enable_web_search=web_search,
+                director_client=director_client,
+            )
+            successful = set(translated) & eligible
+            if not successful:
+                detail = batch_errors[0] if batch_errors else "LLM 未返回任何合法译文，请检查模型配置后重试"
+                raise LLMServiceError(f"台词重译失败：{detail}")
+
+            for spk, candidate_char in candidate.characters.items():
+                if spk in script.characters and not (script.characters[spk].speaking_style or "").strip():
+                    if (candidate_char.speaking_style or "").strip():
+                        script.characters[spk].speaking_style = candidate_char.speaking_style.strip()
+            for term, mapped in candidate.glossary.items():
+                if isinstance(term, str) and isinstance(mapped, str) and term.strip() and mapped.strip():
+                    if term not in script.glossary:
+                        script.glossary[term] = mapped
+            if candidate.show_bible:
+                script.show_bible = candidate.show_bible
+
+            candidates = {seg.id: seg for seg in candidate.segments}
+            for seg in script.segments:
+                if seg.id not in successful:
+                    continue
+                result = candidates[seg.id]
+                before_audio = (seg.target_text, seg.target_lang, seg.emotion, seg.keep_original)
+                seg.target_text = result.target_text
+                seg.target_lang = result.target_lang
+                seg.emotion = result.emotion
+                seg.action = result.action
+                seg.keep_original = result.keep_original
+                if (seg.target_text, seg.target_lang, seg.emotion, seg.keep_original) != before_audio:
+                    seg.invalidate_audio()
+            missing = eligible - successful
+            if missing and not batch_errors:
+                batch_errors.append("以下片段未返回合法译文，已保留旧文本/语种/音频：" + ", ".join(f"#{item}" for item in sorted(missing)))
+            save_project_script(script)
+        except Exception as exc:
+            end_stage(safe_id, "translate", f"翻译失败：{str(exc)[:200]}", "error")
+            raise
+        end_stage(
+            safe_id, "translate",
+            f"翻译完成：{len(successful)} 条更新，{len(missing)} 条保留原文"
+            + (f"，{len(batch_errors)} 条异常" if batch_errors else ""),
+            "warn" if batch_errors else "success",
         )
-        successful = set(translated) & eligible
-        if not successful:
-            detail = batch_errors[0] if batch_errors else "LLM 未返回任何合法译文，请检查模型配置后重试"
-            raise LLMServiceError(f"台词重译失败：{detail}")
-
-        for spk, candidate_char in candidate.characters.items():
-            if spk in script.characters and not (script.characters[spk].speaking_style or "").strip():
-                if (candidate_char.speaking_style or "").strip():
-                    script.characters[spk].speaking_style = candidate_char.speaking_style.strip()
-        for term, mapped in candidate.glossary.items():
-            if isinstance(term, str) and isinstance(mapped, str) and term.strip() and mapped.strip():
-                if term not in script.glossary:
-                    script.glossary[term] = mapped
-        if candidate.show_bible:
-            script.show_bible = candidate.show_bible
-
-        candidates = {seg.id: seg for seg in candidate.segments}
-        for seg in script.segments:
-            if seg.id not in successful:
-                continue
-            result = candidates[seg.id]
-            before_audio = (seg.target_text, seg.target_lang, seg.emotion, seg.keep_original)
-            seg.target_text = result.target_text
-            seg.target_lang = result.target_lang
-            seg.emotion = result.emotion
-            seg.action = result.action
-            seg.keep_original = result.keep_original
-            if (seg.target_text, seg.target_lang, seg.emotion, seg.keep_original) != before_audio:
-                seg.invalidate_audio()
-        missing = eligible - successful
-        if missing and not batch_errors:
-            batch_errors.append("以下片段未返回合法译文，已保留旧文本/语种/音频：" + ", ".join(f"#{item}" for item in sorted(missing)))
-        save_project_script(script)
         return TranslationResponse(
             script=script,
             translated_ids=sorted(successful),
@@ -775,10 +798,19 @@ def analyze_project_source(project_id: str, req: PerformanceAnalysisRequest) -> 
 def synthesize_project_segments(project_id: str, req: SynthesizeRequest) -> SynthesizeResponse:
     """分组配音并执行双向时长闭环（可选自动 Agent 质检调优），返回最终剧本和仍偏离时间槽的片段。"""
     safe_id = _validate_project_id(project_id)
-    result = synthesize_project(safe_id, req.segment_ids)
+    from backend.services.activity_log import begin_stage, end_stage
+
+    scope = "全部待合成" if req.segment_ids is None else f"{len(req.segment_ids)} 句"
+    begin_stage(safe_id, "synthesize", f"开始配音合成（范围：{scope}）")
+    try:
+        result = synthesize_project(safe_id, req.segment_ids)
+    except Exception as exc:
+        end_stage(safe_id, "synthesize", f"合成失败：{str(exc)[:200]}", "error")
+        raise
     if req.auto_agent_qa:
         from backend.services.synthesis import _check_duration
 
+        begin_stage(safe_id, "qa", "导演 Agent 自动质检（最多 2 轮）")
         qa_res = run_auto_qa_loop(safe_id, max_rounds=2, auto_synthesize=True)
         merged_synth = sorted(set(result.synthesized_ids) | set(qa_res.synthesized_ids))
         refreshed_overflow = [
@@ -795,6 +827,13 @@ def synthesize_project_segments(project_id: str, req: SynthesizeRequest) -> Synt
             qa_summary=qa_res.reply,
             script=qa_res.script,
         )
+        end_stage(safe_id, "qa", "质检完成")
+    end_stage(
+        safe_id, "synthesize",
+        f"合成完成：{len(result.synthesized_ids)} 句就绪"
+        + (f"，{len(result.errors)} 条异常" if result.errors else ""),
+        "warn" if result.errors else "success",
+    )
     return result
 
 
@@ -803,11 +842,20 @@ def agent_auto_qa(project_id: str, req: AgentAutoQaRequest | None = None) -> Age
     """触发全片自主 Agent 体检与局部调优闭环。"""
     safe_id = _validate_project_id(project_id)
     opts = req or AgentAutoQaRequest()
-    return run_auto_qa_loop(
-        safe_id,
-        max_rounds=opts.max_rounds,
-        auto_synthesize=opts.auto_synthesize,
-    )
+    from backend.services.activity_log import begin_stage, end_stage
+
+    begin_stage(safe_id, "qa", f"导演 Agent 自主体检（最多 {opts.max_rounds} 轮）")
+    try:
+        result = run_auto_qa_loop(
+            safe_id,
+            max_rounds=opts.max_rounds,
+            auto_synthesize=opts.auto_synthesize,
+        )
+    except Exception as exc:
+        end_stage(safe_id, "qa", f"体检失败：{str(exc)[:200]}", "error")
+        raise
+    end_stage(safe_id, "qa", f"体检完成：{result.reply[:160] if result.reply else '无重大问题'}")
+    return result
 
 
 @app.post("/api/projects/{project_id}/re-refine", response_model=ReRefineResponse)
@@ -817,7 +865,15 @@ def re_refine_project_endpoint(project_id: str, req: ReRefineRequest | None = No
 
     safe_id = _validate_project_id(project_id)
     opts = req or ReRefineRequest()
+    from backend.services.activity_log import begin_stage, end_stage
+
+    begin_stage(safe_id, "segment", "按最新声学算法重新切分…")
     result = re_refine_project(safe_id, dry_run=opts.dry_run)
+    end_stage(
+        safe_id, "segment",
+        f"重切完成：{result.before_count}→{result.after_count} 句，{len(result.invalidated_ids)} 句待重合成"
+        + ("（预览未落盘）" if opts.dry_run else ""),
+    )
     return ReRefineResponse(
         project_id=safe_id,
         before_count=result.before_count,
@@ -837,24 +893,33 @@ def reanalyze_project_acoustics(project_id: str) -> ReanalyzeAcousticsResponse:
     from backend.services.emotion_routing import extract_segment_acoustics
 
     safe_id = _validate_project_id(project_id)
-    with project_task_guard(safe_id):
-        script = load_project_script(safe_id)
-        cache = None
-        if script.media.vocals_wav:
-            try:
-                project_dir = (config.WORKSPACE_DIR / safe_id).resolve()
-                cache = project_dir / "references" / "_acoustic_hints_v2.json"
-            except ValueError:
-                cache = None
-        if cache is not None and cache.is_file():
-            cache.unlink(missing_ok=True)
-        hints = extract_segment_acoustics(script, use_ser=True, allow_gpu_ser=False)
-        return ReanalyzeAcousticsResponse(
-            project_id=safe_id,
-            analyzed_segments=len(hints),
-            ser_active=any(h.get("ser_top") for h in hints.values()),
-            script=load_project_script(safe_id),
-        )
+    from backend.services.activity_log import begin_stage, end_stage
+
+    begin_stage(safe_id, "analyze", "重新分析声学特征与情绪路由…")
+    try:
+        with project_task_guard(safe_id):
+            script = load_project_script(safe_id)
+            cache = None
+            if script.media.vocals_wav:
+                try:
+                    project_dir = (config.WORKSPACE_DIR / safe_id).resolve()
+                    cache = project_dir / "references" / "_acoustic_hints_v2.json"
+                except ValueError:
+                    cache = None
+            if cache is not None and cache.is_file():
+                cache.unlink(missing_ok=True)
+            hints = extract_segment_acoustics(script, use_ser=True, allow_gpu_ser=False)
+            response = ReanalyzeAcousticsResponse(
+                project_id=safe_id,
+                analyzed_segments=len(hints),
+                ser_active=any(h.get("ser_top") for h in hints.values()),
+                script=load_project_script(safe_id),
+            )
+    except Exception as exc:
+        end_stage(safe_id, "analyze", f"声学分析失败：{str(exc)[:200]}", "error")
+        raise
+    end_stage(safe_id, "analyze", f"声学分析完成：{response.analyzed_segments} 句")
+    return response
 
 
 @app.post("/api/projects/{project_id}/verify-speakers", response_model=SpeakerVerifyResponse)
@@ -864,8 +929,23 @@ def verify_project_speakers(project_id: str, req: SpeakerVerifyRequest | None = 
 
     safe_id = _validate_project_id(project_id)
     opts = req or SpeakerVerifyRequest()
+    from backend.services.activity_log import begin_stage, end_stage
+
+    begin_stage(safe_id, "verify", "声纹校验启动（ERes2NetV2 复核说话人标签与参考音纯度）")
     with project_task_guard(safe_id):
-        return run_verify(safe_id, segment_ids=opts.segment_ids, mark_review=opts.mark_review)
+        try:
+            result = run_verify(safe_id, segment_ids=opts.segment_ids, mark_review=opts.mark_review)
+        except Exception as exc:
+            end_stage(safe_id, "verify", f"声纹校验失败：{str(exc)[:200]}", "error")
+            raise
+    if result.marked_review_ids or result.errors:
+        verify_msg = f"声纹校验完成：{len(result.marked_review_ids)} 句标记待复核"
+        if result.errors:
+            verify_msg += f"，{len(result.errors)} 条异常"
+        end_stage(safe_id, "verify", verify_msg, "warn")
+    else:
+        end_stage(safe_id, "verify", "声纹校验完成：无异常")
+    return result
 
 
 @app.get("/api/projects/{project_id}/metrics", response_model=ProjectMetricsResponse)
@@ -952,9 +1032,11 @@ def get_export_dirs() -> ExportDirsResponse:
 def render_project_video(project_id: str, req: RenderRequest) -> RenderResponse:
     """执行 pydub 毫秒拼轨与 FFmpeg 混音封装，导出 output.mp4（或虚拟舞台音频）。"""
     safe_id = _validate_project_id(project_id)
-    return RenderResponse(
-        project_id=safe_id,
-        **render_final_video(
+    from backend.services.activity_log import begin_stage, end_stage
+
+    begin_stage(safe_id, "export", "开始导出成片（拼轨/混音/字幕烧录/封装）")
+    try:
+        rendered = render_final_video(
             safe_id,
             burn_watermark=req.burn_watermark,
             burn_subtitles=req.burn_subtitles,
@@ -963,5 +1045,54 @@ def render_project_video(project_id: str, req: RenderRequest) -> RenderResponse:
             auto_fit_overflow=req.auto_fit_overflow,
             output_filename=req.output_filename,
             output_dir=req.output_dir,
-        ),
+        )
+    except Exception as exc:
+        end_stage(safe_id, "export", f"导出失败：{str(exc)[:200]}", "error")
+        raise
+    end_stage(safe_id, "export", f"导出完成：{rendered.get('output_path') or 'output.mp4'}")
+    return RenderResponse(project_id=safe_id, **rendered)
+
+
+# ---------------------------------------------------------------------------
+# 项目统一活动日志（后端权威）：前端关闭/刷新/退出项目后可恢复「跑到哪了」
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/projects/{project_id}/activity", response_model=ActivityLogResponse)
+def get_project_activity(project_id: str, since_seq: int = 0, limit: int = 400) -> ActivityLogResponse:
+    """查询项目运行时间线；since_seq>0 时仅返回增量条目（供轮询/恢复）。"""
+    safe_id = _validate_project_id(project_id)
+    from backend.services.activity_log import get_activity
+
+    data = get_activity(safe_id, since_seq, limit=min(max(limit, 1), 400))
+    return ActivityLogResponse(**data)
+
+
+@app.get("/api/projects/{project_id}/activity/stream")
+async def stream_project_activity(project_id: str, since_seq: int = 0, request: Request = None) -> StreamingResponse:
+    """SSE 实时推送项目活动时间线；断线重连带 since_seq 可无损续传。"""
+    safe_id = _validate_project_id(project_id)
+    from backend.services.activity_log import get_activity
+
+    async def event_generator() -> AsyncIterator[str]:
+        cursor = since_seq
+        idle_ticks = 0
+        # 最长保持 30 分钟或空闲 90 秒无新日志即关闭（前端可重连）
+        while not (request is not None and await request.is_disconnected()):
+            data = get_activity(safe_id, cursor)
+            entries = data["entries"]
+            if entries:
+                cursor = data["last_seq"]
+                idle_ticks = 0
+                yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+            else:
+                idle_ticks += 1
+                if idle_ticks >= 225 or data.get("running_stage") is None and idle_ticks >= 45:
+                    break
+            await asyncio.sleep(0.4)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -676,10 +676,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Activity
+         * @description 查询项目运行时间线；since_seq>0 时仅返回增量条目（供轮询/恢复）。
+         */
+        get: operations["get_project_activity_api_projects__project_id__activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/activity/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Project Activity
+         * @description SSE 实时推送项目活动时间线；断线重连带 since_seq 可无损续传。
+         */
+        get: operations["stream_project_activity_api_projects__project_id__activity_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActivityEntry
+         * @description 项目统一活动时间线的一条日志。
+         */
+        ActivityEntry: {
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: number;
+            /**
+             * Stage
+             * @description parse/translate/synthesize/finetune/qa/segment/export/system
+             */
+            stage: string;
+            /**
+             * Level
+             * @default info
+             */
+            level: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ActivityLogResponse
+         * @description 后端权威的项目运行日志：前端关闭后重开可恢复「跑到哪了」。
+         */
+        ActivityLogResponse: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Running Stage
+             * @description 当前正在执行的阶段，空闲为 null
+             */
+            running_stage?: string | null;
+            /**
+             * Last Seq
+             * @description 最新日志序号，前端用 since_seq 增量拉取
+             */
+            last_seq: number;
+            /** Entries */
+            entries?: components["schemas"]["ActivityEntry"][];
+            /** Updated At */
+            updated_at: number;
+        };
         /**
          * AgentAutoQaRequest
          * @description 触发全片 Agent 自动诊断与调优闭环请求。
@@ -3734,6 +3818,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_activity_api_projects__project_id__activity_get: {
+        parameters: {
+            query?: {
+                since_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_project_activity_api_projects__project_id__activity_stream_get: {
+        parameters: {
+            query?: {
+                since_seq?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

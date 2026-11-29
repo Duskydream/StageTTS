@@ -125,6 +125,12 @@ def _append_log(project_id: str, line: str, *, stage: str | None = None, progres
         if cleaned:
             job.logs = [*job.logs, cleaned[:240]][-80:]
         job.updated_at = time.time()
+    if cleaned:
+        # 汇入项目统一活动时间线，前端关闭后重开仍可恢复微调进度
+        from backend.services.activity_log import log_activity
+
+        level = "error" if ("失败" in cleaned or "ERROR" in cleaned) else "info"
+        log_activity(project_id, "finetune", cleaned, level)
 
 
 def has_active_finetune_job() -> bool:
@@ -801,6 +807,13 @@ def _execute_pipeline_steps(
             job.logs = [*job.logs, f"微调完成：GPT={gpt_label}，SoVITS={sovits_rel_path}"][-80:]
             job.updated_at = time.time()
 
+    from backend.services.activity_log import end_stage
+
+    end_stage(
+        project_id, "finetune",
+        f"微调完成并绑定权重：SoVITS={sovits_rel_path}",
+    )
+
 
 def start_finetune_job(
     project_id: str,
@@ -855,6 +868,9 @@ def start_finetune_job(
                             job.error = str(exc)
                             job.logs = [*job.logs, f"微调失败：{exc}"][-80:]
                             job.updated_at = time.time()
+                    from backend.services.activity_log import end_stage
+
+                    end_stage(project_id, "finetune", f"微调失败：{str(exc)[:200]}", "error")
 
         worker = threading.Thread(target=_runner, name=f"gsv-finetune-{project_id}", daemon=True)
         worker.start()

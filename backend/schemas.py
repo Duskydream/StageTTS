@@ -620,6 +620,26 @@ class SpeakerVerifyResponse(BaseModel):
     script: Optional[ProjectScript] = None
 
 
+class ActivityEntry(BaseModel):
+    """项目统一活动时间线的一条日志。"""
+
+    seq: int
+    ts: float
+    stage: str = Field(description="parse/translate/synthesize/finetune/qa/segment/export/system")
+    level: str = Field(default="info", pattern="^(info|success|warn|error)$")
+    message: str
+
+
+class ActivityLogResponse(BaseModel):
+    """后端权威的项目运行日志：前端关闭后重开可恢复「跑到哪了」。"""
+
+    project_id: str
+    running_stage: Optional[str] = Field(default=None, description="当前正在执行的阶段，空闲为 null")
+    last_seq: int = Field(description="最新日志序号，前端用 since_seq 增量拉取")
+    entries: List[ActivityEntry] = Field(default_factory=list)
+    updated_at: float
+
+
 class ProjectMetricsResponse(BaseModel):
     """项目质量看板：切分、时长贴合、音频健康、参考覆盖与问题统计。"""
 

@@ -8,12 +8,15 @@ import {
 } from "@xyflow/react";
 import { create } from "zustand";
 import {
+  type ActivityLogResponse,
   type ParseStatusResponse,
   fetchParseStatus,
+  fetchProjectActivity,
   parseProjectMedia,
   renderVideo,
   saveProjectScript,
   subscribeParseStatus,
+  subscribeProjectActivity,
   synthesizeSegments,
   translateProject,
 } from "../services/api";
@@ -28,7 +31,7 @@ import type {
   StageNodeData,
   WorkspacePreset,
 } from "../types/workflow";
-import { pipelineStartForNode, pipelineNodeHint, type PipelineStartStep } from "../types/workflow";
+import { type PipelineStartStep, pipelineNodeHint, pipelineStartForNode } from "../types/workflow";
 import { synthesisIssues } from "../utils/synthesisIssues";
 import { useProjectStore } from "./useProjectStore";
 
@@ -84,7 +87,11 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
         inputs: [{ id: "in-vocals", label: "对白", type: "AUDIO" }],
         outputs: [{ id: "out-turns", label: "句段", type: "SEGMENTS" }],
         summary: "BF16 · ≤90m",
-        params: { model: "OpenMOSS-Team/MOSS-Transcribe-Diarize", precision: "bfloat16", max_audio_seconds: 5400 },
+        params: {
+          model: "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+          precision: "bfloat16",
+          max_audio_seconds: 5400,
+        },
       },
     },
     {
@@ -260,12 +267,17 @@ const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   webSearch: false,
 };
 
-export function workflowPreflight(script: ProjectScript, config: PipelineConfig & { startStep: PipelineStartStep }, parseOnly: boolean): string | null {
+export function workflowPreflight(
+  script: ProjectScript,
+  config: PipelineConfig & { startStep: PipelineStartStep },
+  parseOnly: boolean,
+): string | null {
   if (parseOnly && config.startStep !== "parse" && config.startStep !== "translate") {
     return "仅生成剧本支持从媒体解析或翻译开始；合成/导出请使用「运行后续管线」。";
   }
   if (config.startStep === "parse") {
-    if (!script.media.source_video && !script.media.vocals_wav) return "项目缺少输入媒体，请先导入音视频。";
+    if (!script.media.source_video && !script.media.vocals_wav)
+      return "项目缺少输入媒体，请先导入音视频。";
     return null;
   }
   if (!script.segments.length) return "项目没有对白片段，请先从媒体解析开始。";
@@ -274,22 +286,35 @@ export function workflowPreflight(script: ProjectScript, config: PipelineConfig 
   }
   if (config.startStep === "synthesize") {
     const empty = script.segments.filter((seg) => !seg.keep_original && !seg.target_text.trim());
-    if (empty.length) return `片段 ${empty.map((seg) => seg.id).join("、")} 缺少译文，请先翻译或填写目标台词。`;
-    const unchanged = script.segments.filter((seg) => !seg.keep_original && seg.target_text.trim() === seg.orig_text.trim()
-      && (!script.source_lang || seg.target_lang !== script.source_lang));
-    if (unchanged.length) return `片段 ${unchanged.map((seg) => seg.id).join("、")} 仍为源台词，无法确认已翻译；请先从翻译开始。`;
-    if (!parseOnly && script.mode === "video_dubbing" && !script.media.source_video) return "缺少源视频，无法执行后续成片导出。";
+    if (empty.length)
+      return `片段 ${empty.map((seg) => seg.id).join("、")} 缺少译文，请先翻译或填写目标台词。`;
+    const unchanged = script.segments.filter(
+      (seg) =>
+        !seg.keep_original &&
+        seg.target_text.trim() === seg.orig_text.trim() &&
+        (!script.source_lang || seg.target_lang !== script.source_lang),
+    );
+    if (unchanged.length)
+      return `片段 ${unchanged.map((seg) => seg.id).join("、")} 仍为源台词，无法确认已翻译；请先从翻译开始。`;
+    if (!parseOnly && script.mode === "video_dubbing" && !script.media.source_video)
+      return "缺少源视频，无法执行后续成片导出。";
   }
   if (config.startStep === "render") return renderPreflight(script);
-  if (!parseOnly && script.mode === "video_dubbing" && !script.media.source_video) return "缺少源视频；可选择「仅生成剧本」完成翻译。";
+  if (!parseOnly && script.mode === "video_dubbing" && !script.media.source_video)
+    return "缺少源视频；可选择「仅生成剧本」完成翻译。";
   return null;
 }
 
 function renderPreflight(script: ProjectScript): string | null {
-  if (script.mode === "video_dubbing" && !script.media.source_video) return "缺少源视频，无法导出成片。";
-  if (script.segments.some((seg) => seg.keep_original) && !script.media.vocals_wav) return "保留原声片段缺少对白音轨，无法导出。";
-  const missing = script.segments.filter((seg) => !seg.keep_original && (seg.status !== "ready" || !seg.tts_wav));
-  if (missing.length) return `片段 ${missing.map((seg) => seg.id).join("、")} 配音尚未就绪，已阻止导出；请先完成语音合成。`;
+  if (script.mode === "video_dubbing" && !script.media.source_video)
+    return "缺少源视频，无法导出成片。";
+  if (script.segments.some((seg) => seg.keep_original) && !script.media.vocals_wav)
+    return "保留原声片段缺少对白音轨，无法导出。";
+  const missing = script.segments.filter(
+    (seg) => !seg.keep_original && (seg.status !== "ready" || !seg.tts_wav),
+  );
+  if (missing.length)
+    return `片段 ${missing.map((seg) => seg.id).join("、")} 配音尚未就绪，已阻止导出；请先完成语音合成。`;
   return null;
 }
 
@@ -310,6 +335,12 @@ interface WorkflowState {
   resumePipeline: () => void;
   stopPipeline: () => void;
   pipelineLogs: PipelineLogEntry[];
+  /** 当前正在执行的后端阶段（parse/translate/synthesize/finetune/qa/segment/export），空闲为 null。 */
+  activityRunningStage: string | null;
+  /** 已订阅活动日志的项目；切换项目时会重置时间线。 */
+  activityProjectId: string | null;
+  /** 恢复/订阅后端权威活动日志（含历史），返回清理函数。 */
+  syncActivityFromBackend: (projectId: string) => Promise<() => void>;
 
   setWorkspacePreset: (preset: WorkspacePreset) => void;
   setCenterTab: (tab: CenterViewTab) => void;
@@ -333,6 +364,47 @@ interface WorkflowState {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** 后端活动日志条目上限：覆盖一次完整长流程（解析+翻译+逐句合成）。 */
+const MAX_LOG_ENTRIES = 400;
+
+const ACTIVITY_ENV: Record<string, PipelineLogEntry["env"]> = {
+  parse: "env_parse",
+  synthesize: "env_tts",
+  finetune: "env_tts",
+  translate: "env_backend",
+  qa: "env_backend",
+  segment: "env_backend",
+  export: "env_backend",
+  verify: "env_backend",
+  analyze: "env_backend",
+};
+
+function tsFromEpoch(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return nowTimeStr();
+  return new Date(sec * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+/** 把后端 ActivityLogResponse 条目映射为面板条目（按 seq 去重合并）。 */
+function mergeActivityEntries(
+  existing: PipelineLogEntry[],
+  data: ActivityLogResponse,
+): PipelineLogEntry[] {
+  const seen = new Set(existing.map((entry) => entry.seq).filter((s) => typeof s === "number"));
+  const incoming = (data.entries ?? [])
+    .filter((entry) => !seen.has(entry.seq))
+    .map((entry) => ({
+      id: `act-${entry.seq}`,
+      timestamp: tsFromEpoch(entry.ts),
+      env: ACTIVITY_ENV[entry.stage] ?? "system",
+      message: entry.message,
+      level: (entry.level as PipelineLogEntry["level"]) ?? "info",
+      seq: entry.seq,
+      stage: entry.stage,
+    }));
+  if (!incoming.length) return existing;
+  return [...existing, ...incoming].slice(-MAX_LOG_ENTRIES);
+}
+
 // A suspended run keeps its local script/config snapshot and waits for a user
 // action without polling. Only one real workflow may own this continuation.
 let releasePipelinePause: (() => void) | null = null;
@@ -354,19 +426,31 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   pausePipeline: () => {
     if (!get().isPipelineRunning || get().isStopRequested || get().isPauseRequested) return;
     set({ isPauseRequested: true });
-    get().appendLog("system", "已请求暂停：等待当前步骤完成并保存后暂停，不再启动下一步骤。", "info");
+    get().appendLog(
+      "system",
+      "已请求暂停：等待当前步骤完成并保存后暂停，不再启动下一步骤。",
+      "info",
+    );
   },
   resumePipeline: () => {
     if (!get().isPipelineRunning || !get().isPauseRequested || get().isStopRequested) return;
     const wasPaused = get().isPipelinePaused;
     set({ isPauseRequested: false, isPipelinePaused: false });
-    get().appendLog("system", wasPaused ? "继续执行剩余步骤。" : "已取消暂停请求，继续执行。", "info");
+    get().appendLog(
+      "system",
+      wasPaused ? "继续执行剩余步骤。" : "已取消暂停请求，继续执行。",
+      "info",
+    );
     releasePipelinePause?.();
   },
   stopPipeline: () => {
     if (!get().isPipelineRunning || get().isStopRequested) return;
     set({ isStopRequested: true, isPauseRequested: false, isPipelinePaused: false });
-    get().appendLog("system", "已请求结束本次流程：保留已完成结果，当前请求结束后不再执行后续步骤。", "warn");
+    get().appendLog(
+      "system",
+      "已请求结束本次流程：保留已完成结果，当前请求结束后不再执行后续步骤。",
+      "warn",
+    );
     releasePipelinePause?.();
   },
   pipelineLogs: [makeLog("system", "RTX 5060 8GB 串行显存接力策略已就绪", "info")],
@@ -409,8 +493,15 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   onNodesChange: (changes) =>
     set((state) => {
       const nodes = applyNodeChanges(changes, state.nodes);
-      const selectionChanged = changes.some((change) => change.type === "select" || change.type === "remove");
-      return { nodes, selectedNodeId: selectionChanged ? (nodes.find((node) => node.selected)?.id ?? null) : state.selectedNodeId };
+      const selectionChanged = changes.some(
+        (change) => change.type === "select" || change.type === "remove",
+      );
+      return {
+        nodes,
+        selectedNodeId: selectionChanged
+          ? (nodes.find((node) => node.selected)?.id ?? null)
+          : state.selectedNodeId,
+      };
     }),
 
   onEdgesChange: (changes) =>
@@ -423,7 +514,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       if (state.isPipelineRunning) return state;
       const nextConfig = { ...state.pipelineConfig, ...patch };
       const nodes = state.nodes.map((node) => {
-        if (node.id === "whisperx") return { ...node, data: { ...node.data, vramGb: 2.0, summary: "BF16 · ≤90m" } };
+        if (node.id === "whisperx")
+          return { ...node, data: { ...node.data, vramGb: 2.0, summary: "BF16 · ≤90m" } };
         if (node.id === "llm_tagger") {
           return {
             ...node,
@@ -438,22 +530,134 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
             },
           };
         }
-        if (node.id === "ffmpeg_mixer") return { ...node, data: { ...node.data, params: { ...node.data.params, burn_watermark: nextConfig.burnWatermark } } };
+        if (node.id === "ffmpeg_mixer")
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              params: { ...node.data.params, burn_watermark: nextConfig.burnWatermark },
+            },
+          };
         return node;
       });
       return { pipelineConfig: nextConfig, nodes };
     }),
 
   resetGraphLayout: () =>
-    set((state) => state.isPipelineRunning ? state : ({
-      nodes: createInitialNodes(state.pipelineConfig).map((node) => ({ ...node, selected: node.id === state.selectedNodeId })),
-      edges: INITIAL_EDGES,
-    })),
+    set((state) =>
+      state.isPipelineRunning
+        ? state
+        : {
+            nodes: createInitialNodes(state.pipelineConfig).map((node) => ({
+              ...node,
+              selected: node.id === state.selectedNodeId,
+            })),
+            edges: INITIAL_EDGES,
+          },
+    ),
 
   appendLog: (env, message, level = "info") =>
     set((state) => ({
-      pipelineLogs: [...state.pipelineLogs.slice(-39), makeLog(env, message, level)],
+      pipelineLogs: [
+        ...state.pipelineLogs.slice(-(MAX_LOG_ENTRIES - 1)),
+        makeLog(env, message, level),
+      ],
     })),
+
+  activityRunningStage: null,
+  activityProjectId: null,
+
+  syncActivityFromBackend: async (projectId) => {
+    if (!projectId) return () => {};
+    // 切换项目：清空旧时间线，仅保留一条系统占位，避免跨项目串日志
+    if (get().activityProjectId !== projectId) {
+      set({
+        pipelineLogs: [makeLog("system", `已载入项目 ${projectId} 的运行时间线`, "info")],
+        activityProjectId: projectId,
+        activityRunningStage: null,
+      });
+    }
+    // 1) 先拉一次全量历史（含前端离线期间的后端日志）
+    try {
+      const snapshot = await fetchProjectActivity(projectId, 0, MAX_LOG_ENTRIES);
+      if (get().activityProjectId === projectId) {
+        set((state) => ({
+          pipelineLogs: mergeActivityEntries(state.pipelineLogs, snapshot),
+          activityRunningStage: snapshot.running_stage ?? null,
+        }));
+      }
+    } catch {
+      // 后端可能离线；保留现有日志，SSE 重连时再补
+    }
+    // 2) 建立 SSE 实时续传（EventSource 原生自动重连）；仅当 SSE 在宽限期内
+    //    无法建立时才降级轮询，避免 SSE 与轮询双通道重复请求
+    let lastSeq = get().pipelineLogs.reduce(
+      (max, e) => (typeof e.seq === "number" ? Math.max(max, e.seq) : max),
+      0,
+    );
+    let pollTimer: number | undefined;
+    let closed = false;
+    let sseConnected = false;
+
+    const stopPolling = () => {
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+    };
+    const startPolling = () => {
+      if (pollTimer !== undefined || sseConnected) return;
+      pollTimer = window.setInterval(async () => {
+        if (closed) return;
+        try {
+          const data = await fetchProjectActivity(projectId, lastSeq, MAX_LOG_ENTRIES);
+          if (closed || get().activityProjectId !== projectId) return;
+          lastSeq = data.last_seq || lastSeq;
+          set((state) => ({
+            pipelineLogs: mergeActivityEntries(state.pipelineLogs, data),
+            activityRunningStage: data.running_stage ?? null,
+          }));
+        } catch {
+          // 轮询失败静默重试
+        }
+      }, 1500);
+    };
+
+    const applySse = (data: ActivityLogResponse) => {
+      if (closed || get().activityProjectId !== projectId) return;
+      lastSeq = data.last_seq || lastSeq;
+      set((state) => ({
+        pipelineLogs: mergeActivityEntries(state.pipelineLogs, data),
+        activityRunningStage: data.running_stage ?? null,
+      }));
+    };
+
+    // SSE 宽限期：6s 内未连上（如代理不支持 SSE）才启用轮询兜底
+    const sseGrace = window.setTimeout(() => {
+      if (!sseConnected) startPolling();
+    }, 6000);
+
+    const unsubscribe = subscribeProjectActivity(
+      projectId,
+      {
+        onUpdate: applySse,
+        onOpen: () => {
+          sseConnected = true;
+          window.clearTimeout(sseGrace);
+          stopPolling();
+        },
+        // EventSource 会自动重连，onerror 不需要手动 close 或立即降级
+      },
+      lastSeq,
+    );
+
+    return () => {
+      closed = true;
+      window.clearTimeout(sseGrace);
+      unsubscribe();
+      stopPolling();
+    };
+  },
 
   runPipeline: async (options) => {
     const parseOnly = Boolean(options?.parseOnly);
@@ -526,12 +730,25 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       isPauseRequested: false,
       isPipelinePaused: false,
       isStopRequested: false,
-      nodes: state.nodes.map((node) => ({ ...node, data: { ...node.data, status: queued.has(node.id) ? "queued" : "idle" } })),
+      nodes: state.nodes.map((node) => ({
+        ...node,
+        data: { ...node.data, status: queued.has(node.id) ? "queued" : "idle" },
+      })),
     }));
     let activeScript = currentScript;
-    let activeNode = needsParse ? "media_input" : needsTranslate ? "llm_tagger" : needsSynthesize ? "agent_tts" : "ffmpeg_mixer";
+    let activeNode = needsParse
+      ? "media_input"
+      : needsTranslate
+        ? "llm_tagger"
+        : needsSynthesize
+          ? "agent_tts"
+          : "ffmpeg_mixer";
     if (!needsParse) {
-      get().appendLog("system", `从${needsTranslate ? "翻译" : needsSynthesize ? "语音合成" : "导出"}开始，使用已存源台词与设置；前序分离/识别未运行（节点保持待机）。`, "info");
+      get().appendLog(
+        "system",
+        `从${needsTranslate ? "翻译" : needsSynthesize ? "语音合成" : "导出"}开始，使用已存源台词与设置；前序分离/识别未运行（节点保持待机）。`,
+        "info",
+      );
     }
 
     // Pause only between requests: every completed backend step has already
@@ -539,7 +756,9 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     const beforeNextStep = async (label: string): Promise<boolean> => {
       if (get().isPauseRequested && !get().isStopRequested) {
         setActiveEdges([]);
-        const continuation = new Promise<void>((resolve) => { releasePipelinePause = resolve; });
+        const continuation = new Promise<void>((resolve) => {
+          releasePipelinePause = resolve;
+        });
         set({ isPipelinePaused: true });
         get().appendLog("system", `已暂停，下一步：${label}。可继续或结束本次流程。`, "info");
         await continuation;
@@ -563,7 +782,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       // 阶段 A：调用真实后端 POST /api/projects/{id}/parse（env_parse 子进程）
       // -------------------------------------------------------------------
       if (needsParse) {
-        if (!await beforeNextStep("媒体解析")) return;
+        if (!(await beforeNextStep("媒体解析"))) return;
         activeNode = "media_input";
         setNodeStatus("media_input", "running");
         setActiveEdges(["e-input-banquet"]);
@@ -691,7 +910,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       }
 
       if (needsTranslate) {
-        if (!await beforeNextStep("翻译已有对白")) return;
+        if (!(await beforeNextStep("翻译已有对白"))) return;
         activeNode = "llm_tagger";
         setNodeStatus("llm_tagger", "running");
         setActiveEdges(["e-llm-hub"]);
@@ -711,9 +930,17 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         const partial = translated.skipped_count > 0 || Boolean(translated.errors?.length);
         setNodeStatus("llm_tagger", partial ? "error" : "done");
         setNodeStatus("script_hub", "done");
-        get().appendLog("env_backend", `翻译已保存：成功 ${translated.translated_ids.length} 条，保留 ${translated.skipped_count} 条；时间轴已更新。`, partial ? "warn" : "success");
+        get().appendLog(
+          "env_backend",
+          `翻译已保存：成功 ${translated.translated_ids.length} 条，保留 ${translated.skipped_count} 条；时间轴已更新。`,
+          partial ? "warn" : "success",
+        );
         if (partial) {
-          get().appendLog("system", "部分台词翻译未完成，成功译文已保存；请检查日志后重试，未启动合成或导出。", "warn");
+          get().appendLog(
+            "system",
+            "部分台词翻译未完成，成功译文已保存；请检查日志后重试，未启动合成或导出。",
+            "warn",
+          );
           return;
         }
       }
@@ -733,9 +960,13 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       // 阶段 B：调用真实后端 POST /api/projects/{id}/synthesize（GPT-SoVITS）
       // -------------------------------------------------------------------
       if (needsSynthesize) {
-        if (!await beforeNextStep("语音合成")) return;
+        if (!(await beforeNextStep("语音合成"))) return;
         activeNode = "agent_tts";
-        const synthesisBlocked = workflowPreflight(activeScript, { ...cfg, startStep: "synthesize" }, false);
+        const synthesisBlocked = workflowPreflight(
+          activeScript,
+          { ...cfg, startStep: "synthesize" },
+          false,
+        );
         if (synthesisBlocked) throw new Error(synthesisBlocked);
         const pendingIds = activeScript.segments
           .filter((s) => !s.keep_original && (s.status !== "ready" || !s.tts_wav))
@@ -765,7 +996,9 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
           for (const issue of synthesisIssues(synthRes)) {
             get().appendLog("env_tts", issue, "warn");
           }
-          const incomplete = activeScript.segments.some((s) => !s.keep_original && (s.status !== "ready" || !s.tts_wav));
+          const incomplete = activeScript.segments.some(
+            (s) => !s.keep_original && (s.status !== "ready" || !s.tts_wav),
+          );
           setNodeStatus("agent_tts", incomplete ? "error" : "done");
           get().appendLog(
             "env_tts",
@@ -778,7 +1011,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         }
       }
 
-      if (!await beforeNextStep("成片导出")) return;
+      if (!(await beforeNextStep("成片导出"))) return;
       const renderBlocked = renderPreflight(activeScript);
       if (renderBlocked) {
         activeNode = "ffmpeg_mixer";
@@ -792,7 +1025,10 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       setNodeStatus("ffmpeg_mixer", "running");
       get().appendLog("env_backend", "正在执行毫秒拼轨与 FFmpeg 混音封装...", "info");
 
-      const renderRes = await renderVideo(activeScript.project_id, { burn_watermark: cfg.burnWatermark, burn_subtitles: cfg.burnSubtitles });
+      const renderRes = await renderVideo(activeScript.project_id, {
+        burn_watermark: cfg.burnWatermark,
+        burn_subtitles: cfg.burnSubtitles,
+      });
       activeScript = {
         ...activeScript,
         media: { ...activeScript.media, output_video: renderRes.output_video },
@@ -801,7 +1037,11 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         useProjectStore.getState().setScript(activeScript);
       }
       setNodeStatus("ffmpeg_mixer", "done");
-      get().appendLog("env_backend", `后续管线执行完毕，成片已输出：${renderRes.output_video}`, "success");
+      get().appendLog(
+        "env_backend",
+        `后续管线执行完毕，成片已输出：${renderRes.output_video}`,
+        "success",
+      );
 
       setActiveEdges([]);
       set({ isPipelineRunning: false });
@@ -823,7 +1063,10 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         nodes: state.nodes.map((node) => {
           const status = node.data.status;
           if (status !== "queued" && status !== "running") return node;
-          return { ...node, data: { ...node.data, status: status === "queued" ? "idle" : "error" } };
+          return {
+            ...node,
+            data: { ...node.data, status: status === "queued" ? "idle" : "error" },
+          };
         }),
       }));
     }
@@ -874,7 +1117,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
 
     setNodeStatus("whisperx", "running");
     setActiveEdges(["e-whisper-llm"]);
-    get().appendLog("env_parse", `MOSS BF16/SDPA 语音识别与窗口内匿名说话人分类`, "info");
+    get().appendLog("env_parse", "MOSS BF16/SDPA 语音识别与窗口内匿名说话人分类", "info");
     await sleep(600);
     setNodeStatus("whisperx", "done");
 

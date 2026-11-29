@@ -1,6 +1,5 @@
 import type React from "react";
 import { useEffect } from "react";
-import { Inspector } from "./components/Inspector";
 import { TimelinePR } from "./components/TimelinePR";
 import { VideoPreview } from "./components/VideoPreview";
 import { LeftIconRail } from "./components/layout/LeftIconRail";
@@ -8,6 +7,7 @@ import { ResizableSplit } from "./components/layout/ResizableSplit";
 import { TopMenuBar } from "./components/layout/TopMenuBar";
 import { WelcomeCanvas } from "./components/layout/WelcomeCanvas";
 import { AssetBinPanel } from "./components/panels/AssetBinPanel";
+import { EditingRightPanel } from "./components/panels/EditingRightPanel";
 import { PipelineLogsPanel } from "./components/panels/NodeInspectorPanel";
 import { PipelineGraph } from "./components/workflow/PipelineGraph";
 import { useProjectStore } from "./store/useProjectStore";
@@ -26,6 +26,24 @@ export const App: React.FC = () => {
   useEffect(() => {
     void initWorkspace();
   }, [initWorkspace]);
+
+  // 项目打开/切换时，从后端恢复统一活动时间线并保持 SSE 实时续传——
+  // 关闭前端或退出项目后重新进来，仍能看到解析/翻译/合成/微调跑到哪了。
+  const projectId = script?.project_id ?? null;
+  const syncActivityFromBackend = useWorkflowStore((s) => s.syncActivityFromBackend);
+  useEffect(() => {
+    if (!projectId) return;
+    let disposed = false;
+    let cleanup: (() => void) | undefined;
+    void syncActivityFromBackend(projectId).then((dispose) => {
+      if (disposed) dispose();
+      else cleanup = dispose;
+    });
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, [projectId, syncActivityFromBackend]);
 
   // 播放驱动循环
   useEffect(() => {
@@ -151,7 +169,7 @@ export const App: React.FC = () => {
                 maxSize={78}
                 className="h-full"
                 first={<VideoPreview />}
-                second={<Inspector />}
+                second={<EditingRightPanel />}
               />
             }
             second={<TimelinePR />}

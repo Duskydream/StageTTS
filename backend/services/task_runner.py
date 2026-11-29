@@ -395,6 +395,9 @@ _STAGE_TAG_RE = re.compile(r"^\[parse_worker\]\[([^\]]+)\]\s*(.*)$")
 
 
 def _reset_parse_progress(project_id: str) -> None:
+    from backend.services.activity_log import begin_stage
+
+    begin_stage(project_id, "parse", "媒体解析已启动（人声分离/识别/说话人聚类/LLM 标注）")
     with _parse_progress_lock:
         _parse_progress.update(
             {
@@ -428,6 +431,14 @@ def _record_parse_line(line: str) -> None:
         _parse_progress["logs"] = (_parse_progress["logs"] + [entry])[-60:]
         _parse_progress["log_count"] += 1
         _parse_progress["updated_at"] = time.time()
+        project_id = _parse_progress["project_id"]
+    if project_id:
+        from backend.services.activity_log import log_activity
+
+        log_activity(
+            project_id, "parse", entry,
+            "error" if ("ERROR" in entry or "Traceback" in entry) else "info",
+        )
 
 
 def _finish_parse_progress(error: Optional[str] = None) -> None:
@@ -439,6 +450,14 @@ def _finish_parse_progress(error: Optional[str] = None) -> None:
         else:
             _parse_progress["stage"] = "Done"
         _parse_progress["updated_at"] = time.time()
+        project_id = _parse_progress["project_id"]
+    if project_id:
+        from backend.services.activity_log import end_stage
+
+        if error:
+            end_stage(project_id, "parse", f"媒体解析失败：{error[:300]}", "error")
+        else:
+            end_stage(project_id, "parse", "媒体解析完成")
 
 
 def get_parse_progress(project_id: Optional[str] = None) -> Dict[str, Any]:
