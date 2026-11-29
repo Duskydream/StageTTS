@@ -194,6 +194,42 @@ class LLMSettingsTest(unittest.TestCase):
         fallback = MagicMock()
         self.assertIs(translation.create_director_client(fallback), fallback)
 
+    def test_test_endpoint_checks_saved_configuration(self):
+        self.put(api_key='test-key')
+        captured = {}
+
+        def fake_create(**kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='  OK  '))])
+
+        client = MagicMock()
+        client.chat.completions.create.side_effect = fake_create
+        with patch.object(settings, 'OpenAI', return_value=client) as factory:
+            response = self.client.post('/api/settings/llm/test', json={'target': 'primary'})
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertTrue(body['ok'])
+        self.assertEqual(body['reply'], 'OK')
+        self.assertEqual(body['model'], 'new-model')
+        self.assertEqual(captured['model'], 'new-model')
+        self.assertEqual(captured['temperature'], 0)
+        self.assertEqual(factory.call_args.kwargs['api_key'], 'test-key')
+        client.close.assert_called_once()
+
+    def test_test_endpoint_rejects_missing_director_and_wraps_errors(self):
+        missing = self.client.post('/api/settings/llm/test', json={'target': 'director'})
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn('导演模型', missing.json()['detail'])
+
+        self.put(api_key='test-key')
+        client = MagicMock()
+        client.chat.completions.create.side_effect = RuntimeError('gateway down')
+        with patch.object(settings, 'OpenAI', return_value=client):
+            failed = self.client.post('/api/settings/llm/test', json={'target': 'primary'})
+        self.assertEqual(failed.status_code, 500)
+        self.assertIn('LLM 调用失败', failed.json()['detail'])
+        client.close.assert_called_once()
+
     def test_parse_snapshot_reads_director_config_defaults(self):
         self.put(model='ui-model', api_key='ui-key', director_model='ui-dir', director_api_key='ui-dir-key')
         with (

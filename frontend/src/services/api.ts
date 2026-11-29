@@ -170,6 +170,7 @@ export function saveTtsEngine(engine: TtsEngineId): Promise<TtsSettingsResponse>
 
 export type LLMSettings = components["schemas"]["LLMSettingsResponse"];
 export type LLMSettingsUpdate = components["schemas"]["LLMSettingsUpdate"];
+export type LLMSettingsTestResult = components["schemas"]["LLMSettingsTestResult"];
 
 export function fetchLLMSettings(): Promise<LLMSettings> {
   return unwrap(apiClient.GET("/api/settings/llm", { cache: "no-store" }));
@@ -177,6 +178,12 @@ export function fetchLLMSettings(): Promise<LLMSettings> {
 
 export function saveLLMSettings(settings: LLMSettingsUpdate): Promise<LLMSettings> {
   return unwrap(apiClient.PUT("/api/settings/llm", { body: settings }));
+}
+
+export function testLLMSettings(
+  target: "primary" | "director" = "primary",
+): Promise<LLMSettingsTestResult> {
+  return unwrap(apiClient.POST("/api/settings/llm/test", { body: { target } }));
 }
 
 export function checkHealth(): Promise<HealthResponse> {

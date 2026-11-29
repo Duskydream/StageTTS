@@ -406,6 +406,7 @@ def _run_gsv_command(
     cwd: Path,
     env: dict[str, str],
     on_line: Callable[[str], None],
+    tolerate_teardown_after: str | None = None,
 ) -> None:
     proc = subprocess.Popen(
         cmd,
@@ -421,14 +422,20 @@ def _run_gsv_command(
     )
     tail: list[str] = []
     assert proc.stdout is not None
+    completion_reached = False
     for raw_line in proc.stdout:
         line = raw_line.strip()
         if line:
             tail = [*tail, line][-20:]
             on_line(line)
+            if tolerate_teardown_after and tolerate_teardown_after in line:
+                completion_reached = True
     rc = proc.wait()
     if rc != 0:
-        detail = tail[-1] if tail else f"exit code {rc}"
+        if completion_reached:
+            on_line(f"检测到训练完成后收尾崩溃（code={rc}），忽略：{tail[-1] if tail else '未知错误'}")
+            return
+        detail = " | ".join(tail[-8:]) if tail else f"exit code {rc}"
         raise RuntimeError(f"GPT-SoVITS 训练步骤退出异常 (code={rc}): {detail}")
 
 

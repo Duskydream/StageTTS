@@ -4,11 +4,14 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
+from typing import Literal
 from urllib.parse import urlsplit
 
+from openai import OpenAI
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from backend import config
 
@@ -94,6 +97,19 @@ class LLMSettingsResponse(BaseModel):
     director_model: str = ""
     director_api_key_configured: bool = False
     director_configured: bool = False
+
+
+class LLMSettingsTestResult(BaseModel):
+    ok: bool
+    target: str
+    base_url: str
+    model: str
+    latency_ms: int
+    reply: str
+
+
+class LLMSettingsTestRequest(BaseModel):
+    target: Literal["primary", "director"] = "primary"
 
 
 @dataclass(frozen=True)
@@ -213,3 +229,41 @@ def save_llm_settings(request: LLMSettingsUpdate) -> LLMSettingsResponse:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
         return current.public()
+
+
+def test_llm_connection(request: LLMSettingsTestRequest) -> LLMSettingsTestResult:
+    """Issue a tiny chat completion against the currently saved LLM configuration."""
+    snapshot = get_llm_snapshot()
+    if request.target == "director":
+        if not snapshot.has_custom_director():
+            raise ValueError("导演模型未单独配置，请先填写导演模型名称")
+        base_url, model, api_key = snapshot.effective_director()
+        if not _is_valid_key(api_key, base_url):
+            raise ValueError("导演模型 API Key 或接口地址未配置完整")
+    else:
+        base_url, model, api_key = snapshot.base_url, snapshot.model, snapshot.api_key
+        if not snapshot.configured():
+            raise ValueError("主模型 API Key、接口地址或模型名称未配置完整")
+
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=config.LLM_TIMEOUT_SEC)
+    started = time.monotonic()
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": "Reply with exactly: OK"}],
+            temperature=0,
+            max_tokens=8,
+        )
+        reply = (response.choices[0].message.content or "").strip()
+    except Exception as exc:
+        raise RuntimeError(f"LLM 调用失败：{exc}") from exc
+    finally:
+        client.close()
+    return LLMSettingsTestResult(
+        ok=True,
+        target=request.target,
+        base_url=base_url,
+        model=model,
+        latency_ms=max(0, int((time.monotonic() - started) * 1000)),
+        reply=reply[:200],
+    )

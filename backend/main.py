@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from backend.services.llm_settings import (
     LLMSettingsResponse, LLMSettingsUpdate, get_llm_snapshot, save_llm_settings,
+    LLMSettingsTestRequest, LLMSettingsTestResult, test_llm_connection,
 )
 from backend.services.training_settings import (
     InferenceModelUpdate, TrainingSettings, TrainingSettingsResponse,
@@ -293,6 +294,11 @@ def read_llm_settings() -> LLMSettingsResponse:
 @app.put("/api/settings/llm", response_model=LLMSettingsResponse)
 def update_llm_settings(req: LLMSettingsUpdate) -> LLMSettingsResponse:
     return save_llm_settings(req)
+
+
+@app.post("/api/settings/llm/test", response_model=LLMSettingsTestResult)
+def test_llm_settings(req: LLMSettingsTestRequest) -> LLMSettingsTestResult:
+    return test_llm_connection(req)
 
 
 @app.get("/api/health", response_model=HealthResponse)

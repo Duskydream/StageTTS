@@ -110,6 +110,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Llm Settings */
+        post: operations["test_llm_settings_api_settings_llm_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1252,6 +1269,30 @@ export interface components {
              * @default false
              */
             director_configured: boolean;
+        };
+        /** LLMSettingsTestRequest */
+        LLMSettingsTestRequest: {
+            /**
+             * Target
+             * @default primary
+             * @enum {string}
+             */
+            target: "primary" | "director";
+        };
+        /** LLMSettingsTestResult */
+        LLMSettingsTestResult: {
+            /** Ok */
+            ok: boolean;
+            /** Target */
+            target: string;
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Reply */
+            reply: string;
         };
         /** LLMSettingsUpdate */
         LLMSettingsUpdate: {
@@ -2879,6 +2920,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LLMSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_llm_settings_api_settings_llm_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMSettingsTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMSettingsTestResult"];
                 };
             };
             /** @description Validation Error */

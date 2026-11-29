@@ -80,6 +80,39 @@ def patch_lightning_atomic_save(
         torch_io_mod._atomic_save = _streaming_atomic_save
 
 
+def patch_lightning_teardown() -> None:
+    """Skip Lightning's crashing GPU→CPU model teardown after Windows DDP training."""
+    try:
+        from pytorch_lightning.strategies.strategy import Strategy
+        from torch.nn import Module
+    except ImportError:
+        return
+    orig_teardown = Strategy.teardown
+    if getattr(orig_teardown, "_stagetts_patched", False):
+        return
+
+    @functools.wraps(orig_teardown)
+    def _skip_model_cpu_teardown(self: Any) -> None:
+        module = self.lightning_module
+        if module is None:
+            orig_teardown(self)
+            return
+        module_cls = module.__class__
+        orig_cpu = module_cls.cpu
+
+        def _noop_cpu(_self: Module) -> Module:
+            return _self
+
+        module_cls.cpu = _noop_cpu  # type: ignore[method-assign]
+        try:
+            orig_teardown(self)
+        finally:
+            module_cls.cpu = orig_cpu  # type: ignore[method-assign]
+
+    _skip_model_cpu_teardown._stagetts_patched = True  # type: ignore[attr-defined]
+    Strategy.teardown = _skip_model_cpu_teardown  # type: ignore[method-assign]
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Usage: gsv_train_launcher.py <script_path> [script_args...]")
@@ -95,6 +128,7 @@ def main() -> None:
 
     patch_windows_dataloader()
     patch_lightning_atomic_save()
+    patch_lightning_teardown()
     runpy.run_path(str(target), run_name="__main__")
 
 

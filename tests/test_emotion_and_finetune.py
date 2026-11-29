@@ -270,7 +270,7 @@ class EmotionAndFinetuneTest(unittest.TestCase):
         def fake_slice(vocals_path: Path, start: float, duration: float, out_wav: Path) -> None:
             _write_tone_wav(out_wav, [(0.0, duration, 0.2)])
 
-        def fake_cmd(cmd: list[str], *, cwd: Path, env: dict[str, str], on_line) -> None:
+        def fake_cmd(cmd: list[str], *, cwd: Path, env: dict[str, str], on_line, **kwargs) -> None:
             executed_cmds.append(cmd)
             is_wrapped = Path(cmd[2]).name == "gsv_train_launcher.py"
             script_arg = cmd[3] if is_wrapped else cmd[2]

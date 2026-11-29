@@ -1,7 +1,12 @@
 import { ChevronDown, ChevronRight, Settings, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { fetchLLMSettings, saveLLMSettings, type LLMSettings } from "../services/api";
+import {
+  type LLMSettings,
+  fetchLLMSettings,
+  saveLLMSettings,
+  testLLMSettings,
+} from "../services/api";
 import { TrainingSettingsPanel } from "./TrainingSettings";
 
 export function SettingsPage({ onClose }: { onClose: () => void }) {
@@ -18,6 +23,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   const [showDirectorSection, setShowDirectorSection] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState<"primary" | "director" | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
@@ -93,6 +99,24 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function testConnection(target: "primary" | "director") {
+    if (testing || saving || loading || !settings) return;
+    setTesting(target);
+    setError("");
+    setMessage("");
+    try {
+      const result = await testLLMSettings(target);
+      const label = target === "director" ? "导演模型" : "主模型";
+      setMessage(
+        `${label}调用成功：${result.model} · ${result.latency_ms}ms${result.reply ? ` · ${result.reply}` : ""}`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "测试失败");
+    } finally {
+      setTesting(null);
+    }
+  }
+
   const inputClass =
     "h-8 w-full rounded border border-white/10 bg-[#181818] px-2.5 text-[12px] text-primary focus:border-[#6094c6] focus:outline-none disabled:opacity-50";
   return createPortal(
@@ -136,7 +160,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
             读取中…
           </p>
         ) : settings ? (
-          <fieldset disabled={saving} className="space-y-3 disabled:opacity-60">
+          <fieldset disabled={saving || testing !== null} className="space-y-3 disabled:opacity-60">
             <label className="block space-y-1">
               <span className="text-secondary">Base URL</span>
               <input
@@ -202,12 +226,27 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
               清除 Key
             </label>
 
+            <div className="flex items-center justify-between gap-3 rounded-md border border-white/10 bg-[#1a1a1a] px-3 py-2">
+              <p className="text-[11px] leading-relaxed text-muted">
+                测试会调用当前已保存的配置；如需验证刚修改的内容，请先保存。
+              </p>
+              <button
+                type="button"
+                onClick={() => void testConnection("primary")}
+                disabled={testing !== null}
+                className="h-8 shrink-0 rounded bg-white/10 px-3 hover:bg-white/15 disabled:opacity-50"
+              >
+                {testing === "primary" ? "测试中…" : "测试主模型"}
+              </button>
+            </div>
+
             <div className="rounded-md border border-white/10 bg-[#1a1a1a]">
               <button
                 type="button"
                 aria-expanded={showDirectorSection}
                 onClick={() => setShowDirectorSection((open) => !open)}
-                className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-white/5"
+                disabled={testing !== null}
+                className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-white/5 disabled:opacity-50"
               >
                 <span className="flex items-center gap-1.5 font-medium text-primary">
                   {showDirectorSection ? (
@@ -230,7 +269,9 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
               {showDirectorSection && (
                 <div className="space-y-2.5 border-t border-white/10 px-3 py-3">
                   <p className="text-[11px] leading-relaxed text-muted">
-                    负责 Pass 0 全片剧本统筹与 Pass 2 导演审校润色；导演模型名称留空时自动复用上方主模型。接口地址或 Key 留空则继承主模型配置。
+                    负责 Pass 0 全片剧本统筹与 Pass 2
+                    导演审校润色；导演模型名称留空时自动复用上方主模型。接口地址或 Key
+                    留空则继承主模型配置。
                   </p>
                   <label className="block space-y-1">
                     <span className="text-secondary">导演模型名称</span>
@@ -301,6 +342,17 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
                       清除独立 Key
                     </label>
                   )}
+                  <p className="text-[11px] leading-relaxed text-muted">
+                    测试会调用当前已保存的配置；如需验证刚修改的内容，请先保存。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void testConnection("director")}
+                    disabled={testing !== null}
+                    className="h-8 rounded bg-white/10 px-3 hover:bg-white/15 disabled:opacity-50"
+                  >
+                    {testing === "director" ? "测试中…" : "测试导演模型"}
+                  </button>
                 </div>
               )}
             </div>
