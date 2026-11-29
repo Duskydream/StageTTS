@@ -35,21 +35,26 @@ def _atomic_write_json(target: Path, payload: dict) -> None:
     os.replace(tmp_path, target)
 
 
-def _prune_old_snapshots(history_dir: Path, max_keep: int = MAX_SNAPSHOTS) -> None:
+def _prune_old_snapshots(history_dir: Path, max_keep: int = MAX_SNAPSHOTS) -> List[Path]:
     files = sorted(history_dir.glob("*.json"))
     excess = len(files) - max_keep
     if excess <= 0:
-        return
+        return []
+    removed: List[Path] = []
     for stale in files[:excess]:
         try:
             stale.unlink()
+            removed.append(stale)
         except OSError:
             pass
+    return removed
 
 
 def create_snapshot(
     script: ProjectScript,
     label: str = "手动保存",
+    *,
+    protect_ids: Optional[List[str]] = None,
 ) -> Optional[ScriptSnapshotMeta]:
     """为当前 ProjectScript 创建去重历史快照，并保留最近 MAX_SNAPSHOTS 条记录。"""
     history_dir = _history_dir(script.project_id)
@@ -69,6 +74,12 @@ def create_snapshot(
     snapshot_id = f"{int(time.time() * 1000):013d}_{uuid.uuid4().hex[:6]}"
     created_at = datetime.now(timezone.utc).isoformat()
     clean_label = (label or "手动保存").strip()[:80] or "手动保存"
+    payload_backup: dict = {}
+    if protect_ids:
+        for pid in protect_ids:
+            pfile = history_dir / f"{_validate_snapshot_id(pid)}.json"
+            if pfile.is_file():
+                payload_backup[pid] = pfile.read_text(encoding="utf-8")
     meta = ScriptSnapshotMeta(
         snapshot_id=snapshot_id,
         created_at=created_at,
@@ -80,7 +91,11 @@ def create_snapshot(
         "script": script_data,
     }
     _atomic_write_json(history_dir / f"{snapshot_id}.json", payload)
-    _prune_old_snapshots(history_dir)
+    removed = _prune_old_snapshots(history_dir)
+    # 恢复最旧快照时，新备份触发的裁剪不得把即将恢复的目标一并删除。
+    for stale in removed:
+        if protect_ids and stale.stem in payload_backup:
+            stale.write_text(payload_backup[stale.stem], encoding="utf-8")
     return meta
 
 

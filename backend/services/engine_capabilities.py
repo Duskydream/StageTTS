@@ -68,13 +68,13 @@ COSYVOICE3 = EngineCapabilities(
     supports_reference_text=True,
     supports_reference_lang=True,
     supported_reference_langs=("zh", "en", "ja", "ko", "de", "es", "fr", "it", "ru"),
-    supported_emotions=(),
-    direct_emotion_control=False,
+    supported_emotions=("angry", "happy", "sad", "whisper"),
+    direct_emotion_control=True,
     direct_prosody_control=False,
-    status="planned_not_wired",
-    notes=("documented instruction/pinyin controls require version-specific validation; not called by StageTTS",
-           "Cantonese/yue is described among dialects, separate from the nine language list",
-           "control flags describe controls applied by StageTTS, not unconnected model documentation"),
+    status="wired",
+    notes=("non-neutral emotions are sent as natural-language instruct2 directives; neutral uses zero-shot/cross-lingual",
+           "reference speaker encoding is cached per reference clip to avoid re-encoding each line",
+           "Cantonese/yue is described among dialects, separate from the nine language list"),
 )
 
 INDEXTTS = EngineCapabilities(

@@ -1,0 +1,128 @@
+{
+  "version": "1.0",
+  "reports": [
+    {
+      "project_id": "argo_2m_verify",
+      "generated_at": 1795920233.8961692,
+      "segmentation": {
+        "count": 15,
+        "overlong_count": 0,
+        "tiny_count": 0,
+        "duration_seconds": {
+          "p10": 3.77,
+          "p50": 6.97,
+          "p90": 10.03,
+          "max": 10.3
+        },
+        "chained_boundary_ratio": 0.0,
+        "speakers": 4,
+        "needs_review": {
+          "speaker": 15,
+          "timing": 15,
+          "alignment": 15
+        }
+      },
+      "duration_fit": {
+        "synthesized": 15,
+        "fill_ratio": {
+          "p10": 0.741,
+          "p50": 0.816,
+          "p90": 0.896,
+          "max": 0.941
+        },
+        "overflow_count": 0,
+        "underflow_count": 0,
+        "speed_factor": {
+          "p10": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.0
+        },
+        "slowed_count": 0,
+        "sped_count": 0
+      },
+      "audio_health": {
+        "measured": 15,
+        "lead_silence": {
+          "p10": 0.04,
+          "p50": 0.12,
+          "p90": 0.18,
+          "max": 0.3
+        },
+        "tail_silence": {
+          "p10": 0.04,
+          "p50": 0.06,
+          "p90": 0.12,
+          "max": 0.28
+        },
+        "internal_silence": {
+          "p10": 0.36,
+          "p50": 0.54,
+          "p90": 0.86,
+          "max": 1.0
+        },
+        "active_ratio": {
+          "p10": 0.643,
+          "p50": 0.727,
+          "p90": 0.777,
+          "max": 0.802
+        },
+        "anomaly_count": 0
+      },
+      "references": {
+        "MOSS_ceb3da00bb1c_S01": {
+          "display_name": "角色 A",
+          "segments": 4,
+          "configured_emotions": [
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_ceb3da00bb1c_S02": {
+          "display_name": "角色 B",
+          "segments": 4,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_ceb3da00bb1c_S03": {
+          "display_name": "角色 C",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_ceb3da00bb1c_S04": {
+          "display_name": "角色 D",
+          "segments": 1,
+          "configured_emotions": [
+            "happy",
+            "neutral"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 0,
+        "code_counts": {},
+        "high_severity": 0
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      }
+    }
+  ]
+}

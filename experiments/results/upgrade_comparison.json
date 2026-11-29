@@ -1,0 +1,538 @@
+{
+  "version": "1.0",
+  "reports": [
+    {
+      "project_id": "argo_verify",
+      "generated_at": 1795920516.3794115,
+      "segmentation": {
+        "count": 88,
+        "overlong_count": 10,
+        "tiny_count": 5,
+        "duration_seconds": {
+          "p10": 1.83,
+          "p50": 5.8,
+          "p90": 12.07,
+          "max": 17.03
+        },
+        "chained_boundary_ratio": 0.034,
+        "speakers": 5,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 2,
+          "alignment": 2
+        }
+      },
+      "duration_fit": {
+        "synthesized": 87,
+        "fill_ratio": {
+          "p10": 0.8,
+          "p50": 0.964,
+          "p90": 1.092,
+          "max": 2.63
+        },
+        "overflow_count": 4,
+        "underflow_count": 2,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 10,
+        "sped_count": 8
+      },
+      "audio_health": {
+        "measured": 87,
+        "lead_silence": {
+          "p10": 0.06,
+          "p50": 0.1,
+          "p90": 0.26,
+          "max": 1.02
+        },
+        "tail_silence": {
+          "p10": 0.04,
+          "p50": 0.08,
+          "p90": 0.12,
+          "max": 0.48
+        },
+        "internal_silence": {
+          "p10": 0.06,
+          "p50": 1.02,
+          "p90": 2.5,
+          "max": 5.06
+        },
+        "active_ratio": {
+          "p10": 0.449,
+          "p50": 0.583,
+          "p90": 0.761,
+          "max": 0.917
+        },
+        "anomaly_count": 44
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 35,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 21,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 61,
+        "code_counts": {
+          "AUDIO_ANOMALY": 6,
+          "TIMELINE_COLLISION": 6,
+          "TEXT_DENSE": 10,
+          "DURATION_OVERFLOW": 4,
+          "HEAVY_SPEEDUP": 8,
+          "INTERNAL_SILENCE": 38,
+          "FORBIDDEN_TEXT_PATTERN": 3,
+          "OVERLONG_SEGMENT": 10,
+          "DURATION_UNDERFLOW": 2,
+          "TINY_FRAGMENT": 1,
+          "TEXT_SPARSE": 2
+        },
+        "high_severity": 12
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      }
+    },
+    {
+      "project_id": "argo_verify_upgraded",
+      "generated_at": 1795920530.602154,
+      "segmentation": {
+        "count": 98,
+        "overlong_count": 0,
+        "tiny_count": 4,
+        "duration_seconds": {
+          "p10": 2.01,
+          "p50": 5.445,
+          "p90": 10.1,
+          "max": 11.4
+        },
+        "chained_boundary_ratio": 0.144,
+        "speakers": 5,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 98,
+          "alignment": 98
+        }
+      },
+      "duration_fit": {
+        "synthesized": 74,
+        "fill_ratio": {
+          "p10": 0.823,
+          "p50": 0.963,
+          "p90": 1.099,
+          "max": 2.63
+        },
+        "overflow_count": 4,
+        "underflow_count": 2,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 9,
+        "sped_count": 7
+      },
+      "audio_health": {
+        "measured": 0,
+        "lead_silence": {},
+        "tail_silence": {},
+        "internal_silence": {},
+        "active_ratio": {},
+        "anomaly_count": 0
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 42,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 24,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 27,
+        "code_counts": {
+          "TIMELINE_COLLISION": 5,
+          "TEXT_DENSE": 12,
+          "DURATION_OVERFLOW": 4,
+          "HEAVY_SPEEDUP": 7,
+          "FORBIDDEN_TEXT_PATTERN": 3,
+          "DURATION_UNDERFLOW": 2,
+          "TEXT_SPARSE": 4
+        },
+        "high_severity": 8
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      }
+    },
+    {
+      "project_id": "proj_1795507047",
+      "generated_at": 1795920530.6820836,
+      "segmentation": {
+        "count": 108,
+        "overlong_count": 11,
+        "tiny_count": 0,
+        "duration_seconds": {
+          "p10": 2.76,
+          "p50": 6.76,
+          "p90": 11.44,
+          "max": 19.08
+        },
+        "chained_boundary_ratio": 0.991,
+        "speakers": 4,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 0,
+          "alignment": 0
+        }
+      },
+      "duration_fit": {
+        "synthesized": 108,
+        "fill_ratio": {
+          "p10": 0.709,
+          "p50": 0.854,
+          "p90": 0.983,
+          "max": 1.278
+        },
+        "overflow_count": 1,
+        "underflow_count": 8,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 0.85,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 54,
+        "sped_count": 1
+      },
+      "audio_health": {
+        "measured": 108,
+        "lead_silence": {
+          "p10": 0.06,
+          "p50": 0.08,
+          "p90": 0.14,
+          "max": 0.22
+        },
+        "tail_silence": {
+          "p10": 0.06,
+          "p50": 0.1,
+          "p90": 0.18,
+          "max": 0.36
+        },
+        "internal_silence": {
+          "p10": 0.04,
+          "p50": 0.72,
+          "p90": 1.18,
+          "max": 2.36
+        },
+        "active_ratio": {
+          "p10": 0.623,
+          "p50": 0.737,
+          "p90": 0.849,
+          "max": 0.922
+        },
+        "anomaly_count": 10
+      },
+      "references": {
+        "MOSS_9e2b0862b4df_S01": {
+          "display_name": "角色 A",
+          "segments": 72,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_9e2b0862b4df_S02": {
+          "display_name": "角色 B",
+          "segments": 20,
+          "configured_emotions": [],
+          "finetuned": false
+        },
+        "MOSS_9e2b0862b4df_S03": {
+          "display_name": "角色 C",
+          "segments": 15,
+          "configured_emotions": [],
+          "finetuned": false
+        },
+        "MOSS_9e2b0862b4df_S04": {
+          "display_name": "角色 D",
+          "segments": 1,
+          "configured_emotions": [],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 34,
+        "code_counts": {
+          "TIMELINE_COLLISION": 8,
+          "INTERNAL_SILENCE": 10,
+          "DURATION_OVERFLOW": 1,
+          "HEAVY_SPEEDUP": 1,
+          "TEXT_DENSE": 4,
+          "OVERLONG_SEGMENT": 8,
+          "TEXT_SPARSE": 13,
+          "DURATION_UNDERFLOW": 9
+        },
+        "high_severity": 8
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      }
+    },
+    {
+      "project_id": "proj_1795507047_upgraded",
+      "generated_at": 1795920548.126535,
+      "segmentation": {
+        "count": 109,
+        "overlong_count": 0,
+        "tiny_count": 3,
+        "duration_seconds": {
+          "p10": 1.76,
+          "p50": 4.77,
+          "p90": 9.03,
+          "max": 10.69
+        },
+        "chained_boundary_ratio": 0.046,
+        "speakers": 4,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 109,
+          "alignment": 109
+        }
+      },
+      "duration_fit": {
+        "synthesized": 12,
+        "fill_ratio": {
+          "p10": 0.806,
+          "p50": 0.921,
+          "p90": 0.974,
+          "max": 1.017
+        },
+        "overflow_count": 0,
+        "underflow_count": 0,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.0
+        },
+        "slowed_count": 3,
+        "sped_count": 0
+      },
+      "audio_health": {
+        "measured": 0,
+        "lead_silence": {},
+        "tail_silence": {},
+        "internal_silence": {},
+        "active_ratio": {},
+        "anomaly_count": 0
+      },
+      "references": {
+        "MOSS_9e2b0862b4df_S01": {
+          "display_name": "角色 A",
+          "segments": 73,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_9e2b0862b4df_S02": {
+          "display_name": "角色 B",
+          "segments": 20,
+          "configured_emotions": [],
+          "finetuned": false
+        },
+        "MOSS_9e2b0862b4df_S03": {
+          "display_name": "角色 C",
+          "segments": 15,
+          "configured_emotions": [],
+          "finetuned": false
+        },
+        "MOSS_9e2b0862b4df_S04": {
+          "display_name": "角色 D",
+          "segments": 1,
+          "configured_emotions": [],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 34,
+        "code_counts": {
+          "TEXT_DENSE": 34
+        },
+        "high_severity": 0
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      }
+    }
+  ],
+  "comparison": [
+    {
+      "project_id": "argo_verify",
+      "overlong": 10,
+      "tiny": 5,
+      "overflow": 4,
+      "underflow": 2,
+      "slowed": 10,
+      "audio_anomalies": 44,
+      "issues": 61,
+      "speaker_sim_mean": null
+    },
+    {
+      "project_id": "argo_verify_upgraded",
+      "overlong": 0,
+      "tiny": 4,
+      "overflow": 4,
+      "underflow": 2,
+      "slowed": 9,
+      "audio_anomalies": 0,
+      "issues": 27,
+      "speaker_sim_mean": null
+    },
+    {
+      "project_id": "proj_1795507047",
+      "overlong": 11,
+      "tiny": 0,
+      "overflow": 1,
+      "underflow": 8,
+      "slowed": 54,
+      "audio_anomalies": 10,
+      "issues": 34,
+      "speaker_sim_mean": null
+    },
+    {
+      "project_id": "proj_1795507047_upgraded",
+      "overlong": 0,
+      "tiny": 3,
+      "overflow": 0,
+      "underflow": 0,
+      "slowed": 3,
+      "audio_anomalies": 0,
+      "issues": 34,
+      "speaker_sim_mean": null
+    }
+  ]
+}

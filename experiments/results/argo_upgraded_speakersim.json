@@ -1,0 +1,135 @@
+{
+  "version": "1.0",
+  "reports": [
+    {
+      "project_id": "argo_verify_upgraded",
+      "generated_at": 1795921095.8732939,
+      "segmentation": {
+        "count": 98,
+        "overlong_count": 0,
+        "tiny_count": 4,
+        "duration_seconds": {
+          "p10": 2.01,
+          "p50": 5.445,
+          "p90": 10.1,
+          "max": 11.4
+        },
+        "chained_boundary_ratio": 0.144,
+        "speakers": 5,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 98,
+          "alignment": 98
+        }
+      },
+      "duration_fit": {
+        "synthesized": 74,
+        "fill_ratio": {
+          "p10": 0.823,
+          "p50": 0.963,
+          "p90": 1.099,
+          "max": 2.63
+        },
+        "overflow_count": 4,
+        "underflow_count": 2,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 9,
+        "sped_count": 7
+      },
+      "audio_health": {
+        "measured": 0,
+        "lead_silence": {},
+        "tail_silence": {},
+        "internal_silence": {},
+        "active_ratio": {},
+        "anomaly_count": 0
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 42,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 24,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 27,
+        "code_counts": {
+          "TIMELINE_COLLISION": 5,
+          "TEXT_DENSE": 12,
+          "DURATION_OVERFLOW": 4,
+          "HEAVY_SPEEDUP": 7,
+          "FORBIDDEN_TEXT_PATTERN": 3,
+          "DURATION_UNDERFLOW": 2,
+          "TEXT_SPARSE": 4
+        },
+        "high_severity": 8
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      },
+      "speaker_sim": {
+        "status": "not_evaluated_no_pairs"
+      }
+    }
+  ]
+}

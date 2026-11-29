@@ -60,12 +60,19 @@ from backend.schemas import (
     ParseRequest,
     ParseStatusResponse,
     ProjectListResponse,
+    ProjectMetricsResponse,
     ProjectMode,
     ProjectScript,
+    ReanalyzeAcousticsResponse,
     ReferencePreview,
     ReferenceUploadResponse,
+    ReRefineRequest,
+    ReRefineResponse,
     RenderRequest,
     RenderResponse,
+    ScriptSnapshotListResponse,
+    SpeakerVerifyRequest,
+    SpeakerVerifyResponse,
     SubtitleLayout,
     SynthesizeRequest,
     SynthesizeResponse,
@@ -360,6 +367,32 @@ def get_project_script(project_id: str) -> ProjectScript:
     """读取指定项目的唯一真相源 script.json。"""
     safe_id = _validate_project_id(project_id)
     return load_project_script(safe_id)
+
+
+@app.get("/api/projects/{project_id}/history", response_model=ScriptSnapshotListResponse)
+def get_project_history(project_id: str) -> ScriptSnapshotListResponse:
+    """列出项目最近的历史快照（倒序，最多 20 条）。"""
+    from backend.services.history import list_snapshots
+
+    safe_id = _validate_project_id(project_id)
+    return ScriptSnapshotListResponse(project_id=safe_id, snapshots=list_snapshots(safe_id))
+
+
+@app.post("/api/projects/{project_id}/history/{snapshot_id}/restore", response_model=ProjectScript)
+def restore_project_snapshot(project_id: str, snapshot_id: str) -> ProjectScript:
+    """回滚恢复至指定历史快照（恢复前保留当前版本快照）。"""
+    from backend.services.history import create_snapshot, load_snapshot_script
+
+    safe_id = _validate_project_id(project_id)
+    with project_task_guard(safe_id):
+        restored = load_snapshot_script(safe_id, snapshot_id)
+        try:
+            current = load_project_script(safe_id)
+            create_snapshot(current, label="恢复前自动备份", protect_ids=[snapshot_id])
+        except FileNotFoundError:
+            pass
+        save_project_script(restored)
+        return load_project_script(safe_id)
 
 
 @app.put("/api/projects/{project_id}/script", response_model=ProjectScript)
@@ -775,6 +808,73 @@ def agent_auto_qa(project_id: str, req: AgentAutoQaRequest | None = None) -> Age
         max_rounds=opts.max_rounds,
         auto_synthesize=opts.auto_synthesize,
     )
+
+
+@app.post("/api/projects/{project_id}/re-refine", response_model=ReRefineResponse)
+def re_refine_project_endpoint(project_id: str, req: ReRefineRequest | None = None) -> ReRefineResponse:
+    """按最新声学切分算法重切已有项目（保留原文证据与可复用译文，不重新解析媒体）。"""
+    from backend.services.re_refine import re_refine_project
+
+    safe_id = _validate_project_id(project_id)
+    opts = req or ReRefineRequest()
+    result = re_refine_project(safe_id, dry_run=opts.dry_run)
+    return ReRefineResponse(
+        project_id=safe_id,
+        before_count=result.before_count,
+        after_count=result.after_count,
+        changed_ids=result.changed_ids,
+        new_ids=result.new_ids,
+        invalidated_ids=result.invalidated_ids,
+        chained_timestamps=result.chained_timestamps,
+        notes=result.notes,
+        script=result.script,
+    )
+
+
+@app.post("/api/projects/{project_id}/reanalyze-acoustics", response_model=ReanalyzeAcousticsResponse)
+def reanalyze_project_acoustics(project_id: str) -> ReanalyzeAcousticsResponse:
+    """刷新声学/情绪缓存（含已配置的本地 SER），供旧项目享受最新情绪路由。"""
+    from backend.services.emotion_routing import extract_segment_acoustics
+
+    safe_id = _validate_project_id(project_id)
+    with project_task_guard(safe_id):
+        script = load_project_script(safe_id)
+        cache = None
+        if script.media.vocals_wav:
+            try:
+                project_dir = (config.WORKSPACE_DIR / safe_id).resolve()
+                cache = project_dir / "references" / "_acoustic_hints_v2.json"
+            except ValueError:
+                cache = None
+        if cache is not None and cache.is_file():
+            cache.unlink(missing_ok=True)
+        hints = extract_segment_acoustics(script, use_ser=True, allow_gpu_ser=False)
+        return ReanalyzeAcousticsResponse(
+            project_id=safe_id,
+            analyzed_segments=len(hints),
+            ser_active=any(h.get("ser_top") for h in hints.values()),
+            script=load_project_script(safe_id),
+        )
+
+
+@app.post("/api/projects/{project_id}/verify-speakers", response_model=SpeakerVerifyResponse)
+def verify_project_speakers(project_id: str, req: SpeakerVerifyRequest | None = None) -> SpeakerVerifyResponse:
+    """用已捆绑 ERes2NetV2 声纹模型复核说话人标签、参考音纯度与过度拆分。"""
+    from backend.services.speaker_verification import verify_project_speakers as run_verify
+
+    safe_id = _validate_project_id(project_id)
+    opts = req or SpeakerVerifyRequest()
+    with project_task_guard(safe_id):
+        return run_verify(safe_id, segment_ids=opts.segment_ids, mark_review=opts.mark_review)
+
+
+@app.get("/api/projects/{project_id}/metrics", response_model=ProjectMetricsResponse)
+def project_quality_metrics(project_id: str) -> ProjectMetricsResponse:
+    """项目质量看板：切分、时长贴合、音频健康、参考覆盖与问题统计。"""
+    from backend.services.project_metrics import compute_project_metrics
+
+    safe_id = _validate_project_id(project_id)
+    return compute_project_metrics(safe_id)
 
 
 @app.post("/api/projects/{project_id}/agent/chat", response_model=AgentChatResponse)

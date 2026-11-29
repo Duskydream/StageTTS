@@ -60,7 +60,7 @@ def load_project_script(project_id: str) -> ProjectScript:
 
 
 def save_project_script(script: ProjectScript) -> Path:
-    """将校验后的 ProjectScript 持久化至 script.json。"""
+    """将校验后的 ProjectScript 持久化至 script.json（并自动保存去重历史快照）。"""
     path = _script_path(script.project_id)
     with project_task_guard(script.project_id):
         # Revalidate mutated models as well as request payloads before persistence.
@@ -70,6 +70,12 @@ def save_project_script(script: ProjectScript) -> Path:
             draft = Path(temp) / path.name
             draft.write_text(validated.model_dump_json(indent=2), encoding="utf-8")
             draft.replace(path)
+        try:
+            from backend.services.history import create_snapshot
+
+            create_snapshot(validated)
+        except Exception:
+            pass
     return path
 
 
@@ -110,6 +116,7 @@ def batch_update_segments(
         marked_pending_ids: List[int] = []
 
         resynth_fields = {"speaker", "target_text", "target_lang", "emotion", "keep_original", "speed_factor"}
+        timing_fields = {"start", "end", "orig_text"}
 
         for raw_patch in updates:
             patch = SegmentPatch.model_validate(raw_patch)
@@ -137,7 +144,7 @@ def batch_update_segments(
             for field_name, value in patch_data.items():
                 if getattr(seg, field_name) != value:
                     setattr(seg, field_name, value)
-                    if field_name in resynth_fields:
+                    if field_name in resynth_fields or field_name in timing_fields:
                         needs_resynth = True
             validated = Segment.model_validate(seg.model_dump())
             seg.speaker_needs_review = validated.speaker_needs_review
@@ -148,6 +155,7 @@ def batch_update_segments(
             if needs_resynth and not seg.keep_original:
                 marked_pending_ids.append(seg.id)
 
+        script.segments.sort(key=lambda item: (item.start, item.id))
         save_project_script(script)
     return {"updated_ids": updated_ids, "marked_pending_ids": marked_pending_ids}
 
@@ -249,47 +257,11 @@ def render_final_video(
     return result
 
 
-def _wav_edge_and_activity_metrics(wav_path: Path) -> tuple[float, float, float] | None:
-    """Measure (lead_silence_sec, tail_silence_sec, active_ratio) on a synthesized PCM16 WAV."""
-    if not wav_path.is_file():
-        return None
-    try:
-        with wave.open(str(wav_path), "rb") as wf:
-            rate = wf.getframerate()
-            channels = wf.getnchannels()
-            width = wf.getsampwidth()
-            nframes = wf.getnframes()
-            if rate <= 0 or channels <= 0 or width != 2 or nframes <= 0:
-                return None
-            raw = wf.readframes(nframes)
-    except (OSError, wave.Error, EOFError):
-        return None
+def _wav_edge_and_activity_metrics(wav_path: Path) -> tuple[float, float, float, float] | None:
+    """Measure (lead_silence_sec, tail_silence_sec, active_ratio, longest_internal_silence_sec)."""
+    from backend.services.tts_client import wav_edge_activity_metrics
 
-    hop = max(1, round(rate * 0.02))
-    hop_sec = hop / float(rate)
-    samples = array("h")
-    samples.frombytes(raw)
-    stride = hop * channels
-    rms_list: list[float] = []
-    for pos in range(0, len(samples) - stride + 1, stride):
-        sq = 0.0
-        for idx in range(pos, pos + stride, channels):
-            v = sum(samples[idx + ch] for ch in range(channels)) / (channels * 32768.0)
-            sq += v * v
-        rms_list.append(math.sqrt(sq / hop))
-    if not rms_list:
-        return None
-    peak = max(rms_list)
-    if peak <= 1e-4:
-        return (round(len(rms_list) * hop_sec, 3), 0.0, 0.0)
-    gate = max(10 ** (-44.0 / 20.0), peak * 0.06)
-    active_indices = [idx for idx, val in enumerate(rms_list) if val >= gate]
-    if not active_indices:
-        return (round(len(rms_list) * hop_sec, 3), 0.0, 0.0)
-    lead = round(active_indices[0] * hop_sec, 3)
-    tail = round((len(rms_list) - 1 - active_indices[-1]) * hop_sec, 3)
-    active_ratio = round(len(active_indices) / float(len(rms_list)), 3)
-    return lead, tail, active_ratio
+    return wav_edge_activity_metrics(wav_path)
 
 
 def _split_text_near_ratio(text: str, ratio: float) -> tuple[str, str]:
@@ -373,11 +345,14 @@ def inspect_project_quality(project_id: str) -> Dict[str, Any]:
                 wav_path = config.resolve_media_path(seg.tts_wav)
                 metrics = _wav_edge_and_activity_metrics(wav_path)
                 if metrics is not None:
-                    lead, tail, act = metrics
+                    lead, tail, act, internal = metrics
                     dur = seg.actual_duration or 0.0
                     if lead > 0.42 or tail > 0.50 or (dur >= 1.3 and act < 0.35):
                         seg_codes.append("AUDIO_ANOMALY")
                         details.append(f"WAV异常(lead={lead:.2f}s, tail={tail:.2f}s, active={act:.2f})")
+                    if internal > config.SYNTH_INTERNAL_SILENCE_MAX_SECONDS:
+                        seg_codes.append("INTERNAL_SILENCE")
+                        details.append(f"配音内部长静音 {internal:.2f}s，可确定性压缩后重测")
             except ValueError:
                 pass
 

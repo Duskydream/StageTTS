@@ -7,6 +7,7 @@ import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleLayout } from "../../types/script";
 import { isSegmentOverflow, isSegmentTooShort } from "../../utils/synthesisIssues";
 import { CharacterPanel } from "./CharacterPanel";
+import { QualityPanel } from "./QualityPanel";
 import { TranslationSettings } from "./TranslationSettings";
 
 type DrawerSegmentFilter = "all" | "review" | "pending" | "issue";
@@ -97,7 +98,11 @@ export const AssetBinPanel: React.FC = () => {
           { label: "歌声", ready: Boolean(stems.singing), url: stems.singing },
           { label: "音乐", ready: Boolean(stems.music), url: stems.music },
           { label: "音效", ready: Boolean(stems.effects), url: stems.effects },
-          { label: "背景", ready: Boolean(script.media.bgm_wav), url: script.media.bgm_wav ?? undefined },
+          {
+            label: "背景",
+            ready: Boolean(script.media.bgm_wav),
+            url: script.media.bgm_wav ?? undefined,
+          },
         ]
       : [
           { label: "人声", ready: Boolean(script.media.vocals_wav) },
@@ -110,7 +115,7 @@ export const AssetBinPanel: React.FC = () => {
     <div className="flex h-full w-60 shrink-0 flex-col bg-[#222222] text-[12px]">
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.06] px-3.5">
         <span className="text-[12px] font-medium text-primary">
-          {leftDrawer === "characters" ? "角色" : "素材"}
+          {leftDrawer === "characters" ? "角色" : leftDrawer === "quality" ? "质量看板" : "素材"}
         </span>
         <button
           type="button"
@@ -126,6 +131,8 @@ export const AssetBinPanel: React.FC = () => {
       <div className="flex-1 overflow-y-auto">
         {leftDrawer === "characters" ? (
           <CharacterPanel key={script.project_id} script={script} />
+        ) : leftDrawer === "quality" ? (
+          <QualityPanel key={script.project_id} script={script} />
         ) : (
           <div>
             <TranslationSettings key={script.project_id} script={script} />
@@ -290,7 +297,12 @@ export const AssetBinPanel: React.FC = () => {
                           {seg.target_text}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
-                          {needsReview && <span title="待校对" className="h-1.5 w-1.5 rounded-full bg-status-warning" />}
+                          {needsReview && (
+                            <span
+                              title="待校对"
+                              className="h-1.5 w-1.5 rounded-full bg-status-warning"
+                            />
+                          )}
                           {(overflow || tooShort) && (
                             <span
                               title={overflow ? "超时" : "过短"}

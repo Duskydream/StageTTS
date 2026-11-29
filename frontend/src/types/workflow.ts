@@ -10,7 +10,7 @@ export type CenterViewTab = "video" | "graph";
 
 export type RightPanelTab = "inspector" | "agent" | "logs";
 
-export type LeftDrawerTab = "none" | "characters" | "media";
+export type LeftDrawerTab = "none" | "characters" | "media" | "quality";
 
 export type EnvBadge = "env_parse" | "env_tts" | "env_backend";
 
@@ -41,12 +41,17 @@ export type PipelineStartStep = "parse" | "translate" | "synthesize" | "render";
 export function pipelineStartForNode(nodeId: string | null): PipelineStartStep | null {
   switch (nodeId) {
     case "media_input":
-    case "banquet": return "parse";
-    case "llm_tagger": return "translate";
+    case "banquet":
+      return "parse";
+    case "llm_tagger":
+      return "translate";
     case "script_hub":
-    case "agent_tts": return "synthesize";
-    case "ffmpeg_mixer": return "render";
-    default: return null;
+    case "agent_tts":
+      return "synthesize";
+    case "ffmpeg_mixer":
+      return "render";
+    default:
+      return null;
   }
 }
 

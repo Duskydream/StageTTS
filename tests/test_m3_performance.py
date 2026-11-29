@@ -260,7 +260,11 @@ class PerformanceTest(unittest.TestCase):
         self.assertFalse(engine.direct_emotion_control)
         self.assertFalse(engine.direct_prosody_control)
         self.assertEqual(engine.status, 'wired')
-        self.assertEqual(get_capabilities('cosyvoice3_0_5b').status, 'planned_not_wired')
+        # CosyVoice3 now wires instruct2 emotion directives (no numeric emotion vector).
+        cosy = get_capabilities('cosyvoice3_0_5b')
+        self.assertEqual(cosy.status, 'wired')
+        self.assertTrue(cosy.direct_emotion_control)
+        self.assertFalse(cosy.direct_prosody_control)
         reference = EmotionRef(wav='reference.wav', text='Actual English reference.', lang='en')
         character = CharacterConfig(display_name='A', emotion_refs={'neutral': reference})
         routed, reason = resolve_reference_route(character, 'angry')

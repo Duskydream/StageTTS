@@ -163,6 +163,9 @@ def extract_moss_segment_reference(script: ProjectScript, seg: Segment) -> Refer
                   'transcript_source': 'moss_clip_retranscription', 'model_revision': config.MOSS_REVISION,
                   'report': report}
         draft.replace(audio)
+        from backend.services.references import _normalize_reference_loudness
+
+        _normalize_reference_loudness(audio)
         metadata.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
         return reference
 
@@ -302,6 +305,9 @@ def prewarm_moss_segment_references(
                     'report': item,
                 }
                 draft_32k.replace(audio_out)
+                from backend.services.references import _normalize_reference_loudness
+
+                _normalize_reference_loudness(audio_out)
                 meta_out.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
                 cached_refs[seg.id] = reference
 

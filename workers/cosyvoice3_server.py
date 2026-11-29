@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import io
 import os
 import sys
@@ -24,6 +25,19 @@ class CosyVoiceTTSRequest(BaseModel):
     prompt_lang: str = "zh"
     speed_factor: float = Field(default=1.0, gt=0.25, le=4.0)
     seed: int | None = None
+    instruct_text: str = ""
+
+
+_INSTRUCT_BY_EMOTION = {
+    "angry": "用生气、愤怒的语气说这句话。",
+    "happy": "用开心、愉悦的语气说这句话。",
+    "sad": "用悲伤、低落的语气说这句话。",
+    "whisper": "用很轻的低语、耳语的语气说这句话。",
+}
+
+
+def instruct_for_emotion(emotion: str | None) -> str:
+    return _INSTRUCT_BY_EMOTION.get((emotion or "").strip().lower(), "")
 
 
 def _base_lang(lang: str | None) -> str:
@@ -162,6 +176,23 @@ def create_app(model_dir: Path, cosyvoice_root: Path) -> FastAPI:
 
     cv_model: Any = load_cosyvoice3_model(model_dir, cosyvoice_root)
     infer_lock = threading.Lock()
+    spk_cache: dict[str, str] = {}
+
+    def _cached_spk_id(ref_path: Path, prompt_text: str) -> str:
+        """Cache the reference speaker encoding so each line skips re-encoding the WAV."""
+        try:
+            stat = ref_path.stat()
+            key = hashlib.sha1(f"{ref_path}|{stat.st_mtime_ns}|{stat.st_size}|{prompt_text}".encode()).hexdigest()[:20]
+        except OSError:
+            return ""
+        spk_id = f"st_{key}"
+        if spk_id not in spk_cache:
+            try:
+                cv_model.add_zero_shot_spk(prompt_text, str(ref_path), spk_id)
+                spk_cache[spk_id] = str(ref_path)
+            except Exception:
+                return ""
+        return spk_id
 
     app = FastAPI(title="StageTTS CosyVoice3 Worker")
 
@@ -191,20 +222,35 @@ def create_app(model_dir: Path, cosyvoice_root: Path) -> FastAPI:
         with infer_lock:
             if req.seed is not None:
                 set_all_random_seed(int(req.seed))
-            if same_language:
+            instruct = (req.instruct_text or "").strip()
+            if instruct:
+                # instruct2 keeps the reference timbre but drops the source prompt
+                # speech tokens, so it is safe cross-lingually as well.
+                stream_iter = cv_model.inference_instruct2(
+                    tts_text=text,
+                    instruct_text=instruct,
+                    prompt_wav=str(ref_path),
+                    stream=False,
+                    speed=float(req.speed_factor),
+                )
+            elif same_language:
                 prompt_text = format_cosyvoice3_prompt(req.prompt_text)
+                spk_id = _cached_spk_id(ref_path, prompt_text)
                 stream_iter = cv_model.inference_zero_shot(
                     tts_text=text,
                     prompt_text=prompt_text,
                     prompt_wav=str(ref_path),
+                    zero_shot_spk_id=spk_id,
                     stream=False,
                     speed=float(req.speed_factor),
                 )
             else:
                 # Cross-lingual mode avoids leaking source-language prompt_text (e.g. Japanese Kanji) into target speech.
+                spk_id = _cached_spk_id(ref_path, "")
                 stream_iter = cv_model.inference_cross_lingual(
                     tts_text=f"You are a helpful assistant.<|endofprompt|>{text}",
                     prompt_wav=str(ref_path),
+                    zero_shot_spk_id=spk_id,
                     stream=False,
                     speed=float(req.speed_factor),
                 )

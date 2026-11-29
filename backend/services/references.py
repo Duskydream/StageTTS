@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import subprocess
 import tempfile
@@ -29,6 +30,40 @@ def _copy_bounded(source: BinaryIO, target: BinaryIO, max_bytes: int) -> None:
         if total > max_bytes:
             raise ValueError("参考音文件不能超过 32 MB")
         target.write(chunk)
+
+
+def _normalize_reference_loudness(path: Path, *, target_dbfs: float = -20.0) -> None:
+    """Bring an automatic reference clip to a consistent active-speech loudness.
+
+    Quiet/noisy references degrade zero-shot cloning; normalize in place with a
+    bounded gain and a -1 dBFS peak ceiling. Best-effort: failures keep the clip.
+    """
+    try:
+        from pydub import AudioSegment
+
+        with path.open("rb") as fp:
+            clip = AudioSegment.from_wav(fp)
+        if len(clip) < 200 or clip.rms == 0:
+            return
+        thresh = clip.max_possible_amplitude * (10 ** (-45.0 / 20.0))
+        active = [float(clip[pos:pos + 20].rms) for pos in range(0, len(clip), 20)
+                  if clip[pos:pos + 20].rms >= thresh]
+        if not active:
+            return
+        active_rms = math.sqrt(sum(v * v for v in active) / len(active))
+        current = 20.0 * math.log10(active_rms / clip.max_possible_amplitude)
+        gain = max(-8.0, min(10.0, target_dbfs - current))
+        headroom = -1.0 - clip.max_dBFS
+        gain = min(gain, headroom)
+        if abs(gain) < 0.5:
+            return
+        normalized = clip.apply_gain(gain)
+        tmp = path.with_name(path.stem + "_norm.wav")
+        with tmp.open("wb") as fp:
+            normalized.export(fp, format="wav")
+        tmp.replace(path)
+    except Exception:
+        return
 
 
 def store_reference_audio(project_id: str, source: BinaryIO) -> str:
@@ -133,6 +168,9 @@ def _trimmed_transcript(seg: Segment, start: float, end: float) -> str | None:
 
 
 def _long_reference_window(script: ProjectScript, seg: Segment) -> tuple[float, float, str, list[int]] | None:
+    # A crop bounded by exact verified word times is safe even when the
+    # whole-segment review is pending, but an explicitly flagged alignment
+    # review must still block it (the words themselves may be untrusted).
     if (seg.alignment_needs_review or seg.speaker_needs_review
             or seg.end - seg.start <= MAX_REFERENCE_SECONDS
             or _verified_word_offsets(seg) is None):
@@ -248,6 +286,7 @@ def _slice_window_to_ref(
                     check=True, capture_output=True, timeout=30,
                 )
             draft.replace(path)
+    _normalize_reference_loudness(path)
     text = prepare_tts_text(unicodedata.normalize("NFKC", transcript), lang)
     if not text:
         return None

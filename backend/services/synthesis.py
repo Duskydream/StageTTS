@@ -24,7 +24,10 @@ from backend.services.tts_client import measure_wav_duration, synthesize_segment
 def compute_tail_slack_map(
     ordered: list[Segment], timeline_duration: float | None = None
 ) -> dict[int, float]:
-    """为句尾留有充足空白槽的片段计算安全的尾音宽限时长（不侵入下一句或全片边界）。"""
+    """为句尾留有充足空白槽的片段计算安全的尾音宽限时长（不侵入下一句或全片边界）。
+
+    极短句（TTS 有最小发音时长）保底 0.25s 宽限，避免 0.6s 槽位宽限几乎为 0。
+    """
     slacks: dict[int, float] = {}
     guard = 0.12
     for idx, seg in enumerate(ordered):
@@ -34,28 +37,55 @@ def compute_tail_slack_map(
         if timeline_duration is not None and timeline_duration > 0:
             raw_gap = min(raw_gap, timeline_duration - seg.end)
         usable_gap = max(0.0, raw_gap - guard)
-        slacks[seg.id] = round(min(config.DUB_TAIL_ALLOWANCE_SECONDS, slot * 0.22, usable_gap), 3)
+        allowance = min(config.DUB_TAIL_ALLOWANCE_SECONDS, max(config.DUB_TAIL_MIN_ALLOWANCE_SECONDS, slot * 0.22))
+        slacks[seg.id] = round(min(allowance, usable_gap), 3)
     return slacks
 
 
-def _check_duration(seg: Segment, *, tail_slack: float = 0.0) -> SegmentDurationCheck | None:
+def _check_duration(
+    seg: Segment, *, tail_slack: float = 0.0, speech_window: tuple[float, float, float] | None = None
+) -> SegmentDurationCheck | None:
     """判断片段是否显著偏离原时间槽。
 
     - too_long：actual > max(slot * 1.15, slot + tail_slack)
-    - too_short：actual < slot * 0.74 且缺口 >= 1.15s（或 fill < 0.58 且槽位 >= 1.0s），避免长段留出几秒冷场空隙，同时不折腾本就很短的句子。
+    - too_short：以源音频真实发声时长（active_seconds）为基准——配音明显短于
+      原声还在说的时段才补词/减速；源音频本来就安静的尾部留白不算偏短。
     """
     slot = max(0.05, seg.end - seg.start)
     actual = seg.actual_duration
     if actual is None:
         return None
+    # 极短槽位：TTS 存在最小发音时长，文本改写无法解决，交给尾音宽限与导出贴合。
+    if slot < config.SHORT_SLOT_NO_REFLECT_SECONDS:
+        if tail_slack > 0 and actual <= slot + tail_slack:
+            return None
+        if actual > slot * config.DURATION_OVERFLOW_RATIO:
+            return SegmentDurationCheck(
+                segment_id=seg.id,
+                slot_duration=round(slot, 3),
+                actual_duration=actual,
+                fill_ratio=round(actual / slot, 3),
+                duration_state="too_long",
+                overflow_ratio=round(actual / slot, 3),
+                overflow_seconds=round(actual - slot, 3),
+                needs_reflection=False,
+            )
+        return None
+    # 欠长基准：源音频真实发声时长（含合理气口余量），而非被静音撑大的整槽。
+    if speech_window is not None:
+        active_sec = speech_window[2]
+        target = min(slot, max(0.4, active_sec * 1.08))
+    else:
+        target = slot
     fill = round(actual / slot, 3)
-    gap = slot - actual
+    target_fill = actual / target
+    gap = target - actual
     if fill > config.DURATION_OVERFLOW_RATIO:
         if tail_slack > 0 and actual <= slot + tail_slack:
             return None
         state = "too_long"
-    elif slot >= config.MIN_DURATION_REFLECTION_SECONDS and (
-        fill < 0.58 or (fill < config.DURATION_UNDERFLOW_RATIO and gap >= config.MIN_UNDERFLOW_GAP_SECONDS)
+    elif target >= config.MIN_DURATION_REFLECTION_SECONDS and (
+        target_fill < 0.58 or (target_fill < config.DURATION_UNDERFLOW_RATIO and gap >= config.MIN_UNDERFLOW_GAP_SECONDS)
     ):
         state = "too_short"
     else:
@@ -70,6 +100,43 @@ def _check_duration(seg: Segment, *, tail_slack: float = 0.0) -> SegmentDuration
         overflow_seconds=round(actual - slot, 3),
         needs_reflection=True,
     )
+
+
+def _speech_window_map(script: ProjectScript) -> dict[int, tuple[float, float, float]]:
+    """Cache one envelope read; per segment return (speech_start, speech_end, active_seconds).
+
+    active_seconds is the真实发声时长（剔除句内停顿），用于判断配音是否填满了
+    源音频还在说话的时段，而不是被静音撑大的整槽。
+    """
+    vocals = None
+    if script.media.vocals_wav:
+        try:
+            candidate = config.resolve_media_path(script.media.vocals_wav)
+            if candidate.is_file():
+                vocals = candidate
+        except ValueError:
+            vocals = None
+    if vocals is None:
+        return {}
+    from workers.moss_segmentation import _read_mono_envelope, _speech_threshold
+
+    envelope, hop, _ = _read_mono_envelope(vocals)
+    thresh = _speech_threshold(envelope)
+    if not envelope or thresh is None:
+        return {}
+    windows: dict[int, tuple[float, float, float]] = {}
+    for seg in script.segments:
+        lo = max(0, int(seg.start / hop))
+        hi = min(len(envelope), int(seg.end / hop))
+        active = [idx for idx in range(lo, hi) if envelope[idx] >= thresh]
+        if not active:
+            continue
+        start = max(seg.start, active[0] * hop - 0.06)
+        end = min(seg.end, (active[-1] + 1) * hop + 0.12)
+        active_sec = len(active) * hop
+        if end - start >= 0.4:
+            windows[seg.id] = (round(start, 3), round(end, 3), round(active_sec, 3))
+    return windows
 
 
 def _resolve_reflection_client() -> OpenAI:
@@ -185,12 +252,20 @@ def synthesize_with_duration_check(
     segments = {seg.id: seg for seg in script.segments}
     ordered = sorted(script.segments, key=lambda seg: (seg.start, seg.id))
     tail_slacks = compute_tail_slack_map(ordered, script.media.duration)
+    # Align the underflow target with the real speech window: a slot inflated by
+    # trailing silence must not force needless padding or slowdowns.
+    speech_windows = _speech_window_map(script)
     client = None
     if auto_reflect:
         for _ in range(config.MAX_REFLECTION_ROUNDS):
             pending = [
                 check for seg_id in synthesized_ids
-                if (check := _check_duration(segments[seg_id], tail_slack=tail_slacks.get(seg_id, 0.0))) is not None
+                if (check := _check_duration(
+                    segments[seg_id],
+                    tail_slack=tail_slacks.get(seg_id, 0.0),
+                    speech_window=speech_windows.get(seg_id),
+                )) is not None
+                and check.needs_reflection
             ]
             if not pending:
                 break
@@ -225,13 +300,15 @@ def synthesize_with_duration_check(
     for seg_id in synthesized_ids:
         seg = segments[seg_id]
         slack = tail_slacks.get(seg_id, 0.0)
-        check = _check_duration(seg, tail_slack=slack)
+        window = speech_windows.get(seg_id)
+        check = _check_duration(seg, tail_slack=slack, speech_window=window)
         if check is None:
             continue
         try:
             _fit_wav(seg, check)
         except (OSError, RuntimeError, ValueError) as exc:
             errors.append(f"片段 #{seg_id} 自动调速失败：{exc}")
-        if final_check := _check_duration(seg, tail_slack=slack):
-            remaining.append(final_check)
+        if final_check := _check_duration(seg, tail_slack=slack, speech_window=window):
+            if final_check.needs_reflection:
+                remaining.append(final_check)
     return synthesized_ids, remaining, errors

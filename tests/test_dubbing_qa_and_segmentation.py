@@ -182,15 +182,14 @@ class MossSegmentationTests(unittest.TestCase):
                 },
             ]
             refined = refine_moss_segments(raw, wav)
-            self.assertEqual(len(refined), 4)
-            # Seg 0 split into two balanced children (~6.7s each)
-            self.assertLess(refined[0]["end"] - refined[0]["start"], 9.0)
-            self.assertLess(refined[1]["end"] - refined[1]["start"], 9.0)
-            self.assertEqual(refined[0]["orig_text"] + refined[1]["orig_text"], raw[0]["orig_text"])
+            # 放宽后的阈值（14s）下 13.6s 独白不再强拆，保持整段
+            self.assertEqual(len(refined), 3)
+            self.assertEqual(refined[0]["orig_text"], raw[0]["orig_text"])
+            self.assertLessEqual(refined[0]["end"] - refined[0]["start"], 14.0)
             # Tiny fragment merged into following S03 line
-            self.assertEqual(refined[2]["orig_text"], "おば。咲さん、今日はマリッチリングの話だったよね。")
+            self.assertEqual(refined[1]["orig_text"], "おば。咲さん、今日はマリッチリングの話だったよね。")
             # Clipped tail extended cleanly past 22.15s
-            self.assertGreater(refined[3]["end"], 22.15)
+            self.assertGreater(refined[2]["end"], 22.15)
             # Preserves MOSS segment metadata invariants
             self.assertTrue(all(row["alignment_granularity"] == "segment" and row["words"] == [] for row in refined))
 

@@ -410,10 +410,14 @@ class DialogueWorkflowTest(unittest.TestCase):
                     SimpleNamespace(
                         message=SimpleNamespace(
                             content=json.dumps([
-                                {"id": 0, "target_text": "在启动任务前先检查信标状态。"},
-                                {"id": 1, "target_text": "请现在就检查甲板上的每一个传感器。"},
-                                {"id": 2, "target_text": "导出成片前我们需要仔细核对每一条音轨。"},
-                                {"id": 3, "target_text": "哦……"},
+                                {"id": 0, "target_text": "在启动任务前先检查信标状态。",
+                                 "self_check": {"semantic_complete": True, "omitted_info": ""}},
+                                {"id": 1, "target_text": "请现在就检查甲板上的每一个传感器。",
+                                 "self_check": {"semantic_complete": True, "omitted_info": ""}},
+                                {"id": 2, "target_text": "导出成片前我们需要仔细核对每一条音轨。",
+                                 "self_check": {"semantic_complete": True, "omitted_info": ""}},
+                                {"id": 3, "target_text": "哦……",
+                                 "self_check": {"semantic_complete": True, "omitted_info": ""}},
                             ])
                         )
                     )
@@ -424,12 +428,13 @@ class DialogueWorkflowTest(unittest.TestCase):
         self.assertEqual(repair_client.chat.completions.create.call_count, 2)
         s0, s1, s2, s3 = repair_script.segments
         self.assertEqual((s0.emotion, s0.action, s0.keep_original), ("angry", "point", False))
-        # 上游 _is_non_speech 守卫会过滤长整句误标的 keep_original=True，仅短叹词保留原声
-        self.assertEqual((s1.emotion, s1.action, s1.keep_original), ("sad", "sigh", False))
+        # 上游 _is_non_speech 守卫会过滤长整句误标的 keep_original=True，仅短叹词保留原声；
+        # 自检失败的初译其情绪/动作元数据不被信任，保留片段原值（neutral）。
+        self.assertEqual((s1.emotion, s1.action, s1.keep_original), ("neutral", None, False))
         self.assertEqual((s2.emotion, s2.action, s2.keep_original), ("whisper", "nod", False))
-        self.assertEqual((s3.emotion, s3.action, s3.keep_original), ("sad", "sigh", True))
+        self.assertEqual((s3.emotion, s3.action, s3.keep_original), ("neutral", None, False))
 
-    def test_long_script_translation_uses_sliding_dialogue_window(self):
+    def test_long_script_translation_batches_with_full_dialogue_context(self):
         script = ProjectScript(
             project_id="long_win",
             source_lang="en",
@@ -467,19 +472,17 @@ class DialogueWorkflowTest(unittest.TestCase):
             )
 
         client.chat.completions.create.side_effect = reply
-        with patch.object(translation, "WHOLE_DIALOGUE_MAX_SEGMENTS", 30):
+        with patch.object(config, "TRANSLATION_CHUNK_SIZE", 25):
             translated_ids = translation.translate_script(script, client)
 
         self.assertEqual(translated_ids, list(range(65)))
         self.assertEqual(len(seen_payloads), 3)
-        for idx, payload in enumerate(seen_payloads):
-            self.assertEqual(payload["translation_mode"], "windowed_dialogue")
-            self.assertIn("dialogue_window", payload)
-            dialogue_lines = payload["dialogue"].splitlines()
-            self.assertLess(len(dialogue_lines), 65)
-            if idx == 1:
-                self.assertIn("[24] SPEAKER_00:", payload["dialogue"])
-                self.assertIn("[50] SPEAKER_00:", payload["dialogue"])
+        for payload in seen_payloads:
+            # 现行设计：全文对白作为上下文，分批只翻译 lines 中的 id
+            self.assertEqual(len(payload["dialogue"].splitlines()), 65)
+            self.assertLessEqual(len(payload["lines"]), 25)
+        self.assertIn("[24] SPEAKER_00:", seen_payloads[1]["dialogue"])
+        self.assertIn("[50] SPEAKER_00:", seen_payloads[1]["dialogue"])
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
     def test_automatic_reference_fallback_trims_transcript_to_window(self):
@@ -511,7 +514,8 @@ class DialogueWorkflowTest(unittest.TestCase):
                         speaker="A",
                         orig_text=en_text,
                         words=en_words,
-                        alignment_needs_review=True,
+                        alignment_needs_review=False,
+                        segment_timing_needs_review=True,
                         speaker_needs_review=False,
                     )
                 ],
@@ -542,7 +546,8 @@ class DialogueWorkflowTest(unittest.TestCase):
                         speaker="A",
                         orig_text="".join(cjk_tokens),
                         words=cjk_words,
-                        alignment_needs_review=True,
+                        alignment_needs_review=False,
+                        segment_timing_needs_review=True,
                         speaker_needs_review=False,
                     )
                 ],
@@ -629,6 +634,7 @@ class DialogueWorkflowTest(unittest.TestCase):
                         speaker="A",
                         orig_text="This later line is completely clear for reference.",
                         alignment_needs_review=True,
+                        segment_timing_needs_review=False,
                         speaker_needs_review=False,
                     ),
                 ],

@@ -30,6 +30,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Put Inference Base Model */
         put: operations["put_inference_base_model_api_settings_training_inference_put"];
         post?: never;
         delete?: never;
@@ -38,7 +39,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-
+    "/api/settings/tts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tts Settings */
+        get: operations["get_tts_settings_api_settings_tts_get"];
+        /** Put Tts Settings */
+        put: operations["put_tts_settings_api_settings_tts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Voice Presets */
+        get: operations["get_voice_presets_api_voice_presets_get"];
+        put?: never;
+        /** Post Voice Preset */
+        post: operations["post_voice_preset_api_voice_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Voice Preset */
+        delete: operations["remove_voice_preset_api_voice_presets__preset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/llm": {
         parameters: {
             query?: never;
@@ -94,6 +147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/cleanup-cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cleanup System Cache
+         * @description 手动触发或定时清理训练中间特征、临时目录及未引用的过期参考音缓存。
+         */
+        post: operations["cleanup_system_cache_api_system_cleanup_cache_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -114,6 +187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project
+         * @description 校验无活跃任务后彻底删除 workspace/{project_id} 目录。
+         */
+        delete: operations["delete_project_api_projects__project_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/script": {
         parameters: {
             query?: never;
@@ -128,7 +221,7 @@ export interface paths {
         get: operations["get_project_script_api_projects__project_id__script_get"];
         /**
          * Put Project Script
-         * @description 校验并保存前端修改后的完整 ProjectScript，并记录去重历史快照。
+         * @description 校验并保存前端修改后的完整 ProjectScript。
          */
         put: operations["put_project_script_api_projects__project_id__script_put"];
         post?: never;
@@ -147,7 +240,7 @@ export interface paths {
         };
         /**
          * Get Project History
-         * @description 列出项目的历史快照元数据列表。
+         * @description 列出项目最近的历史快照（倒序，最多 20 条）。
          */
         get: operations["get_project_history_api_projects__project_id__history_get"];
         put?: never;
@@ -168,10 +261,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post Restore Project History
-         * @description 回滚恢复项目到指定历史快照。
+         * Restore Project Snapshot
+         * @description 回滚恢复至指定历史快照（恢复前保留当前版本快照）。
          */
-        post: operations["post_restore_project_history_api_projects__project_id__history__snapshot_id__restore_post"];
+        post: operations["restore_project_snapshot_api_projects__project_id__history__snapshot_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -206,6 +299,57 @@ export interface paths {
         put?: never;
         /** Preview Automatic Reference */
         post: operations["preview_automatic_reference_api_projects__project_id__characters__speaker__reference_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/characters/{speaker}/emotion-refs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto Match Character Emotion Refs */
+        post: operations["auto_match_character_emotion_refs_api_projects__project_id__characters__speaker__emotion_refs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/characters/{speaker}/finetune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Character Finetune */
+        post: operations["start_character_finetune_api_projects__project_id__characters__speaker__finetune_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/finetune/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Project Finetune Status */
+        get: operations["read_project_finetune_status_api_projects__project_id__finetune_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -343,7 +487,7 @@ export interface paths {
         put?: never;
         /**
          * Synthesize Project Segments
-         * @description 分组配音并执行双向时长闭环，返回最终剧本和仍偏离时间槽的片段。
+         * @description 分组配音并执行双向时长闭环（可选自动 Agent 质检调优），返回最终剧本和仍偏离时间槽的片段。
          */
         post: operations["synthesize_project_segments_api_projects__project_id__synthesize_post"];
         delete?: never;
@@ -366,6 +510,86 @@ export interface paths {
          * @description 触发全片自主 Agent 体检与局部调优闭环。
          */
         post: operations["agent_auto_qa_api_projects__project_id__agent_auto_qa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/re-refine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re Refine Project Endpoint
+         * @description 按最新声学切分算法重切已有项目（保留原文证据与可复用译文，不重新解析媒体）。
+         */
+        post: operations["re_refine_project_endpoint_api_projects__project_id__re_refine_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/reanalyze-acoustics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reanalyze Project Acoustics
+         * @description 刷新声学/情绪缓存（含已配置的本地 SER），供旧项目享受最新情绪路由。
+         */
+        post: operations["reanalyze_project_acoustics_api_projects__project_id__reanalyze_acoustics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/verify-speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Project Speakers
+         * @description 用已捆绑 ERes2NetV2 声纹模型复核说话人标签、参考音纯度与过度拆分。
+         */
+        post: operations["verify_project_speakers_api_projects__project_id__verify_speakers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Quality Metrics
+         * @description 项目质量看板：切分、时长贴合、音频健康、参考覆盖与问题统计。
+         */
+        get: operations["project_quality_metrics_api_projects__project_id__metrics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -401,7 +625,7 @@ export interface paths {
         };
         /**
          * Download Project Subtitles
-         * @description 导出指定项目的 ASS 字幕文件（单语译文或双语对照）。
+         * @description 导出指定项目的 ASS 字幕文件（原文、译文或双语对照）。
          */
         get: operations["download_project_subtitles_api_projects__project_id__subtitles_get"];
         put?: never;
@@ -452,188 +676,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice-presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Voice Presets
-         * @description 列出跨项目全局音色预设库。
-         */
-        get: operations["get_voice_presets_api_voice_presets_get"];
-        put?: never;
-        /**
-         * Post Voice Preset
-         * @description 将当前角色音色配置及参考音频保存为跨项目预设。
-         */
-        post: operations["post_voice_preset_api_voice_presets_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-presets/{preset_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove Voice Preset
-         * @description 删除全局音色预设并清理其隔离参考音频文件。
-         */
-        delete: operations["remove_voice_preset_api_voice_presets__preset_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/characters/{speaker}/emotion-refs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["auto_match_character_emotion_refs_api_projects__project_id__characters__speaker__emotion_refs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/characters/{speaker}/finetune": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["start_character_finetune_api_projects__project_id__characters__speaker__finetune_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/finetune/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["read_project_finetune_status_api_projects__project_id__finetune_status_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** InferenceModelUpdate */
-        InferenceModelUpdate: {
-            /** @enum {string} */
-            base_model: "v2" | "v2Pro" | "v2ProPlus";
-        };
-        /** AutoEmotionRefsRequest */
-        AutoEmotionRefsRequest: {
-            overwrite?: boolean;
-        };
-        /** AutoEmotionRefsResponse */
-        AutoEmotionRefsResponse: {
-            script: components["schemas"]["ProjectScript-Output"];
-            populated_emotions: string[];
-        };
-        /** FinetuneStartRequest */
-        FinetuneStartRequest: {
-            preset_name?: string | null;
-            allow_unreviewed?: boolean;
-            bind_to_character?: boolean;
-            save_as_preset?: boolean;
-            mode?: "auto" | "standard" | "few_shot";
-        };
-        /** FinetuneJobStatus */
-        FinetuneJobStatus: {
-            job_id: string | null;
-            active: boolean;
-            project_id: string | null;
-            speaker: string | null;
-            training_mode?: "standard" | "few_shot";
-            base_model: string | null;
-            gpt_epochs: number | null;
-            sovits_epochs: number | null;
-            stage: string;
-            progress_pct: number;
-            clip_count: number;
-            usable_duration_sec: number;
-            gpt_weights: string | null;
-            sovits_weights: string | null;
-            preset_id: string | null;
-            warnings: string[];
-            logs: string[];
-            error: string | null;
-            updated_at: number;
-        };
-        /** TrainingModelOption */
-        TrainingModelOption: {
-            /** Id */
-            id: string;
-            /** Available */
-            available: boolean;
-            /** Missing Files */
-            missing_files: string[];
-        };
-        /** TrainingSettings */
-        TrainingSettings: {
+        /**
+         * AgentAutoQaRequest
+         * @description 触发全片 Agent 自动诊断与调优闭环请求。
+         */
+        AgentAutoQaRequest: {
             /**
-             * Base Model
-             * @default v2Pro
-             * @enum {string}
+             * Max Rounds
+             * @description 最多自动诊断调优轮数
+             * @default 2
              */
-            base_model: "v2" | "v2Pro" | "v2ProPlus";
+            max_rounds: number;
             /**
-             * Gpt Epochs
-             * @default 15
+             * Auto Synthesize
+             * @description 调优修改后是否自动触发局部重合成
+             * @default true
              */
-            gpt_epochs: number;
-            /**
-             * Sovits Epochs
-             * @default 10
-             */
-            sovits_epochs: number;
+            auto_synthesize: boolean;
         };
-        /** TrainingSettingsResponse */
-        TrainingSettingsResponse: {
-            settings: components["schemas"]["TrainingSettings"];
-            /** Models */
-            models: components["schemas"]["TrainingModelOption"][];
-            /** Inference Version */
-            inference_version: string | null;
-            /**
-             * Training Started
-             * @default false
-             */
-            training_started: boolean;
-        };
-
         /**
          * AgentChatRequest
          * @description 自然语言剪辑 Agent 对话请求。
@@ -682,6 +746,20 @@ export interface components {
             end?: number | null;
             /** Speaker */
             speaker?: string | null;
+        };
+        /** AutoEmotionRefsRequest */
+        AutoEmotionRefsRequest: {
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite: boolean;
+        };
+        /** AutoEmotionRefsResponse */
+        AutoEmotionRefsResponse: {
+            script: components["schemas"]["ProjectScript-Output"];
+            /** Populated Emotions */
+            populated_emotions?: string[];
         };
         /**
          * AvatarConfig
@@ -747,6 +825,17 @@ export interface components {
             tokenizer?: string | null;
             /** Tokenizer Version */
             tokenizer_version?: string | null;
+        };
+        /** CacheCleanupResponse */
+        CacheCleanupResponse: {
+            /** Removed Dirs */
+            removed_dirs: number;
+            /** Removed Files */
+            removed_files: number;
+            /** Freed Bytes */
+            freed_bytes: number;
+            /** Freed Mb */
+            freed_mb: number;
         };
         /**
          * CharacterConfig
@@ -909,6 +998,95 @@ export interface components {
              */
             suggested_dirs: components["schemas"]["ExportDirOption"][];
         };
+        /** FinetuneJobStatus */
+        FinetuneJobStatus: {
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Active
+             * @default false
+             */
+            active: boolean;
+            /** Project Id */
+            project_id?: string | null;
+            /** Speaker */
+            speaker?: string | null;
+            /**
+             * Training Mode
+             * @default standard
+             * @enum {string}
+             */
+            training_mode: "standard" | "few_shot";
+            /** Base Model */
+            base_model?: string | null;
+            /** Gpt Epochs */
+            gpt_epochs?: number | null;
+            /** Sovits Epochs */
+            sovits_epochs?: number | null;
+            /**
+             * Stage
+             * @default idle
+             */
+            stage: string;
+            /**
+             * Progress Pct
+             * @default 0
+             */
+            progress_pct: number;
+            /**
+             * Clip Count
+             * @default 0
+             */
+            clip_count: number;
+            /**
+             * Usable Duration Sec
+             * @default 0
+             */
+            usable_duration_sec: number;
+            /** Gpt Weights */
+            gpt_weights?: string | null;
+            /** Sovits Weights */
+            sovits_weights?: string | null;
+            /** Preset Id */
+            preset_id?: string | null;
+            /** Warnings */
+            warnings?: string[];
+            /** Logs */
+            logs?: string[];
+            /** Error */
+            error?: string | null;
+            /**
+             * Updated At
+             * @default 0
+             */
+            updated_at: number;
+        };
+        /** FinetuneStartRequest */
+        FinetuneStartRequest: {
+            /** Preset Name */
+            preset_name?: string | null;
+            /**
+             * Allow Unreviewed
+             * @default false
+             */
+            allow_unreviewed: boolean;
+            /**
+             * Bind To Character
+             * @default true
+             */
+            bind_to_character: boolean;
+            /**
+             * Save As Preset
+             * @default true
+             */
+            save_as_preset: boolean;
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "auto" | "standard" | "few_shot";
+        };
         /**
          * GpuDevice
          * @description 单张 NVIDIA GPU 显存状态（MiB）。
@@ -952,6 +1130,14 @@ export interface components {
             assets_dir: string;
             readiness: components["schemas"]["ReadinessInfo"];
         };
+        /** InferenceModelUpdate */
+        InferenceModelUpdate: {
+            /**
+             * Base Model
+             * @enum {string}
+             */
+            base_model: "v2" | "v2Pro" | "v2ProPlus";
+        };
         /** LLMSettingsResponse */
         LLMSettingsResponse: {
             /** Base Url */
@@ -962,14 +1148,26 @@ export interface components {
             api_key_configured: boolean;
             /** Configured */
             configured: boolean;
-            /** Director Base Url */
-            director_base_url?: string;
-            /** Director Model */
-            director_model?: string;
-            /** Director Api Key Configured */
-            director_api_key_configured?: boolean;
-            /** Director Configured */
-            director_configured?: boolean;
+            /**
+             * Director Base Url
+             * @default
+             */
+            director_base_url: string;
+            /**
+             * Director Model
+             * @default
+             */
+            director_model: string;
+            /**
+             * Director Api Key Configured
+             * @default false
+             */
+            director_api_key_configured: boolean;
+            /**
+             * Director Configured
+             * @default false
+             */
+            director_configured: boolean;
         };
         /** LLMSettingsUpdate */
         LLMSettingsUpdate: {
@@ -994,7 +1192,7 @@ export interface components {
              * Clear Director Api Key
              * @default false
              */
-            clear_director_api_key?: boolean;
+            clear_director_api_key: boolean;
         };
         /**
          * MediaInfo
@@ -1064,13 +1262,13 @@ export interface components {
              * @description 是否启用全片剧本分析与口语润色
              * @default true
              */
-            natural_polish?: boolean;
+            natural_polish: boolean;
             /**
              * Web Search
              * @description 是否启用联网校对专有名词与译名
              * @default false
              */
-            web_search?: boolean;
+            web_search: boolean;
         };
         /**
          * ParseStatusResponse
@@ -1165,6 +1363,44 @@ export interface components {
             projects: string[];
         };
         /**
+         * ProjectMetricsResponse
+         * @description 项目质量看板：切分、时长贴合、音频健康、参考覆盖与问题统计。
+         */
+        ProjectMetricsResponse: {
+            /** Project Id */
+            project_id: string;
+            /** Generated At */
+            generated_at: number;
+            /** Segment Count */
+            segment_count: number;
+            /** Duration */
+            duration: number;
+            /** Segmentation */
+            segmentation?: {
+                [key: string]: unknown;
+            };
+            /** Duration Fit */
+            duration_fit?: {
+                [key: string]: unknown;
+            };
+            /** Audio Health */
+            audio_health?: {
+                [key: string]: unknown;
+            };
+            /** Source Gaps */
+            source_gaps?: {
+                [key: string]: unknown;
+            };
+            /** References */
+            references?: {
+                [key: string]: unknown;
+            };
+            /** Issues */
+            issues?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * ProjectScript
          * @description 全链路唯一真相源：script.json 顶层契约模型。
          */
@@ -1191,7 +1427,10 @@ export interface components {
             glossary: {
                 [key: string]: string;
             };
-            /** Show Bible */
+            /**
+             * Show Bible
+             * @description 导演分析生成的全片设定表（供后续改写与自动质检复用）
+             */
             show_bible?: {
                 [key: string]: unknown;
             } | null;
@@ -1236,7 +1475,10 @@ export interface components {
             glossary: {
                 [key: string]: string;
             };
-            /** Show Bible */
+            /**
+             * Show Bible
+             * @description 导演分析生成的全片设定表（供后续改写与自动质检复用）
+             */
             show_bible?: {
                 [key: string]: unknown;
             } | null;
@@ -1273,6 +1515,41 @@ export interface components {
             score_kind?: string | null;
         };
         /**
+         * ReRefineRequest
+         * @description 按最新声学切分算法重切已有项目（不重新解析媒体）。
+         */
+        ReRefineRequest: {
+            /**
+             * Dry Run
+             * @description 仅预览重切结果，不写盘
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /** ReRefineResponse */
+        ReRefineResponse: {
+            /** Project Id */
+            project_id: string;
+            /** Before Count */
+            before_count: number;
+            /** After Count */
+            after_count: number;
+            /** Changed Ids */
+            changed_ids?: number[];
+            /** New Ids */
+            new_ids?: number[];
+            /** Invalidated Ids */
+            invalidated_ids?: number[];
+            /**
+             * Chained Timestamps
+             * @default false
+             */
+            chained_timestamps: boolean;
+            /** Notes */
+            notes?: string[];
+            script: components["schemas"]["ProjectScript-Output"];
+        };
+        /**
          * ReadinessInfo
          * @description 后端外部依赖与环境就绪状态。
          */
@@ -1293,6 +1570,16 @@ export interface components {
             banquet_configured: boolean;
             /** Env Parse Python */
             env_parse_python: string;
+        };
+        /** ReanalyzeAcousticsResponse */
+        ReanalyzeAcousticsResponse: {
+            /** Project Id */
+            project_id: string;
+            /** Analyzed Segments */
+            analyzed_segments: number;
+            /** Ser Active */
+            ser_active: boolean;
+            script: components["schemas"]["ProjectScript-Output"];
         };
         /** ReferencePreview */
         ReferencePreview: {
@@ -1351,6 +1638,12 @@ export interface components {
              * @description 是否启用 BGM 自动闪避；为空时沿用 script.media.auto_ducking
              */
             auto_ducking?: boolean | null;
+            /**
+             * Auto Fit Overflow
+             * @description 导出时对轻微侵入下一句或片尾的片段自动温和变速贴合（最高 1.35x）
+             * @default true
+             */
+            auto_fit_overflow: boolean;
             /**
              * Output Filename
              * @description 可选自定义输出文件名（如 my_dub.mp4）
@@ -1835,6 +2128,75 @@ export interface components {
             /** Score Kind */
             score_kind?: string | null;
         };
+        /** SpeakerVerifyReference */
+        SpeakerVerifyReference: {
+            /** Speaker */
+            speaker: string;
+            /** Emotion */
+            emotion: string;
+            /** Own Similarity */
+            own_similarity: number;
+            /** Best Speaker */
+            best_speaker: string;
+            /** Best Similarity */
+            best_similarity: number;
+            /** Suspicious */
+            suspicious: boolean;
+        };
+        /**
+         * SpeakerVerifyRequest
+         * @description 声纹校验：用已捆绑 ERes2NetV2 复核 MOSS 说话人标签与参考音纯度。
+         */
+        SpeakerVerifyRequest: {
+            /** Segment Ids */
+            segment_ids?: number[] | null;
+            /**
+             * Mark Review
+             * @description 对低置信片段写入 speaker_needs_review
+             * @default true
+             */
+            mark_review: boolean;
+        };
+        /** SpeakerVerifyResponse */
+        SpeakerVerifyResponse: {
+            /** Project Id */
+            project_id: string;
+            /** Status */
+            status: string;
+            /**
+             * Model
+             * @default eres2netv2
+             */
+            model: string;
+            /** Segments */
+            segments?: components["schemas"]["SpeakerVerifySegment"][];
+            /** References */
+            references?: components["schemas"]["SpeakerVerifyReference"][];
+            /** Merge Candidates */
+            merge_candidates?: string[][];
+            /** Marked Review Ids */
+            marked_review_ids?: number[];
+            /** Errors */
+            errors?: string[];
+            script?: components["schemas"]["ProjectScript-Output"] | null;
+        };
+        /** SpeakerVerifySegment */
+        SpeakerVerifySegment: {
+            /** Segment Id */
+            segment_id: number;
+            /** Speaker */
+            speaker: string;
+            /** Best Speaker */
+            best_speaker: string;
+            /** Own Similarity */
+            own_similarity: number;
+            /** Best Similarity */
+            best_similarity: number;
+            /** Margin */
+            margin: number;
+            /** Suspicious */
+            suspicious: boolean;
+        };
         /**
          * StemVolumes
          * @description Banquet 四轨分离后各背景子轨独立音量系数（0.0 ~ 2.0）。
@@ -1869,24 +2231,12 @@ export interface components {
              * @description 待合成片段 ID 列表；为空时合成全部 status != ready 且非 keep_original 的片段
              */
             segment_ids?: number[] | null;
-            /** Auto Agent Qa */
-            auto_agent_qa?: boolean;
-        };
-        /**
-         * AgentAutoQaRequest
-         * @description 触发全片 Agent 自动诊断与调优闭环请求。
-         */
-        AgentAutoQaRequest: {
             /**
-             * Max Rounds
-             * @default 2
+             * Auto Agent Qa
+             * @description 合成后是否自动执行 Director/Agent 质检与局部调优闭环
+             * @default false
              */
-            max_rounds?: number;
-            /**
-             * Auto Synthesize
-             * @default true
-             */
-            auto_synthesize?: boolean;
+            auto_agent_qa: boolean;
         };
         /**
          * SynthesizeResponse
@@ -1910,7 +2260,10 @@ export interface components {
              * @default []
              */
             errors: string[];
-            /** Qa Summary */
+            /**
+             * Qa Summary
+             * @description 合成后 Agent 自动质检与调优摘要
+             */
             qa_summary?: string | null;
             script: components["schemas"]["ProjectScript-Output"];
         };
@@ -1934,6 +2287,47 @@ export interface components {
              */
             result_summary: string;
         };
+        /** TrainingModelOption */
+        TrainingModelOption: {
+            /** Id */
+            id: string;
+            /** Available */
+            available: boolean;
+            /** Missing Files */
+            missing_files: string[];
+        };
+        /** TrainingSettings */
+        TrainingSettings: {
+            /**
+             * Base Model
+             * @default v2Pro
+             * @enum {string}
+             */
+            base_model: "v2" | "v2Pro" | "v2ProPlus";
+            /**
+             * Gpt Epochs
+             * @default 15
+             */
+            gpt_epochs: number;
+            /**
+             * Sovits Epochs
+             * @default 10
+             */
+            sovits_epochs: number;
+        };
+        /** TrainingSettingsResponse */
+        TrainingSettingsResponse: {
+            settings: components["schemas"]["TrainingSettings"];
+            /** Models */
+            models: components["schemas"]["TrainingModelOption"][];
+            /** Inference Version */
+            inference_version: string | null;
+            /**
+             * Training Started
+             * @default false
+             */
+            training_started: boolean;
+        };
         /**
          * TranslationRequest
          * @description Translate saved source dialogue without running media parsing again.
@@ -1949,13 +2343,13 @@ export interface components {
              * @description 是否启用全片剧本分析与口语润色
              * @default false
              */
-            natural_polish?: boolean;
+            natural_polish: boolean;
             /**
              * Web Search
              * @description 是否启用联网校对专有名词与译名
              * @default false
              */
-            web_search?: boolean;
+            web_search: boolean;
         };
         /** TranslationResponse */
         TranslationResponse: {
@@ -2003,6 +2397,39 @@ export interface components {
              */
             source_text: string;
             review?: components["schemas"]["EvidenceReview"];
+        };
+        /** TtsEngineOption */
+        TtsEngineOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "gpt_sovits" | "cosyvoice3";
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Missing Files */
+            missing_files: string[];
+        };
+        /** TtsSettings */
+        TtsSettings: {
+            /**
+             * Engine
+             * @default gpt_sovits
+             * @enum {string}
+             */
+            engine: "gpt_sovits" | "cosyvoice3";
+        };
+        /** TtsSettingsResponse */
+        TtsSettingsResponse: {
+            /**
+             * Engine
+             * @enum {string}
+             */
+            engine: "gpt_sovits" | "cosyvoice3";
+            /** Engines */
+            engines: components["schemas"]["TtsEngineOption"][];
         };
         /**
          * UploadResponse
@@ -2158,7 +2585,176 @@ export interface operations {
             };
         };
     };
-
+    put_inference_base_model_api_settings_training_inference_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InferenceModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tts_settings_api_settings_tts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TtsSettingsResponse"];
+                };
+            };
+        };
+    };
+    put_tts_settings_api_settings_tts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TtsSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TtsSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_voice_presets_api_voice_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoicePresetListResponse"];
+                };
+            };
+        };
+    };
+    post_voice_preset_api_voice_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoicePresetCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoicePreset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_voice_preset_api_voice_presets__preset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoicePresetDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_llm_settings_api_settings_llm_get: {
         parameters: {
             query?: never;
@@ -2252,6 +2848,26 @@ export interface operations {
             };
         };
     };
+    cleanup_system_cache_api_system_cleanup_cache_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheCleanupResponse"];
+                };
+            };
+        };
+    };
     list_projects_api_projects_get: {
         parameters: {
             query?: never;
@@ -2268,6 +2884,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectListResponse"];
+                };
+            };
+        };
+    };
+    delete_project_api_projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2369,7 +3018,7 @@ export interface operations {
             };
         };
     };
-    post_restore_project_history_api_projects__project_id__history__snapshot_id__restore_post: {
+    restore_project_snapshot_api_projects__project_id__history__snapshot_id__restore_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2455,6 +3104,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferencePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auto_match_character_emotion_refs_api_projects__project_id__characters__speaker__emotion_refs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                speaker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AutoEmotionRefsRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoEmotionRefsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_character_finetune_api_projects__project_id__characters__speaker__finetune_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                speaker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FinetuneStartRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_project_finetune_status_api_projects__project_id__finetune_status_get: {
+        parameters: {
+            query?: {
+                speaker?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneJobStatus"];
                 };
             };
             /** @description Validation Error */
@@ -2714,7 +3468,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["AgentAutoQaRequest"];
+                "application/json": components["schemas"]["AgentAutoQaRequest"] | null;
             };
         };
         responses: {
@@ -2725,6 +3479,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    re_refine_project_endpoint_api_projects__project_id__re_refine_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReRefineRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReRefineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reanalyze_project_acoustics_api_projects__project_id__reanalyze_acoustics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReanalyzeAcousticsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_project_speakers_api_projects__project_id__verify_speakers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpeakerVerifyRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakerVerifyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_quality_metrics_api_projects__project_id__metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMetricsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2776,7 +3662,7 @@ export interface operations {
     download_project_subtitles_api_projects__project_id__subtitles_get: {
         parameters: {
             query?: {
-                layout?: "target" | "bilingual";
+                layout?: "source" | "target" | "bilingual";
             };
             header?: never;
             path: {
@@ -2857,188 +3743,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_voice_presets_api_voice_presets_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoicePresetListResponse"];
-                };
-            };
-        };
-    };
-    post_voice_preset_api_voice_presets_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoicePresetCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoicePreset"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_voice_preset_api_voice_presets__preset_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                preset_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoicePresetDeleteResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    put_inference_base_model_api_settings_training_inference_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InferenceModelUpdate"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrainingSettingsResponse"];
-                };
-            };
-        };
-    };
-    auto_match_character_emotion_refs_api_projects__project_id__characters__speaker__emotion_refs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                speaker: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["AutoEmotionRefsRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AutoEmotionRefsResponse"];
-                };
-            };
-        };
-    };
-    start_character_finetune_api_projects__project_id__characters__speaker__finetune_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                speaker: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["FinetuneStartRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FinetuneJobStatus"];
-                };
-            };
-        };
-    };
-    read_project_finetune_status_api_projects__project_id__finetune_status_get: {
-        parameters: {
-            query?: {
-                speaker?: string | null;
-            };
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FinetuneJobStatus"];
                 };
             };
         };

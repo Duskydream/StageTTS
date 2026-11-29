@@ -1,0 +1,84 @@
+{
+  "elapsed_seconds": 421.0,
+  "synthesized_ids": [
+    1,
+    88,
+    89,
+    90,
+    91,
+    93,
+    94,
+    97,
+    98,
+    99,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    34,
+    95,
+    96,
+    100,
+    101,
+    102,
+    103
+  ],
+  "overflow": [
+    {
+      "segment_id": 93,
+      "slot_duration": 6.855,
+      "actual_duration": 4.586,
+      "fill_ratio": 0.669,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.669,
+      "overflow_seconds": -2.269,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 97,
+      "slot_duration": 5.7,
+      "actual_duration": 4.063,
+      "fill_ratio": 0.713,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.713,
+      "overflow_seconds": -1.637,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 99,
+      "slot_duration": 11.235,
+      "actual_duration": 7.519,
+      "fill_ratio": 0.669,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.669,
+      "overflow_seconds": -3.716,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 107,
+      "slot_duration": 5.445,
+      "actual_duration": 3.209,
+      "fill_ratio": 0.589,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.589,
+      "overflow_seconds": -2.236,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 100,
+      "slot_duration": 8.335,
+      "actual_duration": 5.207,
+      "fill_ratio": 0.625,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.625,
+      "overflow_seconds": -3.128,
+      "needs_reflection": true
+    }
+  ],
+  "errors": [
+    "片段 #92 目标台词为空，跳过合成",
+    "片段 #1, #93, #97, #99, #106, #107, #100 自动改写失败，保留上一版配音。"
+  ]
+}

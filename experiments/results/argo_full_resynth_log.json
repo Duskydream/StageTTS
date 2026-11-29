@@ -1,0 +1,109 @@
+{
+  "elapsed_seconds": 296.5,
+  "synthesized_count": 98,
+  "overflow": [
+    {
+      "segment_id": 8,
+      "slot_duration": 9.8,
+      "actual_duration": 7.104,
+      "fill_ratio": 0.725,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.725,
+      "overflow_seconds": -2.696,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 14,
+      "slot_duration": 6.9,
+      "actual_duration": 4.429,
+      "fill_ratio": 0.642,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.642,
+      "overflow_seconds": -2.471,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 97,
+      "slot_duration": 5.7,
+      "actual_duration": 3.448,
+      "fill_ratio": 0.605,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.605,
+      "overflow_seconds": -2.252,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 99,
+      "slot_duration": 11.235,
+      "actual_duration": 7.715,
+      "fill_ratio": 0.687,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.687,
+      "overflow_seconds": -3.52,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 104,
+      "slot_duration": 7.66,
+      "actual_duration": 5.119,
+      "fill_ratio": 0.668,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.668,
+      "overflow_seconds": -2.541,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 107,
+      "slot_duration": 5.445,
+      "actual_duration": 2.614,
+      "fill_ratio": 0.48,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.48,
+      "overflow_seconds": -2.831,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 73,
+      "slot_duration": 5.07,
+      "actual_duration": 3.267,
+      "fill_ratio": 0.644,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.644,
+      "overflow_seconds": -1.803,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 75,
+      "slot_duration": 3.94,
+      "actual_duration": 5.292,
+      "fill_ratio": 1.343,
+      "duration_state": "too_long",
+      "overflow_ratio": 1.343,
+      "overflow_seconds": 1.352,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 100,
+      "slot_duration": 8.335,
+      "actual_duration": 5.017,
+      "fill_ratio": 0.602,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.602,
+      "overflow_seconds": -3.318,
+      "needs_reflection": true
+    },
+    {
+      "segment_id": 60,
+      "slot_duration": 9.77,
+      "actual_duration": 6.971,
+      "fill_ratio": 0.714,
+      "duration_state": "too_short",
+      "overflow_ratio": 0.714,
+      "overflow_seconds": -2.799,
+      "needs_reflection": true
+    }
+  ],
+  "errors": [
+    "片段 #29, #45, #55, #1, #59, #8, #13, #14, #97, #99, #63, #104, #66, #107, #73, #75, #108, #61, #69, #71, #81, #50, #100, #60 自动改写失败，保留上一版配音。"
+  ]
+}

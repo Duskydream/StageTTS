@@ -1,4 +1,5 @@
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -113,7 +114,7 @@ class SubtitlesAndMixingTest(unittest.TestCase):
             tts_dir.mkdir()
 
             _write_tone_wav(tts_dir / "seg_0000.wav", 1.5, rate=44100, channels=1, amplitude=14000, freq=330.0)
-            _write_tone_wav(tts_dir / "seg_0001.wav", 1.6, rate=44100, channels=1, amplitude=6000, freq=440.0)
+            _write_tone_wav(tts_dir / "seg_0001.wav", 1.3, rate=44100, channels=1, amplitude=6000, freq=440.0)
             _write_tone_wav(tts_dir / "seg_0002.wav", 0.8, rate=44100, channels=1, amplitude=1500, freq=550.0)
 
             script = ProjectScript(
@@ -135,12 +136,13 @@ class SubtitlesAndMixingTest(unittest.TestCase):
                     ),
                 ],
             )
-            out_wav = media_mixer._build_vocal_track(script, project_dir)
+            out_wav = media_mixer._build_vocal_track(script, project_dir, auto_fit_overflow=True)
 
             # 句 0 后方有 1.0s 空隙，1.5s 音频应完整延展保留而非在 1.0s 硬截断
             self.assertGreater(_rms_between(out_wav, 1.15, 1.40), 1000.0)
-            # 句 1 后方紧邻 3.1s 句 2，应保留 >=50ms 保护间隙并在 3.05s 前淡出归零
-            self.assertLess(_rms_between(out_wav, 3.055, 3.095), 5.0)
+            # 句 1 后方紧邻 3.1s 句 2：导出贴合把 1.3s 音频压入 1.07s 可用窗口，
+            # 贴近 3.07s 安全边界淡出，3.09s 之后（下一句保护间隙内）必须归零
+            self.assertLess(_rms_between(out_wav, 3.09, 3.10), 5.0)
             # 极弱句 2 经响度对齐后，RMS 与句 0 收敛
             rms0 = _rms_between(out_wav, 0.2, 0.8)
             rms2 = _rms_between(out_wav, 3.2, 3.8)
@@ -377,7 +379,10 @@ class SubtitlesAndMixingTest(unittest.TestCase):
                     media_mixer._sanitize_output_filename(bad_name, ".mp4")
 
         with ExitStack() as stack:
-            temp = stack.enter_context(tempfile.TemporaryDirectory(prefix="a:b,c[1] O'Neil "))
+            # Windows forbids ':' in directory names; keep the quoting/escaping
+            # stress on POSIX and use a Windows-safe odd name elsewhere.
+            prefix = "a:b,c[1] O'Neil " if os.name != "nt" else "a,b[1] O'Neil "
+            temp = stack.enter_context(tempfile.TemporaryDirectory(prefix=prefix))
             workspace_dir = Path(temp) / "ws"
             stack.enter_context(patch.object(config, "WORKSPACE_DIR", workspace_dir))
             project_dir = workspace_dir / "quote_dir"

@@ -154,10 +154,12 @@ class M2EditingHistoryPresetsTests(unittest.TestCase):
                     res = client.put("/api/projects/proj_full_hist/script", json=modified)
                     self.assertEqual(res.status_code, 200)
 
-                # 先保存第 21 版在本地 script.json（未创建第 21 条快照），模拟当前有新变更后恢复最旧快照 #1
+                # 模拟当前有未快照的新变更（直接写盘），再恢复最旧快照 #1
                 latest = _sample_script("proj_full_hist")
                 latest.segments[0].target_text = "未保存前最新修改"
-                save_project_script(latest)
+                (workspace_dir / "proj_full_hist" / "script.json").write_text(
+                    latest.model_dump_json(), encoding="utf-8"
+                )
 
                 snaps = client.get("/api/projects/proj_full_hist/history").json()["snapshots"]
                 self.assertEqual(len(snaps), 20)

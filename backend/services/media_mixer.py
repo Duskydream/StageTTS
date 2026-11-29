@@ -80,6 +80,20 @@ def _build_ass_subtitle_filter(ass_path: Path) -> str:
     return f"ass='{escaped}'"
 
 
+def _ass_filter_relative(ass_path: Path, cwd: Path) -> str:
+    """ASS filter with a relative filename, avoiding Windows drive-colon parsing.
+
+    FFmpeg's ass filter splits options on ':'; even escaped drive letters can be
+    mis-parsed on some builds. Running FFmpeg with cwd=project_dir and a relative
+    ass filename sidesteps the issue entirely.
+    """
+    try:
+        rel = ass_path.resolve().relative_to(cwd.resolve()).as_posix()
+    except ValueError:
+        return _build_ass_subtitle_filter(ass_path)
+    return f"ass='{rel}'"
+
+
 def _find_watermark_font() -> Optional[str]:
     """定位系统中文字体文件并转义为 FFmpeg drawtext fontfile 参数格式。"""
     if os.name == "nt":
@@ -545,7 +559,7 @@ def _build_audio_mix_graph(
     return chains, "[aout]", effective_duck
 
 
-def _run_ffmpeg_cmd(cmd: List[str]) -> subprocess.CompletedProcess[str]:
+def _run_ffmpeg_cmd(cmd: List[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         cmd,
         capture_output=True,
@@ -553,6 +567,7 @@ def _run_ffmpeg_cmd(cmd: List[str]) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
         timeout=300,
+        cwd=str(cwd) if cwd is not None else None,
     )
 
 
@@ -765,7 +780,7 @@ def mix_and_render(
         video_filters: List[str] = []
         if burn_subtitles != "none":
             ass_path = write_ass_file(script, burn_subtitles, project_dir / "subtitles.ass")
-            video_filters.append(_build_ass_subtitle_filter(ass_path))
+            video_filters.append(_ass_filter_relative(ass_path, project_dir))
         if burn_watermark:
             video_filters.append(_build_drawtext_filter())
 
@@ -788,7 +803,7 @@ def mix_and_render(
                 cmd.extend(["-vf", vf_expr])
                 cmd.extend(video_codec_args)
                 cmd.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", str(tmp_mp4)])
-                proc = _run_ffmpeg_cmd(cmd)
+                proc = _run_ffmpeg_cmd(cmd, cwd=project_dir)
                 if proc.returncode == 0:
                     break
             else:

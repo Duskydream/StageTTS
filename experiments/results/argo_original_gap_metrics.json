@@ -1,0 +1,59 @@
+{
+  "project": "argo_verify",
+  "segments": 88,
+  "ready": 87,
+  "short_lt3s": 18,
+  "duration_p50": 5.8,
+  "overlong_gt14": 3,
+  "rushed_count": 27,
+  "rushed_top": [
+    [
+      45,
+      9.76,
+      0.85
+    ],
+    [
+      75,
+      6.91,
+      1.0
+    ],
+    [
+      27,
+      6.41,
+      1.0
+    ],
+    [
+      48,
+      6.25,
+      1.0
+    ],
+    [
+      68,
+      6.24,
+      0.85
+    ],
+    [
+      51,
+      6.05,
+      1.0
+    ],
+    [
+      15,
+      5.83,
+      1.0
+    ],
+    [
+      41,
+      5.83,
+      1.0
+    ]
+  ],
+  "spedup_ge1.1": 8,
+  "slowed_le0.92": 10,
+  "underflow_lt0.72": 7,
+  "fill_p50": 0.964,
+  "gaps_gt1.5s": 34,
+  "gap_p50": 2.91,
+  "gap_p90": 5.79,
+  "big_gaps_source_active": 4
+}

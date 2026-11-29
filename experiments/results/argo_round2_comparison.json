@@ -1,0 +1,597 @@
+{
+  "version": "1.0",
+  "reports": [
+    {
+      "project_id": "argo_verify",
+      "generated_at": 1795929565.5423064,
+      "segmentation": {
+        "count": 88,
+        "overlong_count": 3,
+        "tiny_count": 5,
+        "duration_seconds": {
+          "p10": 1.83,
+          "p50": 5.8,
+          "p90": 12.07,
+          "max": 17.03
+        },
+        "chained_boundary_ratio": 0.034,
+        "speakers": 5,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 2,
+          "alignment": 2
+        }
+      },
+      "duration_fit": {
+        "synthesized": 87,
+        "fill_ratio": {
+          "p10": 0.8,
+          "p50": 0.964,
+          "p90": 1.092,
+          "max": 2.63
+        },
+        "overflow_count": 4,
+        "underflow_count": 2,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 10,
+        "sped_count": 8
+      },
+      "audio_health": {
+        "measured": 87,
+        "lead_silence": {
+          "p10": 0.06,
+          "p50": 0.1,
+          "p90": 0.26,
+          "max": 1.02
+        },
+        "tail_silence": {
+          "p10": 0.04,
+          "p50": 0.08,
+          "p90": 0.12,
+          "max": 0.48
+        },
+        "internal_silence": {
+          "p10": 0.06,
+          "p50": 1.02,
+          "p90": 2.5,
+          "max": 5.06
+        },
+        "active_ratio": {
+          "p10": 0.449,
+          "p50": 0.583,
+          "p90": 0.761,
+          "max": 0.917
+        },
+        "anomaly_count": 44
+      },
+      "source_gaps": {
+        "big_gap_count": 22,
+        "true_early_finish_count": 0,
+        "natural_gap_count": 22,
+        "early_finish_seconds": {}
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 35,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 21,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 61,
+        "code_counts": {
+          "AUDIO_ANOMALY": 6,
+          "TIMELINE_COLLISION": 6,
+          "TEXT_DENSE": 10,
+          "DURATION_OVERFLOW": 4,
+          "HEAVY_SPEEDUP": 8,
+          "INTERNAL_SILENCE": 38,
+          "FORBIDDEN_TEXT_PATTERN": 3,
+          "OVERLONG_SEGMENT": 10,
+          "DURATION_UNDERFLOW": 2,
+          "TINY_FRAGMENT": 1,
+          "TEXT_SPARSE": 2
+        },
+        "high_severity": 12
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      },
+      "speaker_sim": {
+        "status": "evaluated",
+        "model": "eres2netv2",
+        "pairs": 30,
+        "cosine_mean": 0.723,
+        "cosine_p10": 0.6628,
+        "cosine_p50": 0.7182,
+        "low_similarity_count": 0,
+        "per_segment": [
+          {
+            "segment_id": 0,
+            "cosine": 0.7441
+          },
+          {
+            "segment_id": 2,
+            "cosine": 0.7182
+          },
+          {
+            "segment_id": 3,
+            "cosine": 0.7629
+          },
+          {
+            "segment_id": 4,
+            "cosine": 0.7189
+          },
+          {
+            "segment_id": 5,
+            "cosine": 0.7811
+          },
+          {
+            "segment_id": 6,
+            "cosine": 0.6699
+          },
+          {
+            "segment_id": 7,
+            "cosine": 0.8116
+          },
+          {
+            "segment_id": 8,
+            "cosine": 0.6867
+          },
+          {
+            "segment_id": 9,
+            "cosine": 0.7383
+          },
+          {
+            "segment_id": 10,
+            "cosine": 0.8573
+          },
+          {
+            "segment_id": 11,
+            "cosine": 0.8079
+          },
+          {
+            "segment_id": 12,
+            "cosine": 0.828
+          },
+          {
+            "segment_id": 13,
+            "cosine": 0.6833
+          },
+          {
+            "segment_id": 14,
+            "cosine": 0.7433
+          },
+          {
+            "segment_id": 15,
+            "cosine": 0.6876
+          },
+          {
+            "segment_id": 16,
+            "cosine": 0.7401
+          },
+          {
+            "segment_id": 17,
+            "cosine": 0.6725
+          },
+          {
+            "segment_id": 18,
+            "cosine": 0.7148
+          },
+          {
+            "segment_id": 19,
+            "cosine": 0.6715
+          },
+          {
+            "segment_id": 20,
+            "cosine": 0.7877
+          },
+          {
+            "segment_id": 21,
+            "cosine": 0.7193
+          },
+          {
+            "segment_id": 22,
+            "cosine": 0.7095
+          },
+          {
+            "segment_id": 23,
+            "cosine": 0.6972
+          },
+          {
+            "segment_id": 24,
+            "cosine": 0.6539
+          },
+          {
+            "segment_id": 25,
+            "cosine": 0.6691
+          },
+          {
+            "segment_id": 26,
+            "cosine": 0.6628
+          },
+          {
+            "segment_id": 27,
+            "cosine": 0.6674
+          },
+          {
+            "segment_id": 28,
+            "cosine": 0.6628
+          },
+          {
+            "segment_id": 29,
+            "cosine": 0.7642
+          },
+          {
+            "segment_id": 30,
+            "cosine": 0.6595
+          }
+        ]
+      }
+    },
+    {
+      "project_id": "argo_verify_upgraded",
+      "generated_at": 1795929614.4022117,
+      "segmentation": {
+        "count": 90,
+        "overlong_count": 0,
+        "tiny_count": 4,
+        "duration_seconds": {
+          "p10": 1.84,
+          "p50": 5.7,
+          "p90": 11.36,
+          "max": 14.0
+        },
+        "chained_boundary_ratio": 0.067,
+        "speakers": 5,
+        "needs_review": {
+          "speaker": 0,
+          "timing": 90,
+          "alignment": 90
+        }
+      },
+      "duration_fit": {
+        "synthesized": 90,
+        "fill_ratio": {
+          "p10": 0.59,
+          "p50": 0.786,
+          "p90": 1.016,
+          "max": 1.3
+        },
+        "overflow_count": 1,
+        "underflow_count": 19,
+        "speed_factor": {
+          "p10": 1.0,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 0,
+        "sped_count": 1
+      },
+      "audio_health": {
+        "measured": 90,
+        "lead_silence": {
+          "p10": 0.04,
+          "p50": 0.1,
+          "p90": 0.2,
+          "max": 0.32
+        },
+        "tail_silence": {
+          "p10": 0.04,
+          "p50": 0.08,
+          "p90": 0.16,
+          "max": 0.42
+        },
+        "internal_silence": {
+          "p10": 0.04,
+          "p50": 0.52,
+          "p90": 1.0,
+          "max": 1.2
+        },
+        "active_ratio": {
+          "p10": 0.553,
+          "p50": 0.67,
+          "p90": 0.768,
+          "max": 0.909
+        },
+        "anomaly_count": 0
+      },
+      "source_gaps": {
+        "big_gap_count": 42,
+        "true_early_finish_count": 0,
+        "natural_gap_count": 42,
+        "early_finish_seconds": {}
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 36,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 22,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 29,
+        "code_counts": {
+          "TIMELINE_COLLISION": 2,
+          "DURATION_UNDERFLOW": 21,
+          "HEAVY_SPEEDUP": 1,
+          "TEXT_DENSE": 1,
+          "OVERLONG_SEGMENT": 7
+        },
+        "high_severity": 2
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      },
+      "speaker_sim": {
+        "status": "evaluated",
+        "model": "eres2netv2",
+        "pairs": 29,
+        "cosine_mean": 0.711,
+        "cosine_p10": 0.5994,
+        "cosine_p50": 0.7036,
+        "low_similarity_count": 0,
+        "per_segment": [
+          {
+            "segment_id": 0,
+            "cosine": 0.7003
+          },
+          {
+            "segment_id": 1,
+            "cosine": 0.7749
+          },
+          {
+            "segment_id": 2,
+            "cosine": 0.6972
+          },
+          {
+            "segment_id": 3,
+            "cosine": 0.7232
+          },
+          {
+            "segment_id": 4,
+            "cosine": 0.7589
+          },
+          {
+            "segment_id": 5,
+            "cosine": 0.7221
+          },
+          {
+            "segment_id": 6,
+            "cosine": 0.6865
+          },
+          {
+            "segment_id": 7,
+            "cosine": 0.7654
+          },
+          {
+            "segment_id": 8,
+            "cosine": 0.7036
+          },
+          {
+            "segment_id": 9,
+            "cosine": 0.7334
+          },
+          {
+            "segment_id": 10,
+            "cosine": 0.8215
+          },
+          {
+            "segment_id": 11,
+            "cosine": 0.7942
+          },
+          {
+            "segment_id": 12,
+            "cosine": 0.7989
+          },
+          {
+            "segment_id": 13,
+            "cosine": 0.6909
+          },
+          {
+            "segment_id": 14,
+            "cosine": 0.722
+          },
+          {
+            "segment_id": 15,
+            "cosine": 0.7354
+          },
+          {
+            "segment_id": 110,
+            "cosine": 0.7732
+          },
+          {
+            "segment_id": 90,
+            "cosine": 0.5416
+          },
+          {
+            "segment_id": 111,
+            "cosine": 0.7019
+          },
+          {
+            "segment_id": 19,
+            "cosine": 0.6528
+          },
+          {
+            "segment_id": 20,
+            "cosine": 0.7765
+          },
+          {
+            "segment_id": 21,
+            "cosine": 0.7369
+          },
+          {
+            "segment_id": 22,
+            "cosine": 0.6787
+          },
+          {
+            "segment_id": 23,
+            "cosine": 0.6907
+          },
+          {
+            "segment_id": 24,
+            "cosine": 0.6969
+          },
+          {
+            "segment_id": 25,
+            "cosine": 0.6806
+          },
+          {
+            "segment_id": 26,
+            "cosine": 0.5869
+          },
+          {
+            "segment_id": 27,
+            "cosine": 0.5994
+          },
+          {
+            "segment_id": 28,
+            "cosine": 0.6745
+          }
+        ]
+      }
+    }
+  ],
+  "comparison": [
+    {
+      "project_id": "argo_verify",
+      "overlong": 3,
+      "tiny": 5,
+      "overflow": 4,
+      "underflow": 2,
+      "slowed": 10,
+      "audio_anomalies": 44,
+      "true_early_finish": 0,
+      "issues": 61,
+      "speaker_sim_mean": 0.723
+    },
+    {
+      "project_id": "argo_verify_upgraded",
+      "overlong": 0,
+      "tiny": 4,
+      "overflow": 1,
+      "underflow": 19,
+      "slowed": 0,
+      "audio_anomalies": 0,
+      "true_early_finish": 0,
+      "issues": 29,
+      "speaker_sim_mean": 0.711
+    }
+  ]
+}

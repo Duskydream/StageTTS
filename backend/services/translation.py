@@ -198,6 +198,30 @@ class DialogueContext:
         self.show_bible = {k: v for k, v in (show_bible or {}).items() if v}
         self.ordered = sorted(script.segments, key=lambda seg: (seg.start, seg.id))
         self.positions = {seg.id: index for index, seg in enumerate(self.ordered)}
+        # 用已合成成品校准 TTS 实际语速（字/活跃秒），让预算贴近真实发音速度，
+        # 避免「按 4.5 字/s 给字、TTS 却按 ~5 字/s 读」导致的提前说完留白。
+        self.tts_rate_scale = self._calibrate_tts_rate()
+
+    def _calibrate_tts_rate(self) -> float:
+        cjk_rates: list[float] = []
+        for seg in self.script.segments:
+            if seg.actual_duration is None or seg.keep_original or not seg.target_text.strip():
+                continue
+            cjk = seg.target_lang.removeprefix("all_").split("-")[0] in {"zh", "ja", "yue", "ko"}
+            if not cjk:
+                continue
+            hint = self.acoustic_hints.get(seg.id)
+            active_ratio = float(hint.get("energy_active_ratio") or 0.85) if hint else 0.85
+            active_sec = max(0.5, seg.actual_duration * max(0.4, min(1.0, active_ratio)))
+            units = len(re.sub(r"\s+", "", seg.target_text))
+            rate = units / active_sec
+            if 2.0 <= rate <= 9.0:
+                cjk_rates.append(rate)
+        if len(cjk_rates) < 4:
+            return 1.0
+        measured = statistics.median(cjk_rates)
+        # 基准 4.5 字/s；实测更快则按比例上调预算（上限 1.25），更慢则下调（下限 0.8）。
+        return round(max(0.8, min(1.25, measured / 4.5)), 3)
 
     def _line(self, seg: Segment) -> dict:
         character = self.script.characters.get(seg.speaker)
@@ -222,9 +246,11 @@ class DialogueContext:
             effective_speech_sec = min(slot, max(0.55, slot * min(1.0, active_ratio * 1.15)))
             pause_sec = round(max(0.0, slot - effective_speech_sec), 2)
             pace = self.speaker_pace_scale.get(seg.speaker, 1.0)
-            budget = max(1, int(effective_speech_sec * (4.5 if cjk else 2.6) * pace))
+            rate_scale = self.tts_rate_scale if cjk else 1.0
+            budget = max(1, int(effective_speech_sec * (4.5 if cjk else 2.6) * pace * rate_scale))
         else:
-            budget = max(1, int(slot * (4.6 if cjk else 2.7)))
+            rate_scale = self.tts_rate_scale if cjk else 1.0
+            budget = max(1, int(slot * (4.6 if cjk else 2.7) * rate_scale))
         if actual_duration is not None:
             units = len(re.sub(r"\s+", "", seg.target_text)) if cjk else len(seg.target_text.split())
             if actual_duration > slot:
@@ -501,10 +527,15 @@ def _apply_translation(
         return False
 
     if preserve_metadata:
-        # Repair only supplies replacement text; never reset emotion/action/keep_original.
-        emotion = seg.emotion
-        action = seg.action
-        keep_original = seg.keep_original
+        # Repair only supplies replacement text. Emotion/action/keep_original come
+        # from the initial draft entry when present (never reset to defaults);
+        # otherwise the segment's current values are kept.
+        requested_emotion = entry.get("emotion")
+        emotion = requested_emotion if isinstance(requested_emotion, str) and requested_emotion in EMOTIONS else seg.emotion
+        requested_action = entry.get("action")
+        action = requested_action.strip() if isinstance(requested_action, str) and requested_action.strip() else seg.action
+        requested_keep = entry.get("keep_original") is True
+        keep_original = seg.keep_original or (requested_keep and _is_non_speech(seg.orig_text))
     else:
         requested_emotion = entry.get("emotion")
         emotion = requested_emotion if isinstance(requested_emotion, str) and requested_emotion in EMOTIONS else seg.emotion
@@ -519,7 +550,14 @@ def _apply_translation(
     seg.target_text = text
     seg.emotion = emotion
     seg.action = action
-    seg.keep_original = keep_original
+    if preserve_metadata:
+        # Only an explicit non-speech event marker may keep source audio; a
+        # repair/draft flag on ordinary dialogue never cancels the translation.
+        seg.keep_original = seg.keep_original or (
+            entry.get("keep_original") is True and _is_non_speech(seg.orig_text)
+        )
+    else:
+        seg.keep_original = keep_original
     if needs_resynth:
         seg.invalidate_audio()
     return True
@@ -931,6 +969,8 @@ def translate_script(
 
         responded: set[int] = set()
         suspicious: list[tuple[Segment, dict]] = []
+        initial_meta: dict[int, dict] = {}
+        initial_text_ok: set[int] = set()
         for entry in entries:
             seg_id = entry.get("id")
             text = entry.get("target_text")
@@ -955,7 +995,12 @@ def translate_script(
                 continue
 
             seg = next(segment for segment in batch if segment.id == seg_id)
+            initial_meta[seg_id] = entry
             complete, omitted = _self_check_flags(entry)
+            if complete and not omitted:
+                # The draft's own self-check passed: its emotion/action metadata is
+                # trustworthy even if a fidelity heuristic routes the text to repair.
+                initial_text_ok.add(seg_id)
             if not complete or omitted or _is_suspicious(seg, text, script.glossary):
                 suspicious.append((seg, entry))
                 continue
@@ -983,8 +1028,14 @@ def translate_script(
                 if not text or hard_issues:
                     _batch_error(errors, f"片段 #{seg.id} 修复后仍存在明确漏译或未通过自检（{reasons}），保留上一版")
                     continue
-                # Repair output is validated and applied without changing any metadata.
-                if seg.id not in completed_ids and _apply_translation(seg, text, repair_entry, preserve_metadata=True):
+                # Repair only replaces text. When the initial draft's self-check
+                # passed, its emotion/action/keep_original metadata is carried over;
+                # otherwise the segment's existing (human-set) metadata is preserved.
+                if seg.id in initial_text_ok:
+                    merged_entry = {**initial_meta.get(seg.id, {}), **(repair_entry or {})}
+                else:
+                    merged_entry = dict(repair_entry or {})
+                if seg.id not in completed_ids and _apply_translation(seg, text, merged_entry, preserve_metadata=True):
                     completed_ids.add(seg.id)
                     translated.append(seg.id)
 

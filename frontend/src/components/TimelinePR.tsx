@@ -1,7 +1,17 @@
-import { AlertCircle, GitMerge, Plus, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  AlertCircle,
+  GitMerge,
+  Plus,
+  RefreshCw,
+  Scissors,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
+import { reRefineProject } from "../services/api";
 import { useProjectStore } from "../store/useProjectStore";
 import { useWorkflowStore } from "../store/useWorkflowStore";
 import type { EmotionType } from "../types/script";
@@ -60,6 +70,8 @@ export const TimelinePR: React.FC = () => {
   const justDraggedRef = useRef(false);
   const [waveReady, setWaveReady] = useState(false);
   const [segmentFilter, setSegmentFilter] = useState<TimelineFilter>("all");
+  const [reRefining, setReRefining] = useState(false);
+  const [reRefineNote, setReRefineNote] = useState("");
   const [dragInfo, setDragInfo] = useState<{
     segmentId: number;
     edge: "start" | "end" | "move";
@@ -479,6 +491,43 @@ export const TimelinePR: React.FC = () => {
             </button>
           )}
 
+          <button
+            type="button"
+            disabled={editsDisabled || reRefining || !script}
+            title="按最新声学切分算法重切本项目（保留原文与可复用译文，不重新解析媒体）"
+            onClick={async () => {
+              if (!script) return;
+              if (!window.confirm("按最新算法重新切分？边界变化的片段将标记待重合成。")) return;
+              setReRefining(true);
+              setReRefineNote("");
+              try {
+                const state = useProjectStore.getState();
+                if (state.isDirty) await state.saveProjectScript();
+                const res = await reRefineProject(script.project_id);
+                useProjectStore.getState().setScript(res.script);
+                setReRefineNote(
+                  `重切 ${res.before_count}→${res.after_count} 句，${res.invalidated_ids?.length ?? 0} 句待重合成${res.chained_timestamps ? "（已修正链式时间戳）" : ""}`,
+                );
+              } catch (err) {
+                setReRefineNote(err instanceof Error ? err.message : "重切失败");
+              } finally {
+                setReRefining(false);
+              }
+            }}
+            className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] border border-white/[0.08] bg-[#282828] px-2 py-1 text-[11px] text-primary transition-colors hover:bg-[#343434] disabled:opacity-45"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${reRefining ? "animate-spin" : ""}`}
+              strokeWidth={1.5}
+            />
+            <span className="hidden sm:inline">{reRefining ? "重切中…" : "重新切分"}</span>
+          </button>
+          {reRefineNote && (
+            <span className="max-w-56 truncate text-[10px] text-secondary" title={reRefineNote}>
+              {reRefineNote}
+            </span>
+          )}
+
           <div className="flex items-center gap-1 rounded-[4px] bg-[#181818] p-0.5">
             <button
               type="button"
@@ -775,9 +824,7 @@ export const TimelinePR: React.FC = () => {
                     }}
                     className={`group absolute inset-y-1.5 flex touch-none flex-col justify-between overflow-hidden rounded-[4px] border border-l-[3px] text-left transition-colors ${
                       editsDisabled ? "cursor-default" : "cursor-grab active:cursor-grabbing"
-                    } ${
-                      width >= 76 ? "px-2 py-1" : width >= 32 ? "px-1 py-1" : "px-0.5 py-1"
-                    } ${
+                    } ${width >= 76 ? "px-2 py-1" : width >= 32 ? "px-1 py-1" : "px-0.5 py-1"} ${
                       isSelected ? "z-10 bg-[#333333]" : "bg-[#2A2A2A] hover:bg-[#303030]"
                     } ${isDimmed ? "opacity-25" : ""}`}
                   >

@@ -1,4 +1,4 @@
-import { Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
+import { ShieldCheck, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   autoMatchEmotionRefs,
@@ -8,8 +8,10 @@ import {
   fetchProjectScript,
   fetchVoicePresets,
   previewAutomaticReference,
+  reanalyzeAcoustics,
   startCharacterFinetune,
   uploadReference,
+  verifySpeakers,
 } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
@@ -43,7 +45,8 @@ const FINETUNE_STAGE_LABELS: Record<string, string> = {
   error: "失败",
 };
 
-const field = "min-w-0 w-full rounded border border-white/10 bg-[#181818] px-2 py-1 text-[11px] text-primary";
+const field =
+  "min-w-0 w-full rounded border border-white/10 bg-[#181818] px-2 py-1 text-[11px] text-primary";
 const button =
   "rounded bg-[#333333] px-2 py-1 text-[11px] text-primary hover:bg-[#404040] disabled:opacity-40";
 
@@ -315,7 +318,9 @@ function VoicePresetLibrary({
       </div>
       {note && <div className="text-[10px] text-secondary">{note}</div>}
       {presets.length === 0 ? (
-        <div className="text-[10px] text-muted">{backendStatus === "online" ? "暂无预设" : "未连接"}</div>
+        <div className="text-[10px] text-muted">
+          {backendStatus === "online" ? "暂无预设" : "未连接"}
+        </div>
       ) : (
         <ul className="max-h-36 space-y-1 overflow-y-auto">
           {presets.map((preset) => (
@@ -379,6 +384,8 @@ function SpeakerEditor({
   const [selected, setSelected] = useState<number[]>([]);
   const [matchingRefs, setMatchingRefs] = useState(false);
   const [matchMsg, setMatchMsg] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState("");
   const [allowUnreviewed, setAllowUnreviewed] = useState(false);
   const [presetName, setPresetName] = useState("");
   const [startingFinetune, setStartingFinetune] = useState(false);
@@ -464,8 +471,9 @@ function SpeakerEditor({
       await flushDirtyIfNeeded();
       const res = await autoMatchEmotionRefs(script.project_id, speaker, false);
       setScript(res.script);
-      if (res.populated_emotions.length > 0) {
-        const labels = res.populated_emotions.map((key) => emotions[key as EmotionType] ?? key);
+      const populated = res.populated_emotions ?? [];
+      if (populated.length > 0) {
+        const labels = populated.map((key) => emotions[key as EmotionType] ?? key);
         setMatchMsg(`已配 ${labels.join("、")}`);
       } else {
         setMatchMsg("无新增匹配");
@@ -558,6 +566,66 @@ function SpeakerEditor({
           </button>
           {matchMsg && <span className="truncate text-[10px] text-secondary">{matchMsg}</span>}
         </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            className={`flex items-center gap-1 ${button}`}
+            type="button"
+            title="用捆绑声纹模型复核说话人归属与参考音纯度，低置信片段标待校对"
+            disabled={busy || verifying}
+            onClick={async () => {
+              setVerifying(true);
+              setVerifyMsg("");
+              try {
+                await flushDirtyIfNeeded();
+                const res = await verifySpeakers(script.project_id);
+                if (res.script) setScript(res.script);
+                const suspicious = (res.segments ?? []).filter((s) => s.suspicious).length;
+                const badRefs = (res.references ?? []).filter((r) => r.suspicious).length;
+                const merges = res.merge_candidates?.length ?? 0;
+                setVerifyMsg(
+                  res.status === "ok"
+                    ? `校验完成：${suspicious} 句存疑、${badRefs} 条参考不纯${merges ? `、${merges} 组角色建议合并` : ""}`
+                    : (res.errors?.[0] ?? "无法校验"),
+                );
+              } catch (err) {
+                setVerifyMsg(err instanceof Error ? err.message : "校验失败");
+              } finally {
+                setVerifying(false);
+              }
+            }}
+          >
+            <ShieldCheck className="h-3 w-3" strokeWidth={1.6} />
+            <span>{verifying ? "校验中…" : "声纹校验"}</span>
+          </button>
+          <button
+            className={`flex items-center gap-1 ${button}`}
+            type="button"
+            title="刷新声学/情绪分析缓存（含已配置的本地情绪模型）"
+            disabled={busy || verifying}
+            onClick={async () => {
+              setVerifying(true);
+              setVerifyMsg("");
+              try {
+                await flushDirtyIfNeeded();
+                const res = await reanalyzeAcoustics(script.project_id);
+                setVerifyMsg(
+                  `已分析 ${res.analyzed_segments} 句${res.ser_active ? "（情绪模型生效）" : "（情绪模型未启用）"}`,
+                );
+              } catch (err) {
+                setVerifyMsg(err instanceof Error ? err.message : "分析失败");
+              } finally {
+                setVerifying(false);
+              }
+            }}
+          >
+            <span>重析声学</span>
+          </button>
+          {verifyMsg && (
+            <span className="truncate text-[10px] text-secondary" title={verifyMsg}>
+              {verifyMsg}
+            </span>
+          )}
+        </div>
         <select
           className={field}
           aria-label="参考音情绪"
@@ -640,10 +708,7 @@ function SpeakerEditor({
             className="shrink-0 rounded bg-[#3A6EA5] px-2.5 py-1 text-white hover:bg-[#467CB5] disabled:opacity-40"
             type="button"
             disabled={
-              busy ||
-              startingFinetune ||
-              speaker === "UNKNOWN" ||
-              Boolean(finetuneStatus?.active)
+              busy || startingFinetune || speaker === "UNKNOWN" || Boolean(finetuneStatus?.active)
             }
             onClick={() => void handleStartFinetune()}
           >
@@ -656,9 +721,7 @@ function SpeakerEditor({
           </div>
         )}
         {clipStats.belowMinimum && (
-          <div className="text-[10px] text-muted">
-            微调至少需 2 句且累计 ≥ 6s 无重叠干声
-          </div>
+          <div className="text-[10px] text-muted">微调至少需 2 句且累计 ≥ 6s 无重叠干声</div>
         )}
         {finetuneMsg && <div className="text-[10px] text-secondary">{finetuneMsg}</div>}
         {finetuneStatus && finetuneStatus.stage !== "idle" && (
@@ -680,9 +743,9 @@ function SpeakerEditor({
             {finetuneStatus.error && (
               <div className="break-all text-status-error">{finetuneStatus.error}</div>
             )}
-            {finetuneStatus.logs.length > 0 && (
+            {(finetuneStatus.logs?.length ?? 0) > 0 && (
               <div className="max-h-16 overflow-y-auto font-mono text-muted">
-                {finetuneStatus.logs.slice(-3).map((line, idx) => (
+                {(finetuneStatus.logs ?? []).slice(-3).map((line, idx) => (
                   <div key={idx} className="truncate">
                     {line}
                   </div>

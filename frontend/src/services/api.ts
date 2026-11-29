@@ -113,7 +113,9 @@ export type TrainingSettings = components["schemas"]["TrainingSettings"];
 export function fetchTrainingSettings(): Promise<TrainingSettingsResponse> {
   return unwrap(apiClient.GET("/api/settings/training", { cache: "no-store" }));
 }
-export function saveTrainingSettings(settings: TrainingSettings): Promise<TrainingSettingsResponse> {
+export function saveTrainingSettings(
+  settings: TrainingSettings,
+): Promise<TrainingSettingsResponse> {
   return unwrap(apiClient.PUT("/api/settings/training", { body: settings }));
 }
 export function applyInferenceBaseModel(
@@ -206,7 +208,10 @@ export async function deleteProject(
   const payload = await response.json().catch(() => undefined);
   if (!response.ok) {
     const errObj = payload as { detail?: unknown } | undefined;
-    throw new ApiError(formatApiErrorDetail(errObj?.detail ?? payload, response.status), response.status);
+    throw new ApiError(
+      formatApiErrorDetail(errObj?.detail ?? payload, response.status),
+      response.status,
+    );
   }
   return payload as { status: string; project_id: string };
 }
@@ -284,12 +289,18 @@ export function autoMatchEmotionRefs(
 export function startCharacterFinetune(
   projectId: string,
   speaker: string,
-  payload: FinetuneStartRequest = {},
+  payload: Partial<FinetuneStartRequest> = {},
 ): Promise<FinetuneJobStatus> {
   return unwrap(
     apiClient.POST("/api/projects/{project_id}/characters/{speaker}/finetune", {
       params: { path: { project_id: projectId, speaker } },
-      body: payload,
+      body: {
+        allow_unreviewed: false,
+        bind_to_character: true,
+        save_as_preset: true,
+        mode: "auto",
+        ...payload,
+      },
     }),
   );
 }
@@ -320,7 +331,13 @@ export function translateProject(
   return unwrap(
     apiClient.POST("/api/projects/{project_id}/translate", {
       params: { path: { project_id: projectId } },
-      body: options,
+      body: options
+        ? {
+            target_lang: options.target_lang,
+            natural_polish: options.natural_polish ?? false,
+            web_search: options.web_search ?? false,
+          }
+        : undefined,
     }),
   );
 }
@@ -339,11 +356,12 @@ export function parseProjectMedia(
       params: { path: { project_id: projectId } },
       body: {
         target_lang: options.target_lang,
-        source_lang: options.source_lang && ["zh", "en", "ja", "ko", "yue"].includes(options.source_lang)
-          ? options.source_lang as "zh" | "en" | "ja" | "ko" | "yue"
-          : undefined,
-        natural_polish: options.natural_polish,
-        web_search: options.web_search,
+        source_lang:
+          options.source_lang && ["zh", "en", "ja", "ko", "yue"].includes(options.source_lang)
+            ? (options.source_lang as "zh" | "en" | "ja" | "ko" | "yue")
+            : undefined,
+        natural_polish: options.natural_polish ?? true,
+        web_search: options.web_search ?? false,
       },
     }),
   );
@@ -419,6 +437,52 @@ export function runAutoQa(
   );
 }
 
+export type ReRefineResponse = components["schemas"]["ReRefineResponse"];
+export type ReanalyzeAcousticsResponse = components["schemas"]["ReanalyzeAcousticsResponse"];
+export type SpeakerVerifyResponse = components["schemas"]["SpeakerVerifyResponse"];
+export type ProjectMetricsResponse = components["schemas"]["ProjectMetricsResponse"];
+
+export function reRefineProject(projectId: string, dryRun = false): Promise<ReRefineResponse> {
+  return unwrap(
+    apiClient.POST("/api/projects/{project_id}/re-refine", {
+      params: { path: { project_id: projectId } },
+      body: { dry_run: dryRun },
+    }),
+  );
+}
+
+export function reanalyzeAcoustics(projectId: string): Promise<ReanalyzeAcousticsResponse> {
+  return unwrap(
+    apiClient.POST("/api/projects/{project_id}/reanalyze-acoustics", {
+      params: { path: { project_id: projectId } },
+    }),
+  );
+}
+
+export function verifySpeakers(
+  projectId: string,
+  options?: { segmentIds?: number[]; markReview?: boolean },
+): Promise<SpeakerVerifyResponse> {
+  return unwrap(
+    apiClient.POST("/api/projects/{project_id}/verify-speakers", {
+      params: { path: { project_id: projectId } },
+      body: {
+        segment_ids: options?.segmentIds ?? null,
+        mark_review: options?.markReview ?? true,
+      },
+    }),
+  );
+}
+
+export function fetchProjectMetrics(projectId: string): Promise<ProjectMetricsResponse> {
+  return unwrap(
+    apiClient.GET("/api/projects/{project_id}/metrics", {
+      params: { path: { project_id: projectId } },
+      cache: "no-store",
+    }),
+  );
+}
+
 export function sendAgentChat(
   projectId: string,
   message: string,
@@ -450,6 +514,7 @@ export function renderVideo(
       body: {
         burn_watermark: false,
         burn_subtitles: "none",
+        auto_fit_overflow: false,
         ...options,
       },
     }),

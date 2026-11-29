@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import inspect
 import io
+import math
 import re
 import tempfile
 import wave
+from array import array
 from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
@@ -328,6 +330,125 @@ def _collect_aux_ref_paths(
     return chosen
 
 
+def wav_edge_activity_metrics(
+    wav_path: Path, *, silence_thresh_db: float = -44.0
+) -> tuple[float, float, float, float] | None:
+    """Measure (lead_silence, tail_silence, active_ratio, longest_internal_silence) on a PCM16 WAV."""
+    if not wav_path.is_file():
+        return None
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            rate = wf.getframerate()
+            channels = wf.getnchannels()
+            width = wf.getsampwidth()
+            nframes = wf.getnframes()
+            if rate <= 0 or channels <= 0 or width != 2 or nframes <= 0:
+                return None
+            raw = wf.readframes(nframes)
+    except (OSError, wave.Error, EOFError):
+        return None
+
+    hop = max(1, round(rate * 0.02))
+    hop_sec = hop / float(rate)
+    samples = array("h")
+    samples.frombytes(raw)
+    stride = hop * channels
+    rms_list: list[float] = []
+    for pos in range(0, len(samples) - stride + 1, stride):
+        sq = 0.0
+        for idx in range(pos, pos + stride, channels):
+            v = sum(samples[idx + ch] for ch in range(channels)) / (channels * 32768.0)
+            sq += v * v
+        rms_list.append(math.sqrt(sq / hop))
+    if not rms_list:
+        return None
+    peak = max(rms_list)
+    total = round(len(rms_list) * hop_sec, 3)
+    if peak <= 1e-4:
+        return (total, 0.0, 0.0, total)
+    gate = max(10 ** (silence_thresh_db / 20.0), peak * 0.06)
+    active_indices = [idx for idx, val in enumerate(rms_list) if val >= gate]
+    if not active_indices:
+        return (total, 0.0, 0.0, total)
+    lead = round(active_indices[0] * hop_sec, 3)
+    tail = round((len(rms_list) - 1 - active_indices[-1]) * hop_sec, 3)
+    active_ratio = round(len(active_indices) / float(len(rms_list)), 3)
+    longest = current = 0
+    for val in rms_list[active_indices[0]:active_indices[-1] + 1]:
+        current = current + 1 if val < gate else 0
+        longest = max(longest, current)
+    return lead, tail, active_ratio, round(longest * hop_sec, 3)
+
+
+def compress_internal_silence(
+    wav_path: Path,
+    *,
+    max_silence_sec: float | None = None,
+    keep_sec: float | None = None,
+) -> float:
+    """Deterministically shorten dead internal pauses (> max_silence_sec) to keep_sec.
+
+    No re-synthesis or LLM rewrite: TTS engines insert long comma pauses that no
+    duration check on edges can see. Returns seconds removed (0 when unchanged).
+    """
+    max_silence = config.SYNTH_INTERNAL_SILENCE_MAX_SECONDS if max_silence_sec is None else max_silence_sec
+    keep = config.SYNTH_INTERNAL_SILENCE_KEEP_SECONDS if keep_sec is None else keep_sec
+    try:
+        with wav_path.open("rb") as fp:
+            audio = AudioSegment.from_wav(fp)
+    except Exception:
+        return 0.0
+    if len(audio) < 600 or audio.rms == 0:
+        return 0.0
+    chunk_ms = 20
+    rms_list = [audio[pos:pos + chunk_ms].rms for pos in range(0, len(audio), chunk_ms)]
+    peak = max(rms_list) if rms_list else 0
+    # 与响度测量同口径：相对门限，避免低电平呼吸噪声把长静音「伪装」成有声。
+    thresh = max(audio.max_possible_amplitude * (10 ** (-44.0 / 20.0)), peak * 0.06)
+    active = [pos for pos, rms in zip(range(0, len(audio), chunk_ms), rms_list) if rms >= thresh]
+    if not active:
+        return 0.0
+    first, last = active[0], min(len(audio), active[-1] + chunk_ms)
+    runs: list[tuple[int, int]] = []
+    run_start: int | None = None
+    for pos, rms in zip(range(first, last, chunk_ms), rms_list[first // chunk_ms:last // chunk_ms + 1]):
+        silent = rms < thresh
+        if silent and run_start is None:
+            run_start = pos
+        elif not silent and run_start is not None:
+            runs.append((run_start, pos))
+            run_start = None
+    removed_ms = 0
+    pieces: list[AudioSegment] = []
+    cursor = 0
+    for start, end in runs:
+        run_ms = end - start
+        if run_ms / 1000.0 <= max_silence:
+            continue
+        cut_from = start + round(keep * 1000 / 2)
+        cut_to = end - round(keep * 1000 / 2)
+        if cut_to <= cut_from:
+            continue
+        pieces.append(audio[cursor:cut_from])
+        removed_ms += cut_to - cut_from
+        cursor = cut_to
+    if removed_ms < 200:
+        return 0.0
+    pieces.append(audio[cursor:])
+    out = pieces[0]
+    for piece in pieces[1:]:
+        out = out.append(piece, crossfade=8)
+    tmp = wav_path.with_name(wav_path.stem + "_sil.wav")
+    try:
+        with tmp.open("wb") as fp:
+            out.export(fp, format="wav")
+        tmp.replace(wav_path)
+    except (OSError, ValueError):
+        tmp.unlink(missing_ok=True)
+        return 0.0
+    return round(removed_ms / 1000.0, 3)
+
+
 def _leading_silence_seconds(wav_bytes: bytes, *, silence_thresh_db: float = -46.0) -> float:
     try:
         audio = AudioSegment.from_wav(io.BytesIO(wav_bytes))
@@ -367,23 +488,40 @@ def _trim_runaway_edge_silence(wav_bytes: bytes, *, silence_thresh_db: float = -
         return wav_bytes
     if len(audio) <= 150 or audio.rms == 0:
         return wav_bytes
-    thresh = audio.max_possible_amplitude * (10.0 ** (silence_thresh_db / 20.0))
-    first_ms, last_ms = 0, len(audio)
-    for pos in range(0, len(audio), 20):
-        if audio[pos:pos + 20].rms >= thresh:
-            first_ms = pos
-            break
-    for pos in range(len(audio), 0, -20):
-        if audio[max(0, pos - 20):pos].rms >= thresh:
-            last_ms = pos
-            break
-    if last_ms <= first_ms:
-        return wav_bytes
+    return _export_wav(trim_audio_edges(audio, silence_thresh_db=silence_thresh_db))
+
+
+def trim_audio_edges(audio: "AudioSegment", *, silence_thresh_db: float = -46.0) -> "AudioSegment":
+    """Deterministic edge trim shared by raw synthesis and final post-processing.
+
+    Uses a relative gate (max(-46dBFS, peak_rms*0.06)) so low-volume breath noise
+    at clip edges cannot masquerade as speech (absolute-only gates missed those).
+    """
+    if len(audio) <= 150 or audio.rms == 0:
+        return audio
+    chunk_ms = 20
+    rms_list = [audio[pos:pos + chunk_ms].rms for pos in range(0, len(audio), chunk_ms)]
+    peak = max(rms_list) if rms_list else 0
+    if peak <= 0:
+        return audio
+    thresh = max(
+        audio.max_possible_amplitude * (10.0 ** (silence_thresh_db / 20.0)),
+        peak * 0.06,
+    )
+    first_idx = next((i for i, v in enumerate(rms_list) if v >= thresh), None)
+    if first_idx is None:
+        return audio
+    last_idx = len(rms_list) - 1 - next(i for i, v in enumerate(reversed(rms_list)) if v >= thresh)
+    first_ms = first_idx * chunk_ms
+    last_ms = min(len(audio), (last_idx + 1) * chunk_ms)
     if first_ms <= 350 and (len(audio) - last_ms) <= 350:
-        return wav_bytes
-    trimmed = audio[max(0, first_ms - 30):min(len(audio), last_ms + 30)]
+        return audio
+    return audio[max(0, first_ms - 30):min(len(audio), last_ms + 30)]
+
+
+def _export_wav(audio: "AudioSegment") -> bytes:
     buf = io.BytesIO()
-    trimmed.export(buf, format="wav")
+    audio.export(buf, format="wav")
     return buf.getvalue()
 
 
@@ -426,6 +564,15 @@ def _synthesize_single_line(
         aux_list = [str(p) for p in aux_ref_paths if p.resolve() != primary_resolved and p.is_file()]
         if aux_list:
             base_payload["aux_ref_audio_paths"] = aux_list
+    if engine == "cosyvoice3" and seg.emotion != "neutral":
+        instruct = {
+            "angry": "用生气、愤怒的语气说这句话。",
+            "happy": "用开心、愉悦的语气说这句话。",
+            "sad": "用悲伤、低落的语气说这句话。",
+            "whisper": "用很轻的低语、耳语的语气说这句话。",
+        }.get(seg.emotion)
+        if instruct:
+            base_payload["instruct_text"] = instruct
 
     max_reasonable = _expected_max_speech_seconds(prepared_text, text_lang)
     best_bytes: bytes | None = None
@@ -525,6 +672,35 @@ def synthesize_segments_grouped(
             eligible_groups[speaker].append(seg)
     if not eligible_groups:
         return [], errors
+
+    # Persist automatic references for characters that have none, so every line of
+    # the same speaker clones one stable timbre instead of ad-hoc per-line clips.
+    missing_ref_speakers = [
+        spk for spk in eligible_groups
+        if spk != "UNKNOWN"
+        and spk in script.characters
+        and not any(
+            ref and ref.wav and ref.text.strip()
+            for ref in (script.characters[spk].emotion_refs or {}).values()
+        )
+    ]
+    if missing_ref_speakers:
+        try:
+            from backend.services.emotion_routing import build_character_emotion_refs
+
+            populated = build_character_emotion_refs(script, overwrite=False)
+            for spk in missing_ref_speakers:
+                if not populated.get(spk):
+                    continue
+                character = script.characters[spk]
+                for seg in eligible_groups[spk]:
+                    key = (spk, seg.emotion)
+                    try:
+                        resolved_refs[key] = _resolve_ref_for_segment(script, character, seg)
+                    except Exception:
+                        resolved_refs[key] = None
+        except Exception:
+            pass
 
     engine = _active_tts_engine()
     api_url = _tts_base_url(engine)
@@ -658,6 +834,17 @@ def synthesize_segments_grouped(
                                     aux_ref_paths=aux_paths,
                                 )
                         finished_wav = apply_gentle_tempo(raw_wav, seg.speed_factor, tmp_dir)
+                        compress_internal_silence(finished_wav)
+                        # 成品级边缘补剪：分句拼接/变速后仍可能残留长头尾静音。
+                        try:
+                            with finished_wav.open("rb") as fp:
+                                final_audio = AudioSegment.from_wav(fp)
+                            trimmed_audio = trim_audio_edges(final_audio)
+                            if len(trimmed_audio) < len(final_audio) - 40:
+                                with finished_wav.open("wb") as fp:
+                                    trimmed_audio.export(fp, format="wav")
+                        except Exception:
+                            pass
                         actual_duration = measure_wav_duration(finished_wav)
                         if actual_duration <= 0:
                             raise RuntimeError("合成音频没有有效时长")

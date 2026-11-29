@@ -9,13 +9,23 @@ from array import array
 from pathlib import Path
 from typing import Any
 
-MAX_MOSS_SEGMENT_SECONDS = 11.5
-MIN_CHILD_SEGMENT_SECONDS = 2.0
+# 切分粒度：独白保持连贯，只在真正的长停顿处拆分，避免碎句破坏语气。
+MAX_MOSS_SEGMENT_SECONDS = 14.0
+MIN_CHILD_SEGMENT_SECONDS = 2.5
 MIN_CHILD_CHARS = 4
 MERGE_MAX_GAP_SECONDS = 0.65
-MERGE_MAX_TOTAL_SECONDS = 10.5
+MERGE_MAX_TOTAL_SECONDS = 13.0
 TINY_DURATION_SECONDS = 1.25
 TINY_CHAR_THRESHOLD = 5
+# 拆分需要足够长的真实停顿（≥0.4s），短气口不拆。
+SPLIT_MIN_SILENCE_SECONDS = 0.4
+# Trailing dead silence inside a slot inflates translation budgets and forces
+# needless slowdowns; reclaim it (MOSS often chains end == next.start).
+TRAIL_SILENCE_TRIM_SECONDS = 0.35
+TRAIL_KEEP_SECONDS = 0.12
+CHAINED_TIMESTAMP_TOLERANCE = 0.02
+CHAINED_TIMESTAMP_MIN_RATIO = 0.6
+MAX_SPLIT_DEPTH = 4
 
 _STRONG_PUNCT_RE = re.compile(r"[。！？；.!?;]")
 _SOFT_PUNCT_RE = re.compile(r"[、，,:：]")
@@ -155,6 +165,21 @@ def _snap_segment_boundaries(
                         end = candidate
                     break
 
+        # 3. Reclaim trailing dead silence (e.g. chained MOSS end == next.start).
+        lo = frame_at(start)
+        hi = frame_at(end)
+        last_active = None
+        for k in range(hi, lo - 1, -1):
+            if envelope[k] >= thresh:
+                last_active = k
+                break
+        if last_active is not None:
+            speech_end = (last_active + 1) * hop_sec
+            if end - speech_end > TRAIL_SILENCE_TRIM_SECONDS:
+                candidate = round(speech_end + TRAIL_KEEP_SECONDS, 3)
+                if start + 0.4 <= candidate < end:
+                    end = candidate
+
         if end > start:
             seg["start"] = round(start, 3)
             seg["end"] = round(end, 3)
@@ -168,7 +193,7 @@ def _find_silence_valleys(
     end: float,
     thresh: float,
     *,
-    min_silence_sec: float = 0.22,
+    min_silence_sec: float = SPLIT_MIN_SILENCE_SECONDS,
 ) -> list[tuple[float, float]]:
     """Return candidate internal pause midpoints (time_sec, quality_score)."""
     lo = max(0, int(math.ceil((start + MIN_CHILD_SEGMENT_SECONDS) / hop_sec)))
@@ -195,8 +220,8 @@ def _find_silence_valleys(
         return valleys
 
     valleys = scan(thresh, min_silence_sec)
-    if not valleys and (end - start) >= 13.0:
-        valleys = scan(thresh * 1.45, 0.16)
+    if not valleys and (end - start) >= 16.0:
+        valleys = scan(thresh * 1.45, 0.3)
     return valleys
 
 
@@ -237,21 +262,26 @@ def _split_overlong_segment(
     envelope: list[float],
     hop_sec: float,
     thresh: float,
+    *,
+    _depth: int = 0,
 ) -> list[dict[str, Any]]:
-    """Split a long (>11.5s) MOSS segment into 2-3 coherent segments at acoustic pause valleys."""
+    """Split a long (>14s) MOSS segment into coherent children at acoustic pause valleys.
+
+    Children that remain overlong are split recursively. When the text has no
+    punctuation candidates, a dominant silence valley still permits a ratio-based
+    cut, explicitly flagged for review instead of leaving a 16s+ monolith.
+    """
     start = float(seg["start"])
     end = float(seg["end"])
     dur = end - start
     text = str(seg.get("orig_text") or "").strip()
-    if dur <= MAX_MOSS_SEGMENT_SECONDS or _compact_len(text) < MIN_CHILD_CHARS * 2:
+    if dur <= MAX_MOSS_SEGMENT_SECONDS or _compact_len(text) < MIN_CHILD_CHARS * 2 or _depth >= MAX_SPLIT_DEPTH:
         return [seg]
 
     valleys = _find_silence_valleys(envelope, hop_sec, start, end, thresh)
     if not valleys:
         return [seg]
     text_points = _clause_split_points(text)
-    if not text_points:
-        return [seg]
 
     total_chars = max(1, _compact_len(text))
     total_active = _active_speech_integral(envelope, hop_sec, start, end, thresh)
@@ -273,64 +303,92 @@ def _split_overlong_segment(
             children.append(child)
         return children
 
+    def expand(children: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for child in children:
+            out.extend(
+                _split_overlong_segment(child, envelope, hop_sec, thresh, _depth=_depth + 1)
+            )
+        return out
+
     best_score = float("inf")
     best_children: list[dict[str, Any]] | None = None
 
-    # Try 2-way splits (and 3-way splits when duration > 16s).
-    for v_time, v_dur in valleys:
-        left_active = _active_speech_integral(envelope, hop_sec, start, v_time, thresh)
-        audio_share = left_active / total_active
-        max_part_dur = max(v_time - start, end - v_time)
-        dur_penalty = max(0.0, max_part_dur - MAX_MOSS_SEGMENT_SECONDS) * 0.22
-        for pos, strength in text_points:
-            char_share = _compact_len(text[:pos]) / total_chars
-            mismatch = abs(char_share - audio_share)
-            if mismatch > 0.24:
-                continue
-            score = mismatch * 2.0 + dur_penalty - strength * 0.28 - min(0.35, v_dur) * 0.25
-            if score < best_score:
-                children = build_children([v_time], [pos])
-                if children:
-                    best_score = score
-                    best_children = children
+    if text_points:
+        # Try 2-way splits (and 3-way splits when duration > 16s).
+        for v_time, v_dur in valleys:
+            left_active = _active_speech_integral(envelope, hop_sec, start, v_time, thresh)
+            audio_share = left_active / total_active
+            max_part_dur = max(v_time - start, end - v_time)
+            dur_penalty = max(0.0, max_part_dur - MAX_MOSS_SEGMENT_SECONDS) * 0.22
+            for pos, strength in text_points:
+                char_share = _compact_len(text[:pos]) / total_chars
+                mismatch = abs(char_share - audio_share)
+                if mismatch > 0.24:
+                    continue
+                score = mismatch * 2.0 + dur_penalty - strength * 0.28 - min(0.35, v_dur) * 0.25
+                if score < best_score:
+                    children = build_children([v_time], [pos])
+                    if children:
+                        best_score = score
+                        best_children = children
 
-    if dur > 15.5 and len(valleys) >= 2 and len(text_points) >= 2:
-        for i in range(len(valleys)):
-            t1, d1 = valleys[i]
-            if t1 - start < MIN_CHILD_SEGMENT_SECONDS:
-                continue
-            for j in range(i + 1, len(valleys)):
-                t2, d2 = valleys[j]
-                if t2 - t1 < MIN_CHILD_SEGMENT_SECONDS or end - t2 < MIN_CHILD_SEGMENT_SECONDS:
+        if dur > 15.5 and len(valleys) >= 2 and len(text_points) >= 2:
+            for i in range(len(valleys)):
+                t1, d1 = valleys[i]
+                if t1 - start < MIN_CHILD_SEGMENT_SECONDS:
                     continue
-                if max(t1 - start, t2 - t1, end - t2) > 12.5:
-                    continue
-                a1 = _active_speech_integral(envelope, hop_sec, start, t1, thresh) / total_active
-                a2 = _active_speech_integral(envelope, hop_sec, t1, t2, thresh) / total_active
-                a3 = _active_speech_integral(envelope, hop_sec, t2, end, thresh) / total_active
-                for p_idx in range(len(text_points)):
-                    pos1, s1 = text_points[p_idx]
-                    c1 = _compact_len(text[:pos1]) / total_chars
-                    if abs(c1 - a1) > 0.22:
+                for j in range(i + 1, len(valleys)):
+                    t2, d2 = valleys[j]
+                    if t2 - t1 < MIN_CHILD_SEGMENT_SECONDS or end - t2 < MIN_CHILD_SEGMENT_SECONDS:
                         continue
-                    for q_idx in range(p_idx + 1, len(text_points)):
-                        pos2, s2 = text_points[q_idx]
-                        c2 = _compact_len(text[pos1:pos2]) / total_chars
-                        c3 = _compact_len(text[pos2:]) / total_chars
-                        if abs(c2 - a2) > 0.22 or abs(c3 - a3) > 0.22:
+                    if max(t1 - start, t2 - t1, end - t2) > 12.5:
+                        continue
+                    a1 = _active_speech_integral(envelope, hop_sec, start, t1, thresh) / total_active
+                    a2 = _active_speech_integral(envelope, hop_sec, t1, t2, thresh) / total_active
+                    a3 = _active_speech_integral(envelope, hop_sec, t2, end, thresh) / total_active
+                    for p_idx in range(len(text_points)):
+                        pos1, s1 = text_points[p_idx]
+                        c1 = _compact_len(text[:pos1]) / total_chars
+                        if abs(c1 - a1) > 0.22:
                             continue
-                        score = (
-                            (abs(c1 - a1) + abs(c2 - a2) + abs(c3 - a3)) * 1.4
-                            - (s1 + s2) * 0.18
-                            - min(0.6, d1 + d2) * 0.15
-                        )
-                        if score < best_score:
-                            children = build_children([t1, t2], [pos1, pos2])
-                            if children:
-                                best_score = score
-                                best_children = children
+                        for q_idx in range(p_idx + 1, len(text_points)):
+                            pos2, s2 = text_points[q_idx]
+                            c2 = _compact_len(text[pos1:pos2]) / total_chars
+                            c3 = _compact_len(text[pos2:]) / total_chars
+                            if abs(c2 - a2) > 0.22 or abs(c3 - a3) > 0.22:
+                                continue
+                            score = (
+                                (abs(c1 - a1) + abs(c2 - a2) + abs(c3 - a3)) * 1.4
+                                - (s1 + s2) * 0.18
+                                - min(0.6, d1 + d2) * 0.15
+                            )
+                            if score < best_score:
+                                children = build_children([t1, t2], [pos1, pos2])
+                                if children:
+                                    best_score = score
+                                    best_children = children
+    else:
+        # No punctuation: a dominant internal silence still marks a real turn
+        # boundary. Cut at the char offset matching the active-speech share and
+        # flag the guessed text boundary for human/Agent review.
+        v_time, v_dur = max(valleys, key=lambda item: item[1])
+        if v_dur >= 0.5 and MIN_CHILD_SEGMENT_SECONDS <= v_time - start and MIN_CHILD_SEGMENT_SECONDS <= end - v_time:
+            audio_share = _active_speech_integral(envelope, hop_sec, start, v_time, thresh) / total_active
+            pos = max(1, min(len(text) - 1, int(round(audio_share * len(text)))))
+            children = build_children([v_time], [pos])
+            if children:
+                for child in children:
+                    reasons = list(child.get("boundary_review_reasons") or [])
+                    if "unpunctured_valley_split" not in reasons:
+                        reasons.append("unpunctured_valley_split")
+                    child["boundary_review_reasons"] = reasons
+                    child["alignment_needs_review"] = True
+                best_children = children
 
-    return best_children or [seg]
+    if best_children:
+        return expand(best_children)
+    return [seg]
 
 
 def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -381,6 +439,19 @@ def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]
     return merged
 
 
+def detect_chained_timestamps(segments: list[dict[str, Any]]) -> bool:
+    """MOSS sometimes tiles the timeline (end == next.start), inflating slots with silence."""
+    if len(segments) < 5:
+        return False
+    ordered = sorted(segments, key=lambda item: (float(item["start"]), float(item["end"])))
+    chained = sum(
+        1
+        for left, right in zip(ordered, ordered[1:])
+        if abs(float(left["end"]) - float(right["start"])) <= CHAINED_TIMESTAMP_TOLERANCE
+    )
+    return chained >= CHAINED_TIMESTAMP_MIN_RATIO * (len(ordered) - 1)
+
+
 def refine_moss_segments(
     raw_segments: list[dict[str, Any]],
     vocals_wav: Path | None,
@@ -393,6 +464,7 @@ def refine_moss_segments(
     if not raw_segments:
         return []
     ordered = sorted((dict(seg) for seg in raw_segments), key=lambda item: (float(item["start"]), float(item["end"])))
+    chained = detect_chained_timestamps(ordered)
     envelope, hop_sec, wav_dur = _read_mono_envelope(vocals_wav) if vocals_wav is not None else ([], 0.01, 0.0)
     thresh = _speech_threshold(envelope)
     if not envelope or thresh is None or wav_dur <= 0:
@@ -404,4 +476,11 @@ def refine_moss_segments(
     for seg in snapped:
         split_segments.extend(_split_overlong_segment(seg, envelope, hop_sec, thresh))
     final = _merge_tiny_fragments(split_segments)
-    return [dict(seg, id=idx) for idx, seg in enumerate(final)]
+    result = [dict(seg, id=idx) for idx, seg in enumerate(final)]
+    if chained:
+        for seg in result:
+            reasons = list(seg.get("boundary_review_reasons") or [])
+            if "moss_chained_timestamps_acoustic_refit" not in reasons:
+                reasons.append("moss_chained_timestamps_acoustic_refit")
+            seg["boundary_review_reasons"] = reasons
+    return result

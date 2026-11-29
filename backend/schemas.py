@@ -557,6 +557,84 @@ class AgentAutoQaRequest(BaseModel):
     auto_synthesize: bool = Field(default=True, description="调优修改后是否自动触发局部重合成")
 
 
+class ReRefineRequest(BaseModel):
+    """按最新声学切分算法重切已有项目（不重新解析媒体）。"""
+
+    dry_run: bool = Field(default=False, description="仅预览重切结果，不写盘")
+
+
+class ReRefineResponse(BaseModel):
+    project_id: str
+    before_count: int
+    after_count: int
+    changed_ids: List[int] = Field(default_factory=list)
+    new_ids: List[int] = Field(default_factory=list)
+    invalidated_ids: List[int] = Field(default_factory=list)
+    chained_timestamps: bool = False
+    notes: List[str] = Field(default_factory=list)
+    script: ProjectScript
+
+
+class ReanalyzeAcousticsResponse(BaseModel):
+    project_id: str
+    analyzed_segments: int
+    ser_active: bool
+    script: ProjectScript
+
+
+class SpeakerVerifyRequest(BaseModel):
+    """声纹校验：用已捆绑 ERes2NetV2 复核 MOSS 说话人标签与参考音纯度。"""
+
+    segment_ids: Optional[List[int]] = None
+    mark_review: bool = Field(default=True, description="对低置信片段写入 speaker_needs_review")
+
+
+class SpeakerVerifySegment(BaseModel):
+    segment_id: int
+    speaker: str
+    best_speaker: str
+    own_similarity: float
+    best_similarity: float
+    margin: float
+    suspicious: bool
+
+
+class SpeakerVerifyReference(BaseModel):
+    speaker: str
+    emotion: str
+    own_similarity: float
+    best_speaker: str
+    best_similarity: float
+    suspicious: bool
+
+
+class SpeakerVerifyResponse(BaseModel):
+    project_id: str
+    status: str
+    model: str = "eres2netv2"
+    segments: List[SpeakerVerifySegment] = Field(default_factory=list)
+    references: List[SpeakerVerifyReference] = Field(default_factory=list)
+    merge_candidates: List[List[str]] = Field(default_factory=list)
+    marked_review_ids: List[int] = Field(default_factory=list)
+    errors: List[str] = Field(default_factory=list)
+    script: Optional[ProjectScript] = None
+
+
+class ProjectMetricsResponse(BaseModel):
+    """项目质量看板：切分、时长贴合、音频健康、参考覆盖与问题统计。"""
+
+    project_id: str
+    generated_at: float
+    segment_count: int
+    duration: float
+    segmentation: Dict[str, Any] = Field(default_factory=dict)
+    duration_fit: Dict[str, Any] = Field(default_factory=dict)
+    audio_health: Dict[str, Any] = Field(default_factory=dict)
+    source_gaps: Dict[str, Any] = Field(default_factory=dict)
+    references: Dict[str, Any] = Field(default_factory=dict)
+    issues: Dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentChatRequest(BaseModel):
     """自然语言剪辑 Agent 对话请求。"""
 

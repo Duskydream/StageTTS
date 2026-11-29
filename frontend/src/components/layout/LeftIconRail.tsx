@@ -1,4 +1,4 @@
-import { Film, Home, Users } from "lucide-react";
+import { Activity, Film, Home, Users } from "lucide-react";
 import type React from "react";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
@@ -44,6 +44,19 @@ export const LeftIconRail: React.FC = () => {
           }`}
         >
           <Film className="h-4 w-4" strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          title="质量看板（切分/时长/音频健康）"
+          onClick={() => toggleLeftDrawer("quality")}
+          className={`flex h-7 w-7 items-center justify-center rounded-[4px] transition-colors ${
+            leftDrawer === "quality"
+              ? "bg-[#333333] text-[#FFFFFF]"
+              : "text-secondary hover:bg-[#2C2C2C] hover:text-primary"
+          }`}
+        >
+          <Activity className="h-4 w-4" strokeWidth={1.5} />
         </button>
       </div>
 

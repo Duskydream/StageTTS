@@ -171,10 +171,28 @@ WORKSPACE_DIR: Path = _resolve_dir_path(settings.workspace_dir_raw, ROOT_DIR / "
 ASSETS_DIR: Path = _resolve_dir_path(settings.assets_dir_raw, ROOT_DIR / "assets")
 PARSE_WORKER_SCRIPT: Path = WORKERS_DIR / "parse_worker.py"
 GPT_SOVITS_ROOT: Optional[Path] = _resolve_optional_dir_path(settings.gpt_sovits_root_raw)
-GPT_SOVITS_PYTHON: str = (
-    settings.gpt_sovits_python_raw.strip()
-    or (str(GPT_SOVITS_ROOT / "runtime" / "python.exe") if GPT_SOVITS_ROOT else "")
-)
+
+
+def _resolve_gpt_sovits_python(raw: str, root: Optional[Path]) -> str:
+    """Resolve the GPT-SoVITS interpreter across Windows/POSIX layouts."""
+    cleaned = (raw or "").strip()
+    if cleaned:
+        return str(Path(cleaned).expanduser())
+    if root is None:
+        return ""
+    candidates = (
+        root / "runtime" / "python.exe",
+        root / ".venv" / "Scripts" / "python.exe",
+        root / "runtime" / "bin" / "python",
+        root / ".venv" / "bin" / "python",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return ""
+
+
+GPT_SOVITS_PYTHON: str = _resolve_gpt_sovits_python(settings.gpt_sovits_python_raw, GPT_SOVITS_ROOT)
 GPT_SOVITS_CONFIG: str = (
     settings.gpt_sovits_config_raw.strip()
     or (str(BACKEND_DIR / "tts_v2.yaml") if (BACKEND_DIR / "tts_v2.yaml").is_file() else "")
@@ -240,12 +258,18 @@ HF_TOKEN: str = settings.hf_token.strip()
 # 时长约束反思闭环核心阈值（见 ARCHITECTURE.md 铁律 #6）
 DURATION_OVERFLOW_RATIO: float = 1.15
 DUB_TAIL_ALLOWANCE_SECONDS: float = 0.45
+DUB_TAIL_MIN_ALLOWANCE_SECONDS: float = 0.25
 DURATION_UNDERFLOW_RATIO: float = 0.74
 MIN_UNDERFLOW_GAP_SECONDS: float = 1.15
 MIN_DURATION_REFLECTION_SECONDS: float = 1.0
+# 短于此的槽位不做文本反思（TTS 有最小发音时长，改写无意义），只靠尾音宽限与导出贴合
+SHORT_SLOT_NO_REFLECT_SECONDS: float = 0.8
 MAX_REFLECTION_ROUNDS: int = 2
 MAX_GENTLE_SPEED: float = 1.15
 MIN_GENTLE_SPEED: float = 0.88
+# 合成成品内部长静音确定性压缩（无需重译）
+SYNTH_INTERNAL_SILENCE_MAX_SECONDS: float = 1.2
+SYNTH_INTERNAL_SILENCE_KEEP_SECONDS: float = 0.35
 
 # CORS 默认放行端口（Vite 开发服务器）
 ALLOWED_ORIGINS: list[str] = [

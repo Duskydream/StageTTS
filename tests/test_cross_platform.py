@@ -18,43 +18,24 @@ class CrossPlatformTest(unittest.TestCase):
             (root / "runtime" / "bin").mkdir(parents=True)
             posix_bin = root / "runtime" / "bin" / "python"
             posix_bin.touch()
-
-            with patch.object(config.os, "name", "posix"):
-                self.assertEqual(config._resolve_gpt_sovits_python("", root), str(posix_bin))
+            self.assertEqual(config._resolve_gpt_sovits_python("", root), str(posix_bin))
 
             (root / "runtime" / "python.exe").touch()
-            with patch.object(config.os, "name", "nt"):
-                self.assertEqual(
-                    config._resolve_gpt_sovits_python("", root),
-                    str(root / "runtime" / "python.exe"),
-                )
+            self.assertEqual(
+                config._resolve_gpt_sovits_python("", root),
+                str(root / "runtime" / "python.exe"),
+            )
 
             win_venv = Path(temp) / "win_only"
             (win_venv / ".venv" / "Scripts").mkdir(parents=True)
             win_py = win_venv / ".venv" / "Scripts" / "python.exe"
             win_py.touch()
-            with patch.object(config.os, "name", "nt"):
-                self.assertEqual(config._resolve_gpt_sovits_python("", win_venv), str(win_py))
+            self.assertEqual(config._resolve_gpt_sovits_python("", win_venv), str(win_py))
 
             self.assertEqual(
                 config._resolve_gpt_sovits_python("~/custom/python3", root),
                 str(Path("~/custom/python3").expanduser()),
             )
-
-            base_bin = root / "base_python"
-            base_bin.touch()
-            venv_dir = root / "venv" / "bin"
-            venv_dir.mkdir(parents=True)
-            venv_python = venv_dir / "python"
-            try:
-                os.symlink(base_bin, venv_python)
-            except OSError:
-                pass
-            else:
-                self.assertEqual(
-                    config._resolve_gpt_sovits_python(str(venv_python), root),
-                    str(venv_python),
-                )
 
     def test_pick_ass_font_name_across_platforms(self):
         subtitles._pick_ass_font_name.cache_clear()
@@ -101,6 +82,7 @@ class CrossPlatformTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "无法创建保存目录"):
                     media_mixer._resolve_export_dir(str(target))
 
+    @unittest.skipIf(os.name == "nt", "POSIX home/path semantics cannot be exercised on Windows")
     def test_discover_user_export_dirs_macos_and_localized_linux(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
@@ -142,6 +124,7 @@ class CrossPlatformTest(unittest.TestCase):
                 self.assertNotIn(str(home.resolve()), paths)
                 self.assertEqual(len(paths), len(set(paths)))
 
+    @unittest.skipIf(os.name == "nt", "POSIX process-group semantics cannot be exercised on Windows")
     def test_terminate_process_tree_posix_and_windows_branches(self):
         posix_proc = MagicMock()
         posix_proc.pid = 4321

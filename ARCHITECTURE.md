@@ -222,6 +222,11 @@
 | `POST` | `/api/projects/{project_id}/translate` | 按当前术语与角色设置重译，保留失败的台词 | — | `TranslationResponse` |
 | `POST` | `/api/projects/{project_id}/synthesize` | 按 `speaker` 分组批量合成指定片段并返回时长质检结果 | `SynthesizeRequest` | `SynthesizeResponse` |
 | `POST` | `/api/projects/{project_id}/agent/chat` | 自然语言批量剪辑对话（多轮工具调用 + 超时反思改写） | `AgentChatRequest` | `AgentChatResponse` |
+| `POST` | `/api/projects/{project_id}/agent/auto-qa` | 全片自主 Agent 体检与局部调优闭环 | `AgentAutoQaRequest` | `AgentChatResponse` |
+| `POST` | `/api/projects/{project_id}/re-refine` | 按最新声学切分算法重切已有项目（保留原文证据与可复用译文，不重新解析媒体；支持 dry_run 预览） | `ReRefineRequest` | `ReRefineResponse` |
+| `POST` | `/api/projects/{project_id}/reanalyze-acoustics` | 刷新声学/情绪缓存（含已配置的本地 SER），供旧项目享受最新情绪路由 | — | `ReanalyzeAcousticsResponse` |
+| `POST` | `/api/projects/{project_id}/verify-speakers` | 用捆绑 ERes2NetV2 声纹模型复核说话人归属、参考音纯度与过度拆分（低置信片段标待校对） | `SpeakerVerifyRequest` | `SpeakerVerifyResponse` |
+| `GET` | `/api/projects/{project_id}/metrics` | 项目质量看板：切分、时长贴合、音频健康、源音频留白分析（真实提前说完 vs 自然留白）、参考覆盖与问题统计 | — | `ProjectMetricsResponse` |
 | `GET` | `/api/projects/{project_id}/subtitles` | 导出当前剧本的 ASS 字幕文件（`layout=target\|bilingual`） | Query: `layout` | UTF-8-SIG ASS 文本 |
 | `GET` | `/api/export/dirs` | 获取工作区与本机推荐导出目录（视频/下载/桌面） | — | `ExportDirsResponse` |
 | `POST` | `/api/projects/{project_id}/render` | `pydub` 拼轨 + 四轨独立混音/自动闪避 + FFmpeg 导出成片，支持自定义文件名/本机目录落盘、ASS 硬字幕与外挂 ASS 字幕 | `RenderRequest` | `RenderResponse` |
@@ -230,15 +235,18 @@
 
 ---
 
-## 5. Agent 五大确定性原子工具契约
+## 5. Agent 确定性原子工具契约
 
-定义于 `backend/agent/tools.py`，供 `backend/agent/orchestrator.py` 在 Function Calling 循环中调度：
+定义于 `backend/agent/tools.py`，供 `backend/agent/orchestrator.py` 在 Function Calling 循环中调度（严禁 LLM 裸写 FFmpeg/Shell）：
 
 | 工具名 | 参数签名 | 返回值结构 | 副作用 |
 | :--- | :--- | :--- | :--- |
+| `inspect_project_quality` | `project_id: str` | `{ "segment_count", "issue_count", "code_counts", "issues": [...] }` | 只读全片体检（译文密度/斜杠/切分/时长/首尾与内部静音/碰撞），不写盘 |
 | `query_script` | `project_id: str`, `start_sec: float \| None = None`, `end_sec: float \| None = None`, `speaker: str \| None = None` | `{ "count": int, "segments": list[dict] }` | 只读查询 `script.json`，不写盘 |
-| `batch_update_segments` | `project_id: str`, `updates: list[SegmentPatch]`（含 `id` 及可选 `start` / `end` / `speaker` / `orig_text` / `target_text` / `emotion` / `action` / `keep_original` / `speed_factor`） | `{ "updated_ids": list[int], "marked_pending_ids": list[int] }` | 修改指定片段字段；若修改了 `start`/`end`/`speaker`/`target_text`/`target_lang`/`emotion`/`keep_original`/`speed_factor`，自动将 `status` 置为 `"pending"` 并持久化 `script.json`（修改前保存历史快照） |
-| `synthesize_segments` | `project_id: str`, `segment_ids: list[int] \| None = None`（为 `None` 时合成全部 `status != "ready"` 且 `keep_original == false` 的片段） | `{ "synthesized_ids": list[int], "overflow_segments": list[SegmentDurationCheck], "errors": list[str] }` | 按角色分组配音，执行时长闭环并返回最终剩余超长 |
+| `batch_update_segments` | `project_id: str`, `updates: list[SegmentPatch]`（含 `id` 及可选 `start` / `end` / `speaker` / `orig_text` / `target_text` / `emotion` / `action` / `keep_original` / `speed_factor`） | `{ "updated_ids": list[int], "marked_pending_ids": list[int] }` | 修改指定片段字段；若修改了 `start`/`end`/`orig_text`/`speaker`/`target_text`/`target_lang`/`emotion`/`keep_original`/`speed_factor`，自动将 `status` 置为 `"pending"`、按时间重排并持久化 `script.json`（修改前保存历史快照） |
+| `split_segment` | `project_id: str`, `segment_id: int`, `split_time_sec: float \| None`, `left_orig_text/right_orig_text/left_target_text/right_target_text: str \| None` | `{ "left_id", "right_id", "split_time_sec", "marked_pending_ids" }` | 按静音谷或指定时间把过长片段一分为二，失效旧音频 |
+| `merge_segments` | `project_id: str`, `segment_ids: list[int]` | `{ "kept_id", "removed_ids", "merged_duration", "marked_pending_ids" }` | 合并同角色相邻碎片（≤16s），失效旧音频 |
+| `synthesize_segments` | `project_id: str`, `segment_ids: list[int] \| None = None`（为 `None` 时合成全部 `status != "ready"` 且 `keep_original == false` 的片段） | `{ "synthesized_ids": list[int], "overflow_segments": list[SegmentDurationCheck], "errors": list[str] }` | 按角色分组配音，执行时长闭环（含内部静音压缩、有效语音窗判定）并返回最终剩余超长 |
 | `update_mix_settings` | `project_id: str`, `bgm_volume: float \| None = None`, `singing_volume: float \| None = None`, `music_volume: float \| None = None`, `effects_volume: float \| None = None`, `auto_ducking: bool \| None = None` | `{ "bgm_volume": float, "stem_volumes": StemVolumes \| null, "auto_ducking": bool }` | 更新背景混音主音量、四轨子音量与自动闪避开关并持久化 `script.json` |
 | `render_final_video` | `project_id: str`, `burn_watermark: bool = False`, `burn_subtitles: SubtitleBurnMode = "none"`, `auto_ducking: bool \| None = None` | `{ "output_video": str, "duration": float, "burn_watermark": bool, "burn_subtitles": SubtitleBurnMode, "auto_ducking": bool }` | 触发 `pydub` 拼轨与 FFmpeg 混音封装（支持 ASS 硬字幕烧录与自动闪避），写回 `media.output_video` 并持久化 `script.json` |
 
