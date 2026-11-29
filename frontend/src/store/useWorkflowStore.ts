@@ -826,6 +826,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
           }
         };
 
+        // 解析日志由统一 /activity 管道渲染（syncActivityFromBackend）；
+        // 这里只消费 stage 驱动节点流，避免每条日志在面板里显示两次。
         const applyParseStatus = (status: ParseStatusResponse, final = false) => {
           if (!final && !status.active) {
             return;
@@ -836,11 +838,6 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
           }
           if (status.stage && status.stage !== "idle") {
             applyStageFromWorker(status.stage);
-          }
-          const firstNew = Math.max(0, status.logs.length - (count - seenLogCount));
-          for (const line of status.logs.slice(firstNew)) {
-            const level = /使用未分离音频|失败|显存不足/.test(line) ? "warn" : "info";
-            get().appendLog("env_parse", line, level);
           }
           seenLogCount = count;
         };

@@ -284,7 +284,18 @@ def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
     env.pop("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", None)
     env["PYTHONUTF8"] = "1"
     devices = ("cuda", "cpu") if device == "cuda" else ("cpu",)
-    deadline = time.monotonic() + 900
+    # Banquet GPU 分离实测约 1.15x 实时（1331s 音频需 ~1500s）。
+    # 原硬编码 900s 会让 >13 分钟的视频跑到一半被掐断。按音频时长动态计算：
+    # 3x 系数 + 900s 下限，留足 CPU 回退（OOM 重试）余量。
+    try:
+        import wave as _wave
+        with _wave.open(str(extracted_wav), "rb") as _wf:
+            _audio_seconds = _wf.getnframes() / max(1, _wf.getframerate())
+    except Exception:
+        _audio_seconds = 900.0
+    banquet_timeout = max(900.0, _audio_seconds * 3.0)
+    _log("Stage1", f"Banquet 分离超时上限 {banquet_timeout:.0f}s（音频 {_audio_seconds:.0f}s × 3）")
+    deadline = time.monotonic() + banquet_timeout
 
     def _drain_banquet(stream: Any, lines: deque[str]) -> None:
         if stream is None:
@@ -301,7 +312,7 @@ def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
     for target_device in devices:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise RuntimeError(f"Banquet ({target_device}) 分离超时（>900s）。")
+            raise RuntimeError(f"Banquet ({target_device}) 分离超时（>{banquet_timeout:.0f}s）。")
         _log("Stage1", f"Banquet ({target_device}) 直接分离对白、歌声、音乐与音效")
         cmd = [
             sys.executable,
@@ -340,7 +351,7 @@ def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
             except subprocess.TimeoutExpired as exc:
                 _kill_banquet_tree(proc)
                 reader.join(timeout=3)
-                raise RuntimeError(f"Banquet ({target_device}) 分离超时（>900s）。") from exc
+                raise RuntimeError(f"Banquet ({target_device}) 分离超时（>{banquet_timeout:.0f}s）。") from exc
             except BaseException:
                 if proc.poll() is None:
                     _kill_banquet_tree(proc)

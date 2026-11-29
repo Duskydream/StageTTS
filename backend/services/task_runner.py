@@ -635,6 +635,10 @@ def run_parse_worker(
 
     with gpu_task_guard():
         _reset_parse_progress(project_id)
+        # 外层总超时同样按媒体时长动态计算：Banquet 分离 ~1.15x 实时，
+        # 加上后续识别/翻译，按 5x 音频时长 + 600s 下限；探测失败回退到配置值。
+        media_seconds = probe_media_duration(input_path)
+        dynamic_timeout = max(config.PARSE_TIMEOUT_SEC, media_seconds * 5.0 + 600.0) if media_seconds else config.PARSE_TIMEOUT_SEC
         try:
             _prepare_gpu_for_parse()
         except GpuBusyError as exc:
@@ -665,11 +669,11 @@ def run_parse_worker(
             reader = threading.Thread(target=_drain_stdout, daemon=True)
             reader.start()
             try:
-                returncode = proc.wait(timeout=config.PARSE_TIMEOUT_SEC)
+                returncode = proc.wait(timeout=dynamic_timeout)
             except subprocess.TimeoutExpired as exc:
                 _terminate_process_tree(proc, grace_sec=0.5)
                 reader.join(timeout=3)
-                err_msg = f"parse_worker 执行超时（>{config.PARSE_TIMEOUT_SEC}s）"
+                err_msg = f"parse_worker 执行超时（>{dynamic_timeout:.0f}s）"
                 _finish_parse_progress(error=err_msg)
                 raise ParseWorkerError(err_msg) from exc
 
