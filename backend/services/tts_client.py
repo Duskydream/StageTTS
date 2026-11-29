@@ -86,18 +86,38 @@ def check_tts_service(timeout: float = 1.5) -> bool:
         return False
 
 
+def _wav_seconds(path: Path) -> float:
+    """Return duration of a WAV file, or 0.0 if unreadable."""
+    try:
+        with wave.open(str(path), "rb") as wf:
+            rate = wf.getframerate()
+            return wf.getnframes() / float(rate) if rate > 0 else 0.0
+    except (OSError, wave.Error, EOFError):
+        return 0.0
+
+
+def _is_valid_reference(ref: EmotionRef | None, path: Path | None) -> bool:
+    """Check that a reference clip exists, is decodable, and within 3–10s."""
+    if ref is None or path is None or not path.is_file():
+        return False
+    if not (ref.text or "").strip() or not (ref.lang or "").strip():
+        return False
+    dur = _wav_seconds(path)
+    return 3.0 <= dur <= 10.0
+
+
 def _resolve_ref_for_segment(
     script: ProjectScript, character: CharacterConfig | None, segment: Segment,
 ) -> tuple[EmotionRef, Path] | None:
     has_any_valid_manual = False
     if character:
         refs = character.emotion_refs
-        # 1. Exact emotion ref configured on character takes top priority.
+        # 1. Exact emotion ref configured on character takes top priority (with duration check).
         exact = refs.get(segment.emotion)
         if exact and exact.text.strip() and exact.lang.strip():
             try:
                 path = config.resolve_media_path(exact.wav)
-                if path.is_file():
+                if _is_valid_reference(exact, path):
                     return exact, path
             except ValueError:
                 pass
@@ -107,7 +127,7 @@ def _resolve_ref_for_segment(
             if ref and ref.text.strip() and ref.lang.strip():
                 try:
                     path = config.resolve_media_path(ref.wav)
-                    if path.is_file():
+                    if _is_valid_reference(ref, path):
                         has_any_valid_manual = True
                         break
                 except ValueError:
@@ -116,8 +136,10 @@ def _resolve_ref_for_segment(
         if not has_any_valid_manual:
             auto_emotion = automatic_reference(script, segment.speaker, emotion=segment.emotion)
             if auto_emotion is not None:
-                return auto_emotion, config.resolve_media_path(auto_emotion.wav)
-        # 3. Fall back to character's configured neutral/other ref.
+                auto_path = config.resolve_media_path(auto_emotion.wav)
+                if _is_valid_reference(auto_emotion, auto_path):
+                    return auto_emotion, auto_path
+        # 3. Fall back to character's configured neutral/other ref (with duration check).
         for emotion in dict.fromkeys(("neutral", *refs)):
             ref = refs.get(emotion)
             if ref and ref.text.strip() and ref.lang.strip():
@@ -125,10 +147,14 @@ def _resolve_ref_for_segment(
                     path = config.resolve_media_path(ref.wav)
                 except ValueError:
                     continue
-                if path.is_file():
+                if _is_valid_reference(ref, path):
                     return ref, path
     ref = automatic_reference(script, segment.speaker, emotion=segment.emotion)
-    return (ref, config.resolve_media_path(ref.wav)) if ref else None
+    if ref is not None:
+        ref_path = config.resolve_media_path(ref.wav)
+        if _is_valid_reference(ref, ref_path):
+            return ref, ref_path
+    return None
 
 
 def _default_weights() -> dict[str, str | None]:
@@ -858,6 +884,44 @@ def synthesize_segments_grouped(
                         actual_duration = measure_wav_duration(finished_wav)
                         if actual_duration <= 0:
                             raise RuntimeError("合成音频没有有效时长")
+                        # Auto-retry: result abnormally short (< 30% of slot) — swap to neutral ref once.
+                        slot_seconds = max(0.2, float(seg.end) - float(seg.start))
+                        if actual_duration < max(0.25, slot_seconds * 0.3):
+                            retry_ref = None
+                            retry_path = None
+                            neutral = (character.emotion_refs or {}).get("neutral") if character else None
+                            if neutral is not None:
+                                try:
+                                    candidate = config.resolve_media_path(neutral.wav)
+                                    if _is_valid_reference(neutral, candidate):
+                                        retry_ref, retry_path = neutral, candidate
+                                except (ValueError, OSError):
+                                    pass
+                            if retry_ref is not None and retry_path is not None:
+                                log_activity(
+                                    script.project_id, "synthesize",
+                                    f"#{seg.id} 结果过短（{actual_duration:.2f}s），换 neutral 参考重试",
+                                )
+                                try:
+                                    _synthesize_single_line(
+                                        session, seg, retry_ref, retry_path, raw_wav,
+                                        script.glossary, api_url=api_url, engine=engine,
+                                        aux_ref_paths=aux_paths if accepts_extended_args else None,
+                                    )
+                                    finished_wav = apply_gentle_tempo(raw_wav, seg.speed_factor, tmp_dir)
+                                    compress_internal_silence(finished_wav)
+                                    actual_duration = measure_wav_duration(finished_wav)
+                                except Exception:
+                                    pass
+                            if actual_duration < max(0.25, slot_seconds * 0.3):
+                                seg.keep_original = True
+                                seg.status = "ready"
+                                seg.tts_wav = None
+                                seg.actual_duration = round(slot_seconds, 3)
+                                errors.append(
+                                    f"片段 #{seg.id} 合成结果过短（{actual_duration:.2f}s），已改用原声"
+                                )
+                                continue
                         if require_shorter and seg.actual_duration is not None and actual_duration >= seg.actual_duration:
                             raise RuntimeError("改写后的配音未缩短，保留上一版")
                         if require_longer and seg.actual_duration is not None and actual_duration <= seg.actual_duration:
