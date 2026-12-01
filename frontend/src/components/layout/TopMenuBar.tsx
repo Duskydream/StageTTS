@@ -72,6 +72,10 @@ export const TopMenuBar: React.FC = () => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
+  const exportRange = useProjectStore((s) => s.exportRange);
+  const previewMode = useProjectStore((s) => s.previewMode);
+  const setPreviewMode = useProjectStore((s) => s.setPreviewMode);
   const canUndo = useProjectStore((s) => s.pastScripts.length > 0);
   const canRedo = useProjectStore((s) => s.futureScripts.length > 0);
   const initWorkspace = useProjectStore((s) => s.initWorkspace);
@@ -259,27 +263,50 @@ export const TopMenuBar: React.FC = () => {
         )}
       </div>
 
-      <nav
-        aria-label="工作区模式"
-        className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5"
-      >
-        {PRESET_OPTIONS.map((preset) => {
-          const active = workspacePreset === preset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => setWorkspacePreset(preset.id)}
-              className={`flex h-6 items-center gap-1.5 rounded-[3px] px-3 text-[12px] font-medium transition-colors ${
-                active ? "bg-[#333333] text-[#FFFFFF]" : "text-secondary hover:text-primary"
-              }`}
-            >
-              {preset.icon}
-              <span>{preset.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <div className="flex items-center gap-1.5">
+        <nav
+          aria-label="工作区模式"
+          className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5"
+        >
+          {PRESET_OPTIONS.map((preset) => {
+            const active = workspacePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setWorkspacePreset(preset.id)}
+                className={`flex h-6 items-center gap-1.5 rounded-[3px] px-3 text-[12px] font-medium transition-colors ${
+                  active ? "bg-[#333333] text-[#FFFFFF]" : "text-secondary hover:text-primary"
+                }`}
+              >
+                {preset.icon}
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (workspacePreset !== "editing") {
+              setWorkspacePreset("editing");
+              setPreviewMode("stage");
+              return;
+            }
+            setPreviewMode(previewMode === "stage" ? "video" : "stage");
+          }}
+          title={previewMode === "stage" ? "切换回视频预览" : "切换到虚拟舞台"}
+          className={`flex h-6 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors ${
+            workspacePreset === "editing" && previewMode === "stage"
+              ? "bg-[#333333] text-[#FFFFFF]"
+              : "bg-[#1a1a1a] text-secondary hover:text-primary"
+          }`}
+        >
+          <Clapperboard className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>虚拟舞台</span>
+        </button>
+      </div>
 
       <div className="flex items-center gap-1.5">
         {script && activityRunningStage && (
@@ -392,18 +419,24 @@ export const TopMenuBar: React.FC = () => {
               <button
                 type="button"
                 disabled={
-                  script.segments.length === 0 || isSynthesizing || isLoading || isPipelineRunning
+                  script.segments.length === 0 ||
+                  isExporting ||
+                  isSynthesizing ||
+                  isLoading ||
+                  isPipelineRunning
                 }
                 onClick={() => setExportOpen(true)}
                 title={
                   script.segments.length === 0
                     ? "请先解析媒体或新增台词片段"
-                    : "打开导出设置与成片渲染"
+                    : exportRange
+                      ? `打开导出设置（当前选区 ${exportRange.start.toFixed(1)}s–${exportRange.end.toFixed(1)}s）`
+                      : "打开导出设置与成片渲染"
                 }
                 className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[4px] bg-[#3A6EA5] px-2.5 text-[12px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#467DB8] disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>导出</span>
+                <span>{isExporting ? "导出中" : exportRange ? "导出选区" : "导出"}</span>
               </button>
               <ExportModal
                 open={exportOpen}

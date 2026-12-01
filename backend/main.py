@@ -1040,7 +1040,10 @@ def render_project_video(project_id: str, req: RenderRequest) -> RenderResponse:
     safe_id = _validate_project_id(project_id)
     from backend.services.activity_log import begin_stage, end_stage
 
-    begin_stage(safe_id, "export", "开始导出成片（拼轨/混音/字幕烧录/封装）")
+    range_desc = ""
+    if req.range_start is not None or req.range_end is not None:
+        range_desc = f"（区间 {req.range_start or 0:.1f}s–{req.range_end or '末尾'}）"
+    begin_stage(safe_id, "export", f"开始导出成片{range_desc}（拼轨/混音/字幕烧录/封装）")
     try:
         rendered = render_final_video(
             safe_id,
@@ -1051,6 +1054,8 @@ def render_project_video(project_id: str, req: RenderRequest) -> RenderResponse:
             auto_fit_overflow=req.auto_fit_overflow,
             output_filename=req.output_filename,
             output_dir=req.output_dir,
+            range_start=req.range_start,
+            range_end=req.range_end,
         )
     except Exception as exc:
         end_stage(safe_id, "export", f"导出失败：{str(exc)[:200]}", "error")
@@ -1102,3 +1107,77 @@ async def stream_project_activity(project_id: str, since_seq: int = 0, request: 
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ---------------------------------------------------------------------------
+# 虚拟舞台：动作目录、模型扫描与驱动时间轴
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/avatar/catalog")
+def get_avatar_catalog() -> dict:
+    """动作白名单 + Live2D 参数映射 + 情绪偏置，供前端渲染与提示使用。"""
+    from backend.services import avatar_actions
+
+    return avatar_actions.catalog()
+
+
+@app.get("/api/projects/{project_id}/avatar/cues")
+def get_avatar_cues(project_id: str, include_mouth: bool = True, mouth_fps: int = 25) -> dict:
+    """把脚本文本编译成舞台 cue：情绪、动作、参数轨道与口型包络。"""
+    from backend.services import avatar_actions
+
+    safe_id = _validate_project_id(project_id)
+    script = load_project_script(safe_id)
+    fps = max(10, min(60, int(mouth_fps)))
+
+    provider = None
+    if include_mouth:
+        def provider(seg):
+            if not getattr(seg, "tts_wav", None):
+                return None
+            try:
+                path = config.resolve_media_path(seg.tts_wav)
+            except (OSError, ValueError):
+                return None
+            if not path.is_file():
+                return None
+            return avatar_actions.mouth_envelope_from_wav(path, fps=fps)
+
+    cues = avatar_actions.compile_cues(
+        segments=script.segments,
+        mouth_fps=fps,
+        mouth_provider=provider,
+    )
+    return {
+        "project_id": safe_id,
+        "fps": fps,
+        "duration": script.media.duration,
+        "cues": cues,
+    }
+
+
+@app.get("/api/avatar/models")
+def list_avatar_models() -> dict:
+    """扫描 assets/models 下的 Live2D 模型，供前端下拉与角色绑定使用。"""
+    root = config.ASSETS_DIR / "models"
+    items = []
+    if root.is_dir():
+        for folder in sorted(root.iterdir()):
+            if not folder.is_dir():
+                continue
+            entries = sorted(folder.glob("*.model3.json")) or sorted(folder.glob("*.model.json"))
+            if not entries:
+                continue
+            entry = entries[0]
+            total = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+            items.append(
+                {
+                    "id": folder.name,
+                    "label": folder.name,
+                    "url": f"/assets/models/{folder.name}/{entry.name}",
+                    "format": "cubism4" if entry.name.endswith(".model3.json") else "cubism2",
+                    "size_mb": round(total / 1024 / 1024, 1),
+                }
+            )
+    return {"models": items, "root": str(root)}

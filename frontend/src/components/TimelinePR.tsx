@@ -140,6 +140,7 @@ export const TimelinePR: React.FC = () => {
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const selectedSegmentIds = useProjectStore((s) => s.selectedSegmentIds);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
+  const exportRange = useProjectStore((s) => s.exportRange);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
   const segmentFilter = useProjectStore((s) => s.segmentFilter);
   const focusRequestVersion = useProjectStore((s) => s.focusRequestVersion);
@@ -148,11 +149,12 @@ export const TimelinePR: React.FC = () => {
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const selectNode = useWorkflowStore((s) => s.selectNode);
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
   const setRightTab = useWorkflowStore((s) => s.setRightTab);
-  const editsDisabled = isLoading || isSynthesizing || pipelineRunning;
+  const editsDisabled = isLoading || isSynthesizing || isExporting || pipelineRunning;
 
   const selectSegment = useProjectStore((s) => s.selectSegment);
   const toggleSelectSegment = useProjectStore((s) => s.toggleSelectSegment);
@@ -1348,6 +1350,15 @@ export const TimelinePR: React.FC = () => {
                   className="pointer-events-auto absolute inset-y-0 -right-1.5 w-3 cursor-ew-resize"
                 />
               </div>
+            )}
+            {exportRange && (
+              <div
+                style={{
+                  left: `${exportRange.start * timelineZoom}px`,
+                  width: `${Math.max(2, (exportRange.end - exportRange.start) * timelineZoom)}px`,
+                }}
+                className="pointer-events-none absolute bottom-0 top-6 z-[14] border-x border-[#6094C6]/65 bg-[#3A6EA5]/[0.12]"
+              />
             )}
 
             {/* 时间标尺 (24px)：支持点击与按住拖动 Scrubbing */}

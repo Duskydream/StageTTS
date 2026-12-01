@@ -69,6 +69,7 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
     scrollContainerRef,
   }) => {
     const dubbingRange = useProjectStore((s) => s.dubbingRange);
+    const exportRange = useProjectStore((s) => s.exportRange);
     const barRef = useRef<HTMLDivElement>(null);
     const dragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -143,6 +144,17 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
                 width: `${Math.max(0.5, ((dubbingRange.end - dubbingRange.start) / timelineDuration) * 100)}%`,
               }}
               className="pointer-events-none absolute inset-y-0 bg-[#4FA882]/25"
+            />
+          )}
+
+          {/* 蓝色导出选区指示 */}
+          {exportRange && (
+            <div
+              style={{
+                left: `${(exportRange.start / timelineDuration) * 100}%`,
+                width: `${Math.max(0.5, ((exportRange.end - exportRange.start) / timelineDuration) * 100)}%`,
+              }}
+              className="pointer-events-none absolute inset-y-0 bg-[#3A6EA5]/30"
             />
           )}
 

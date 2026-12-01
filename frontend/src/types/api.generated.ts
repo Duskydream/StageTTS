@@ -733,6 +733,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/avatar/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Avatar Catalog
+         * @description 动作白名单 + Live2D 参数映射 + 情绪偏置，供前端渲染与提示使用。
+         */
+        get: operations["get_avatar_catalog_api_avatar_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/avatar/cues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Avatar Cues
+         * @description 把脚本文本编译成舞台 cue：情绪、动作、参数轨道与口型包络。
+         */
+        get: operations["get_avatar_cues_api_projects__project_id__avatar_cues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/avatar/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Avatar Models
+         * @description 扫描 assets/models 下的 Live2D 模型，供前端下拉与角色绑定使用。
+         */
+        get: operations["list_avatar_models_api_avatar_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1779,6 +1839,16 @@ export interface components {
              * @description 可选本机额外保存目录绝对路径（支持 ~ 展开）
              */
             output_dir?: string | null;
+            /**
+             * Range Start
+             * @description 可选导出起始时间（秒）；为空时从 0.0 开始
+             */
+            range_start?: number | null;
+            /**
+             * Range End
+             * @description 可选导出结束时间（秒）；为空时导出至媒体结尾
+             */
+            range_end?: number | null;
         };
         /**
          * RenderResponse
@@ -3968,6 +4038,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_avatar_catalog_api_avatar_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_avatar_cues_api_projects__project_id__avatar_cues_get: {
+        parameters: {
+            query?: {
+                include_mouth?: boolean;
+                mouth_fps?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_avatar_models_api_avatar_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

@@ -8,6 +8,7 @@ import {
   checkHealth,
   fetchProjectScript,
   fetchProjects,
+  renderVideo,
   translateProject,
   uploadProjectMedia,
 } from "../services/api";
@@ -18,6 +19,7 @@ import type {
   Segment,
   SegmentPatch,
   StemVolumes,
+  SubtitleBurnMode,
   VoicePreset,
 } from "../types/script";
 import { isSegmentConfirmableReview } from "../utils/segmentReview";
@@ -53,6 +55,28 @@ export interface DubbingRange {
   end: number;
 }
 
+export type TimeRange = DubbingRange;
+
+function clampTimelineRange(
+  script: ProjectScript | null,
+  range: TimeRange | null,
+): TimeRange | null {
+  if (!range) {
+    return null;
+  }
+  const duration = Math.max(
+    1,
+    script?.media.duration ?? 30,
+    ...(script?.segments.map((seg) => seg.end) ?? [0]),
+  );
+  const start = Math.max(0, Math.min(duration - 0.2, range.start));
+  const end = Math.min(duration, Math.max(start + 0.2, range.end));
+  return {
+    start: Number(start.toFixed(2)),
+    end: Number(end.toFixed(2)),
+  };
+}
+
 export interface TrackStates {
   videoMuted: boolean;
   dubMuted: boolean;
@@ -68,8 +92,10 @@ interface ProjectState {
   selectedSegmentIds: number[];
   currentTime: number;
   isPlaying: boolean;
+  previewMode: "video" | "stage";
   isLoading: boolean;
   isSynthesizing: boolean;
+  isExporting: boolean;
   isDirty: boolean;
   error: string | null;
   lastSyncMessage: string | null;
@@ -85,6 +111,7 @@ interface ProjectState {
   /** 递增信号：触发时间轴将当前选中片段平滑滚入可视区域 */
   focusRequestVersion: number;
   dubbingRange: DubbingRange | null;
+  exportRange: TimeRange | null;
   /** 记录每个片段最后一次重合成的时间戳，用于音频防缓存 */
   audioVersionMap: Record<number, number>;
   /** 媒体文件（分离人声/导出成片）版本戳，用于波形图与导出预览防缓存 */
@@ -110,6 +137,7 @@ interface ProjectState {
   stepSegment: (delta: -1 | 1) => void;
   setCurrentTime: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
+  setPreviewMode: (mode: "video" | "stage") => void;
   setTimelineZoom: (zoom: number) => void;
   setSegmentFilter: (filter: SegmentFilterMode) => void;
   setPreviewOriginal: (original: boolean) => void;
@@ -118,6 +146,7 @@ interface ProjectState {
   toggleLoopSegment: () => void;
   cycleSubtitlePreviewMode: () => void;
   setDubbingRange: (range: DubbingRange | null) => void;
+  setExportRange: (range: TimeRange | null) => void;
   toggleTrackState: (key: keyof TrackStates) => void;
   bumpAudioVersion: (segmentIds: number[]) => void;
   commitHistoryCheckpoint: () => void;
@@ -155,6 +184,16 @@ interface ProjectState {
     simulated: boolean;
     message: string;
     issues?: string[];
+  }>;
+  exportProjectVideo: (options?: {
+    range?: TimeRange | null;
+    burnWatermark?: boolean;
+    burnSubtitles?: SubtitleBurnMode;
+  }) => Promise<{
+    ok: boolean;
+    simulated: boolean;
+    message: string;
+    outputVideo?: string;
   }>;
 }
 
@@ -396,8 +435,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   selectedSegmentIds: [],
   currentTime: 0,
   isPlaying: false,
+  previewMode: "video",
   isLoading: false,
   isSynthesizing: false,
+  isExporting: false,
   isDirty: false,
   error: null,
   lastSyncMessage: null,
@@ -412,6 +453,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   subtitlePreviewMode: "bilingual",
   focusRequestVersion: 0,
   dubbingRange: null,
+  exportRange: null,
   audioVersionMap: {},
   mediaVersion: 0,
   pastScripts: [],
@@ -460,6 +502,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       previewOriginal: false,
       loopSegment: false,
       dubbingRange: null,
+      exportRange: null,
       isDirty: false,
       pastScripts: [],
       futureScripts: [],
@@ -491,6 +534,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 previewOriginal: false,
                 loopSegment: false,
                 dubbingRange: null,
+                exportRange: null,
                 isDirty: false,
                 pastScripts: [],
                 futureScripts: [],
@@ -531,6 +575,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         previewOriginal: false,
         loopSegment: false,
         dubbingRange: null,
+        exportRange: null,
         mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
@@ -610,6 +655,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         previewOriginal: false,
         loopSegment: false,
         dubbingRange: null,
+        exportRange: null,
         mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
@@ -650,7 +696,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         isDirty: false,
         ...(mediaChanged ? { mediaVersion: Date.now() } : {}),
         ...(isDifferentProject
-          ? { pastScripts: [], futureScripts: [], lastUndoMergeKey: null }
+          ? {
+              dubbingRange: null,
+              exportRange: null,
+              pastScripts: [],
+              futureScripts: [],
+              lastUndoMergeKey: null,
+            }
           : { futureScripts: [], lastUndoMergeKey: null }),
       };
     }),
@@ -747,6 +799,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setIsPlaying: (playing) => set({ isPlaying: playing }),
 
+  setPreviewMode: (mode) => set({ previewMode: mode }),
+
   setTimelineZoom: (zoom) => {
     const next = Math.max(6, Math.min(180, Math.round(zoom)));
     writeTimelineZoom(next);
@@ -779,24 +833,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }),
 
   setDubbingRange: (range) =>
-    set((state) => {
-      if (!range) {
-        return { dubbingRange: null };
-      }
-      const duration = Math.max(
-        1,
-        state.script?.media.duration ?? 30,
-        ...(state.script?.segments.map((seg) => seg.end) ?? [0]),
-      );
-      const start = Math.max(0, Math.min(duration - 0.2, range.start));
-      const end = Math.min(duration, Math.max(start + 0.2, range.end));
-      return {
-        dubbingRange: {
-          start: Number(start.toFixed(2)),
-          end: Number(end.toFixed(2)),
-        },
-      };
-    }),
+    set((state) => ({ dubbingRange: clampTimelineRange(state.script, range) })),
+
+  setExportRange: (range) =>
+    set((state) => ({ exportRange: clampTimelineRange(state.script, range) })),
 
   toggleTrackState: (key) =>
     set((state) => ({
@@ -1293,6 +1333,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         selectedSegmentId: firstId,
         selectedSegmentIds: firstId === null ? [] : [firstId],
         dubbingRange: null,
+        exportRange: null,
         pastScripts: prevScript
           ? pushPastScript(current.pastScripts, prevScript)
           : current.pastScripts,
@@ -1550,6 +1591,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         previewOriginal: false,
         loopSegment: false,
         dubbingRange: null,
+        exportRange: null,
         mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
@@ -1751,6 +1793,83 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const message = err instanceof Error ? err.message : "合成失败";
       set({ isSynthesizing: false, error: message });
       return { simulated: false, message, issues: [message] };
+    }
+  },
+
+  exportProjectVideo: async (options) => {
+    const state = get();
+    const script = state.script;
+    if (!script) {
+      return { ok: false, simulated: false, message: "请先打开项目" };
+    }
+    if (state.isExporting) {
+      return { ok: false, simulated: false, message: "正在导出中" };
+    }
+    if (state.backendStatus === "offline") {
+      const msg = "离线模式：已记录导出配置";
+      set({ lastSyncMessage: msg });
+      return { ok: false, simulated: true, message: msg };
+    }
+
+    const activeRange = options?.range === undefined ? state.exportRange : options.range;
+    set({ isExporting: true, error: null });
+    try {
+      if (get().isDirty) {
+        await get().saveProjectScript();
+        const afterSave = get();
+        if (afterSave.backendStatus === "offline") {
+          const msg = "离线模式：已记录导出配置";
+          set({ isExporting: false, lastSyncMessage: msg });
+          return { ok: false, simulated: true, message: msg };
+        }
+        if (afterSave.error || afterSave.isDirty) {
+          const msg = afterSave.error ?? "请先保存修改";
+          set({ isExporting: false });
+          return { ok: false, simulated: false, message: msg };
+        }
+      }
+      const res = await renderVideo(script.project_id, {
+        burn_watermark: options?.burnWatermark ?? false,
+        burn_subtitles: options?.burnSubtitles ?? "none",
+        range_start: activeRange ? activeRange.start : null,
+        range_end: activeRange ? activeRange.end : null,
+      });
+      set((curr) =>
+        curr.script?.project_id === res.project_id
+          ? {
+              script: {
+                ...curr.script,
+                media: { ...curr.script.media, output_video: res.output_video },
+              },
+              mediaVersion: Date.now(),
+              isExporting: false,
+              lastSyncMessage: activeRange
+                ? `已导出选区 (${res.duration.toFixed(1)}s)`
+                : `已导出成片 (${res.duration.toFixed(1)}s)`,
+            }
+          : { isExporting: false },
+      );
+      return {
+        ok: true,
+        simulated: false,
+        message: `导出成功: ${res.output_video}`,
+        outputVideo: res.output_video,
+      };
+    } catch (err) {
+      const isStub =
+        err instanceof ApiError &&
+        (err.status === 503 ||
+          err.status === 502 ||
+          err.status === 504 ||
+          err.isNotImplemented ||
+          err.isNetworkError);
+      const msg = isStub
+        ? "离线模式：已记录导出配置"
+        : err instanceof Error
+          ? err.message
+          : "导出失败";
+      set({ isExporting: false, error: isStub ? null : msg, lastSyncMessage: msg });
+      return { ok: false, simulated: isStub, message: msg };
     }
   },
 }));

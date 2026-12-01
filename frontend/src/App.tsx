@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { TimelinePR } from "./components/TimelinePR";
 import { VideoPreview } from "./components/VideoPreview";
 import { LeftIconRail } from "./components/layout/LeftIconRail";
@@ -15,9 +15,14 @@ import { PipelineGraph } from "./components/workflow/PipelineGraph";
 import { useProjectStore } from "./store/useProjectStore";
 import { useWorkflowStore } from "./store/useWorkflowStore";
 
+const VirtualStage = lazy(() =>
+  import("./components/stage/VirtualStage").then((m) => ({ default: m.VirtualStage })),
+);
+
 export const App: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const isPlaying = useProjectStore((s) => s.isPlaying);
+  const previewMode = useProjectStore((s) => s.previewMode);
   const initWorkspace = useProjectStore((s) => s.initWorkspace);
   const stepSegment = useProjectStore((s) => s.stepSegment);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
@@ -91,12 +96,12 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying]);
 
-  // 未保存编辑或管线运行中时拦截浏览器刷新/关闭
+  // 未保存编辑、导出或管线运行中时拦截浏览器刷新/关闭
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      const dirty = useProjectStore.getState().isDirty;
+      const { isDirty, isExporting } = useProjectStore.getState();
       const running = useWorkflowStore.getState().isPipelineRunning;
-      if (dirty || running) {
+      if (isDirty || isExporting || running) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -137,7 +142,10 @@ export const App: React.FC = () => {
         return;
       }
       const busy =
-        state.isLoading || state.isSynthesizing || useWorkflowStore.getState().isPipelineRunning;
+        state.isLoading ||
+        state.isSynthesizing ||
+        state.isExporting ||
+        useWorkflowStore.getState().isPipelineRunning;
       const mod = e.ctrlKey || e.metaKey;
       const lowerKey = e.key.toLowerCase();
       if (mod && lowerKey === "s") {
@@ -287,7 +295,21 @@ export const App: React.FC = () => {
                 minSize={45}
                 maxSize={78}
                 className="h-full"
-                first={<VideoPreview />}
+                first={
+                  previewMode === "stage" ? (
+                    <Suspense
+                      fallback={
+                        <div className="flex h-full items-center justify-center bg-[#181818] text-[12px] text-secondary">
+                          正在加载虚拟舞台...
+                        </div>
+                      }
+                    >
+                      <VirtualStage />
+                    </Suspense>
+                  ) : (
+                    <VideoPreview />
+                  )
+                }
                 second={<EditingRightPanel />}
               />
             }

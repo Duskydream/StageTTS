@@ -32,7 +32,11 @@ from backend.services.emotion_routing import (
     _resolve_project_vocals,
     extract_segment_acoustics,
 )
-from backend.services.media_mixer import apply_gentle_tempo
+from backend.services.media_mixer import (
+    _measure_source_dialogue_profile,
+    apply_gentle_tempo,
+    normalize_clip_loudness,
+)
 from backend.services.pause_alignment import assemble_island_wavs, plan_segment_pause_synthesis
 from backend.services.references import automatic_reference, reference_unavailable_reason
 from backend.services.task_runner import ensure_tts_running, gpu_task_guard
@@ -41,6 +45,9 @@ from backend.services.text_normalization import (
     normalize_tts_lang,
     prepare_tts_text,
 )
+
+_SHORT_UTTERANCE_UNITS = 6
+_DEFAULT_SYNTH_TARGET_DBFS = -19.0
 
 _EMOTION_SAMPLING: dict[str, dict[str, float | int]] = {
     "whisper": {"top_k": 12, "top_p": 0.88, "temperature": 0.80},
@@ -96,65 +103,80 @@ def _wav_seconds(path: Path) -> float:
         return 0.0
 
 
-def _is_valid_reference(ref: EmotionRef | None, path: Path | None) -> bool:
-    """Check that a reference clip exists, is decodable, and within 3–10s."""
+def _is_valid_reference(
+    ref: EmotionRef | None,
+    path: Path | None,
+    *,
+    min_sec: float = 3.0,
+    max_sec: float | None = 10.0,
+) -> bool:
+    """Check that a reference clip exists, is decodable, and within duration bounds."""
     if ref is None or path is None or not path.is_file():
         return False
     if not (ref.text or "").strip() or not (ref.lang or "").strip():
         return False
     dur = _wav_seconds(path)
-    return 3.0 <= dur <= 10.0
+    if dur < min_sec:
+        return False
+    return max_sec is None or dur <= max_sec
+
+
+def _pick_reference(
+    script: ProjectScript,
+    character: CharacterConfig | None,
+    segment: Segment,
+    *,
+    min_sec: float,
+    max_sec: float | None,
+) -> tuple[EmotionRef, Path] | None:
+    def _usable(ref: EmotionRef | None) -> Path | None:
+        if ref is None or not (ref.text or "").strip() or not (ref.lang or "").strip():
+            return None
+        try:
+            path = config.resolve_media_path(ref.wav)
+        except ValueError:
+            return None
+        return path if _is_valid_reference(ref, path, min_sec=min_sec, max_sec=max_sec) else None
+
+    if character:
+        refs = character.emotion_refs
+        # 1. Exact emotion ref configured on character takes top priority.
+        exact = refs.get(segment.emotion)
+        exact_path = _usable(exact)
+        if exact is not None and exact_path is not None:
+            return exact, exact_path
+
+        fallback_ordered = [
+            (ref, _usable(ref))
+            for emotion in dict.fromkeys(("neutral", *refs))
+            if (ref := refs.get(emotion)) is not None
+        ]
+        valid_fallbacks = [(ref, path) for ref, path in fallback_ordered if path is not None]
+
+        # 2. If character has no configured refs in bounds, try automatic clip before neutral fallback.
+        if not valid_fallbacks:
+            auto_emotion = automatic_reference(script, segment.speaker, emotion=segment.emotion)
+            auto_path = _usable(auto_emotion)
+            if auto_emotion is not None and auto_path is not None:
+                return auto_emotion, auto_path
+        # 3. Fall back to character's configured neutral/other ref.
+        if valid_fallbacks:
+            return valid_fallbacks[0]
+
+    auto_ref = automatic_reference(script, segment.speaker, emotion=segment.emotion)
+    auto_path = _usable(auto_ref)
+    if auto_ref is not None and auto_path is not None:
+        return auto_ref, auto_path
+    return None
 
 
 def _resolve_ref_for_segment(
     script: ProjectScript, character: CharacterConfig | None, segment: Segment,
 ) -> tuple[EmotionRef, Path] | None:
-    has_any_valid_manual = False
-    if character:
-        refs = character.emotion_refs
-        # 1. Exact emotion ref configured on character takes top priority (with duration check).
-        exact = refs.get(segment.emotion)
-        if exact and exact.text.strip() and exact.lang.strip():
-            try:
-                path = config.resolve_media_path(exact.wav)
-                if _is_valid_reference(exact, path):
-                    return exact, path
-            except ValueError:
-                pass
-        # Check whether the character has any valid manual/populated ref at all.
-        for emotion in dict.fromkeys(("neutral", *refs)):
-            ref = refs.get(emotion)
-            if ref and ref.text.strip() and ref.lang.strip():
-                try:
-                    path = config.resolve_media_path(ref.wav)
-                    if _is_valid_reference(ref, path):
-                        has_any_valid_manual = True
-                        break
-                except ValueError:
-                    continue
-        # 2. If character has no configured refs, try emotion-matched automatic clip before neutral fallback.
-        if not has_any_valid_manual:
-            auto_emotion = automatic_reference(script, segment.speaker, emotion=segment.emotion)
-            if auto_emotion is not None:
-                auto_path = config.resolve_media_path(auto_emotion.wav)
-                if _is_valid_reference(auto_emotion, auto_path):
-                    return auto_emotion, auto_path
-        # 3. Fall back to character's configured neutral/other ref (with duration check).
-        for emotion in dict.fromkeys(("neutral", *refs)):
-            ref = refs.get(emotion)
-            if ref and ref.text.strip() and ref.lang.strip():
-                try:
-                    path = config.resolve_media_path(ref.wav)
-                except ValueError:
-                    continue
-                if _is_valid_reference(ref, path):
-                    return ref, path
-    ref = automatic_reference(script, segment.speaker, emotion=segment.emotion)
-    if ref is not None:
-        ref_path = config.resolve_media_path(ref.wav)
-        if _is_valid_reference(ref, ref_path):
-            return ref, ref_path
-    return None
+    return (
+        _pick_reference(script, character, segment, min_sec=3.0, max_sec=10.0)
+        or _pick_reference(script, character, segment, min_sec=0.5, max_sec=None)
+    )
 
 
 def _default_weights() -> dict[str, str | None]:
@@ -498,11 +520,18 @@ def _wav_duration_bytes(wav_bytes: bytes) -> float:
         return 0.0
 
 
-def _expected_max_speech_seconds(text: str, text_lang: str) -> float:
+def _spoken_unit_count(text: str, text_lang: str) -> int:
+    """Count spoken CJK characters or whitespace-separated words without punctuation."""
     base_lang = normalize_tts_lang(text_lang).removeprefix("all_").split("-")[0]
     cjk = base_lang in {"zh", "ja", "yue", "ko"}
     cleaned = re.sub(r"[\s，。！？；…,.!?;\"'“”‘’（）()]+", "", text or "")
-    units = len(cleaned) if cjk else max(1, len(cleaned.split()))
+    return len(cleaned) if cjk else (len(cleaned.split()) if cleaned else 0)
+
+
+def _expected_max_speech_seconds(text: str, text_lang: str) -> float:
+    base_lang = normalize_tts_lang(text_lang).removeprefix("all_").split("-")[0]
+    cjk = base_lang in {"zh", "ja", "yue", "ko"}
+    units = max(0 if cjk else 1, _spoken_unit_count(text, text_lang))
     return max(5.0, units * (0.48 if cjk else 0.75) + 2.5)
 
 
@@ -540,15 +569,93 @@ def trim_audio_edges(audio: "AudioSegment", *, silence_thresh_db: float = -46.0)
     last_idx = len(rms_list) - 1 - next(i for i, v in enumerate(reversed(rms_list)) if v >= thresh)
     first_ms = first_idx * chunk_ms
     last_ms = min(len(audio), (last_idx + 1) * chunk_ms)
-    if first_ms <= 350 and (len(audio) - last_ms) <= 350:
+    if first_ms <= 160 and (len(audio) - last_ms) <= 160:
         return audio
-    return audio[max(0, first_ms - 30):min(len(audio), last_ms + 30)]
+    return audio[max(0, first_ms - 30):min(len(audio), last_ms + 45)]
 
 
 def _export_wav(audio: "AudioSegment") -> bytes:
     buf = io.BytesIO()
     audio.export(buf, format="wav")
     return buf.getvalue()
+
+
+def _evaluate_tts_candidate(
+    wav_bytes: bytes,
+    *,
+    text_units: int,
+    max_reasonable: float,
+    emotion: str = "neutral",
+) -> tuple[bool, float, bytes]:
+    """Trim runaway edges and score synthesis stability across retries."""
+    trimmed_bytes = _trim_runaway_edge_silence(wav_bytes)
+    raw_dur = _wav_duration_bytes(wav_bytes)
+    lead_silence = _leading_silence_seconds(wav_bytes)
+    try:
+        audio = AudioSegment.from_wav(io.BytesIO(trimmed_bytes))
+    except Exception:
+        acceptable = 0 < raw_dur <= max_reasonable and lead_silence < 1.2
+        score = (100.0 if acceptable else 0.0) - max(0.0, raw_dur - max_reasonable) * 10.0
+        return acceptable, score, trimmed_bytes
+
+    dur = len(audio) / 1000.0
+    if dur <= 0 or audio.rms == 0:
+        return False, -1000.0, trimmed_bytes
+
+    chunk_ms = 20
+    rms_list = [audio[pos:pos + chunk_ms].rms for pos in range(0, len(audio), chunk_ms)]
+    peak = max(rms_list) if rms_list else 0
+    if peak <= 0:
+        return False, -1000.0, trimmed_bytes
+
+    thresh = max(audio.max_possible_amplitude * (10.0 ** (-45.0 / 20.0)), peak * 0.06)
+    active_sq = [float(r) ** 2 for r in rms_list if r >= thresh]
+    active_ratio = len(active_sq) / float(max(1, len(rms_list)))
+    active_dbfs = (
+        20.0 * math.log10(math.sqrt(sum(active_sq) / len(active_sq)) / audio.max_possible_amplitude)
+        if active_sq
+        else -99.0
+    )
+    min_sane_dur = 0.30 if text_units >= 2 else 0.16
+    min_active_db = -42.0 if emotion == "whisper" else -38.0
+    duration_ok = min_sane_dur <= raw_dur <= max_reasonable and dur >= min_sane_dur
+    energy_ok = active_ratio >= 0.30 and active_dbfs >= min_active_db and audio.max_dBFS >= -34.0
+    acceptable = duration_ok and lead_silence < 1.2 and energy_ok
+
+    score = 100.0 if acceptable else 0.0
+    if raw_dur > max_reasonable:
+        score -= (raw_dur - max_reasonable) * 15.0
+    if dur < min_sane_dur:
+        score -= (min_sane_dur - dur) * 40.0
+    if lead_silence >= 1.2:
+        score -= (lead_silence - 1.2) * 12.0
+    score += active_ratio * 20.0
+    score += max(-15.0, min(5.0, (active_dbfs + 30.0) * 0.5))
+    return acceptable, score, trimmed_bytes
+
+
+def _finalize_synthesized_wav(
+    wav_bytes: bytes,
+    *,
+    target_dbfs: float = _DEFAULT_SYNTH_TARGET_DBFS,
+) -> bytes:
+    """Align per-line active loudness and soften clip edges for preview and mixing."""
+    try:
+        audio = AudioSegment.from_wav(io.BytesIO(wav_bytes))
+    except Exception:
+        return wav_bytes
+    if len(audio) == 0 or audio.rms == 0:
+        return wav_bytes
+    aligned = normalize_clip_loudness(
+        audio,
+        target_dbfs=target_dbfs,
+        max_gain_db=16.0,
+        min_gain_db=-12.0,
+        peak_ceiling_dbfs=-1.5,
+    )
+    if 40 <= len(aligned) < 80:
+        aligned = aligned.fade_in(6).fade_out(6)
+    return _export_wav(aligned)
 
 
 def _synthesize_single_line(
@@ -562,13 +669,20 @@ def _synthesize_single_line(
     api_url: str | None = None,
     engine: str = "gpt_sovits",
     aux_ref_paths: list[Path] | None = None,
+    target_dbfs: float = _DEFAULT_SYNTH_TARGET_DBFS,
 ) -> None:
     text_lang = normalize_tts_lang(seg.target_lang)
     prompt_lang = normalize_tts_lang(ref.lang)
     base_url = (api_url or _tts_base_url(engine)).rstrip("/")
     label = "CosyVoice 3" if engine == "cosyvoice3" else "GPT-SoVITS"
-    sampling = _EMOTION_SAMPLING.get(seg.emotion, _EMOTION_SAMPLING["neutral"])
+    sampling = dict(_EMOTION_SAMPLING.get(seg.emotion, _EMOTION_SAMPLING["neutral"]))
     prepared_text = prepare_tts_text(seg.target_text, text_lang, glossary)
+    text_units = _spoken_unit_count(prepared_text, text_lang)
+    if text_units <= _SHORT_UTTERANCE_UNITS and engine == "gpt_sovits":
+        # Tame sampling variance on ultra-short utterances so onset/ending energy stays steady.
+        sampling["top_k"] = min(int(sampling["top_k"]), 12)
+        sampling["top_p"] = min(float(sampling["top_p"]), 0.85)
+        sampling["temperature"] = min(float(sampling["temperature"]), 0.78)
     base_seed = deterministic_seed(seg.id, seg.target_text, ref.text, ref_path.name)
     base_payload = {
         "text": prepared_text,
@@ -602,7 +716,7 @@ def _synthesize_single_line(
 
     max_reasonable = _expected_max_speech_seconds(prepared_text, text_lang)
     best_bytes: bytes | None = None
-    best_dur: float = float("inf")
+    best_score = float("-inf")
 
     for attempt in range(3):
         payload = {**base_payload, "seed": (base_seed + attempt) % (2**31 - 1)}
@@ -624,19 +738,28 @@ def _synthesize_single_line(
         if not resp.content:
             raise RuntimeError(f"片段 #{seg.id} TTS 返回空音频流")
 
-        audio_bytes = resp.content
-        dur = _wav_duration_bytes(audio_bytes)
-        lead_silence = _leading_silence_seconds(audio_bytes)
-        if dur > 0 and dur < best_dur:
-            best_bytes = audio_bytes
-            best_dur = dur
-        elif best_bytes is None:
-            best_bytes = audio_bytes
-        if dur <= max_reasonable and lead_silence < 1.2:
+        acceptable, score, candidate_bytes = _evaluate_tts_candidate(
+            resp.content,
+            text_units=text_units,
+            max_reasonable=max_reasonable,
+            emotion=seg.emotion,
+        )
+        if best_bytes is None or score > best_score:
+            best_bytes = candidate_bytes
+            best_score = score
+        if acceptable:
             break
 
     assert best_bytes is not None
-    out_wav.write_bytes(_trim_runaway_edge_silence(best_bytes))
+    out_wav.write_bytes(_finalize_synthesized_wav(best_bytes, target_dbfs=target_dbfs))
+
+
+def _is_abnormally_short_output(seg: Segment, actual_duration: float) -> bool:
+    if actual_duration < 0.25:
+        return True
+    text_units = sum(1 for ch in (seg.target_text or "") if ch.isalnum())
+    slot_seconds = max(0.2, float(seg.end) - float(seg.start))
+    return text_units >= 6 and actual_duration < min(0.8, slot_seconds * 0.25)
 
 
 def synthesize_segments_grouped(
@@ -731,6 +854,7 @@ def synthesize_segments_grouped(
     engine = _active_tts_engine()
     api_url = _tts_base_url(engine)
     accepts_extended_args = "aux_ref_paths" in inspect.signature(_synthesize_single_line).parameters
+    synth_target_dbfs, _ = _measure_source_dialogue_profile(script) if accepts_extended_args else (_DEFAULT_SYNTH_TARGET_DBFS, 0.10)
     acoustics = (
         extract_segment_acoustics(script, use_ser=False, allow_gpu_ser=False)
         if accepts_extended_args and _resolve_project_vocals(script) is not None
@@ -789,16 +913,8 @@ def synthesize_segments_grouped(
                     try:
                         ref_obj, ref_path = resolved_refs[(speaker, seg.emotion)]
                         raw_wav = tmp_dir / out_name
-                        if not accepts_extended_args:
-                            _synthesize_single_line(
-                                session,
-                                seg,
-                                ref_obj,
-                                ref_path,
-                                raw_wav,
-                                script.glossary,
-                            )
-                        else:
+                        aux_paths: list[Path] = []
+                        if accepts_extended_args:
                             aux_key = (speaker, ref_path)
                             if aux_key not in aux_cache:
                                 aux_cache[aux_key] = (
@@ -813,6 +929,34 @@ def synthesize_segments_grouped(
                                     else []
                                 )
                             aux_paths = aux_cache[aux_key]
+
+                        def _run_tts(target_seg: Segment, r_obj: EmotionRef, r_path: Path, dest: Path) -> None:
+                            if accepts_extended_args:
+                                _synthesize_single_line(
+                                    session,
+                                    target_seg,
+                                    r_obj,
+                                    r_path,
+                                    dest,
+                                    script.glossary,
+                                    api_url=api_url,
+                                    engine=engine,
+                                    aux_ref_paths=aux_paths,
+                                    target_dbfs=synth_target_dbfs,
+                                )
+                            else:
+                                _synthesize_single_line(
+                                    session,
+                                    target_seg,
+                                    r_obj,
+                                    r_path,
+                                    dest,
+                                    script.glossary,
+                                )
+
+                        if not accepts_extended_args:
+                            _run_tts(seg, ref_obj, ref_path, raw_wav)
+                        else:
                             planned_clauses = (
                                 plan_segment_pause_synthesis(script, seg)
                                 if ref_path is not None
@@ -824,17 +968,7 @@ def synthesize_segments_grouped(
                                     for c_idx, clause in enumerate(planned_clauses):
                                         clause_wav = tmp_dir / f"seg_{seg.id:04d}_part{c_idx}.wav"
                                         clause_seg = seg.model_copy(update={"target_text": clause.text})
-                                        _synthesize_single_line(
-                                            session,
-                                            clause_seg,
-                                            ref_obj,
-                                            ref_path,
-                                            clause_wav,
-                                            script.glossary,
-                                            api_url=api_url,
-                                            engine=engine,
-                                            aux_ref_paths=aux_paths,
-                                        )
+                                        _run_tts(clause_seg, ref_obj, ref_path, clause_wav)
                                         clause_wavs.append(clause_wav)
                                     assemble_island_wavs(
                                         clause_wavs,
@@ -846,82 +980,59 @@ def synthesize_segments_grouped(
                                 except TTSServiceUnavailableError:
                                     raise
                                 except Exception:
-                                    _synthesize_single_line(
-                                        session,
-                                        seg,
-                                        ref_obj,
-                                        ref_path,
-                                        raw_wav,
-                                        script.glossary,
-                                        api_url=api_url,
-                                        engine=engine,
-                                        aux_ref_paths=aux_paths,
-                                    )
+                                    _run_tts(seg, ref_obj, ref_path, raw_wav)
                             else:
-                                _synthesize_single_line(
-                                    session,
-                                    seg,
-                                    ref_obj,
-                                    ref_path,
-                                    raw_wav,
-                                    script.glossary,
-                                    api_url=api_url,
-                                    engine=engine,
-                                    aux_ref_paths=aux_paths,
-                                )
+                                _run_tts(seg, ref_obj, ref_path, raw_wav)
                         finished_wav = apply_gentle_tempo(raw_wav, seg.speed_factor, tmp_dir)
                         compress_internal_silence(finished_wav)
-                        # 成品级边缘补剪：分句拼接/变速后仍可能残留长头尾静音。
+                        # 成品级边缘补剪与终版响度/微淡入淡出对齐。
                         try:
                             with finished_wav.open("rb") as fp:
                                 final_audio = AudioSegment.from_wav(fp)
                             trimmed_audio = trim_audio_edges(final_audio)
-                            if len(trimmed_audio) < len(final_audio) - 40:
+                            updated = trimmed_audio if len(trimmed_audio) < len(final_audio) - 40 else final_audio
+                            if accepts_extended_args:
+                                updated = normalize_clip_loudness(
+                                    updated,
+                                    target_dbfs=synth_target_dbfs,
+                                    max_gain_db=16.0,
+                                    min_gain_db=-12.0,
+                                    peak_ceiling_dbfs=-1.5,
+                                )
+                            if updated is not final_audio:
                                 with finished_wav.open("wb") as fp:
-                                    trimmed_audio.export(fp, format="wav")
+                                    updated.export(fp, format="wav")
                         except Exception:
                             pass
                         actual_duration = measure_wav_duration(finished_wav)
                         if actual_duration <= 0:
                             raise RuntimeError("合成音频没有有效时长")
-                        # Auto-retry: result abnormally short (< 30% of slot) — swap to neutral ref once.
-                        slot_seconds = max(0.2, float(seg.end) - float(seg.start))
-                        if actual_duration < max(0.25, slot_seconds * 0.3):
+                        # Auto-retry: result abnormally short — swap to neutral ref once.
+                        if _is_abnormally_short_output(seg, actual_duration):
                             retry_ref = None
                             retry_path = None
                             neutral = (character.emotion_refs or {}).get("neutral") if character else None
                             if neutral is not None:
                                 try:
                                     candidate = config.resolve_media_path(neutral.wav)
-                                    if _is_valid_reference(neutral, candidate):
+                                    if _is_valid_reference(neutral, candidate, min_sec=0.5, max_sec=None):
                                         retry_ref, retry_path = neutral, candidate
                                 except (ValueError, OSError):
                                     pass
-                            if retry_ref is not None and retry_path is not None:
+                            if retry_ref is not None and retry_path is not None and retry_path.resolve() != ref_path.resolve():
                                 log_activity(
                                     script.project_id, "synthesize",
                                     f"#{seg.id} 结果过短（{actual_duration:.2f}s），换 neutral 参考重试",
                                 )
                                 try:
-                                    _synthesize_single_line(
-                                        session, seg, retry_ref, retry_path, raw_wav,
-                                        script.glossary, api_url=api_url, engine=engine,
-                                        aux_ref_paths=aux_paths if accepts_extended_args else None,
-                                    )
+                                    _run_tts(seg, retry_ref, retry_path, raw_wav)
                                     finished_wav = apply_gentle_tempo(raw_wav, seg.speed_factor, tmp_dir)
                                     compress_internal_silence(finished_wav)
                                     actual_duration = measure_wav_duration(finished_wav)
                                 except Exception:
                                     pass
-                            if actual_duration < max(0.25, slot_seconds * 0.3):
-                                seg.keep_original = True
-                                seg.status = "ready"
-                                seg.tts_wav = None
-                                seg.actual_duration = round(slot_seconds, 3)
-                                errors.append(
-                                    f"片段 #{seg.id} 合成结果过短（{actual_duration:.2f}s），已改用原声"
-                                )
-                                continue
+                            if actual_duration < 0.25:
+                                raise RuntimeError(f"合成音频异常过短（{actual_duration:.2f}s），请检查参考音或重合成")
                         if require_shorter and seg.actual_duration is not None and actual_duration >= seg.actual_duration:
                             raise RuntimeError("改写后的配音未缩短，保留上一版")
                         if require_longer and seg.actual_duration is not None and actual_duration <= seg.actual_duration:

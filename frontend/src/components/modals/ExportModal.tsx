@@ -47,6 +47,8 @@ function defaultFilename(projectId: string, isAudioOnly: boolean): string {
 export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExportSuccess }) => {
   const script = useProjectStore((s) => s.script);
   const backendStatus = useProjectStore((s) => s.backendStatus);
+  const exportRange = useProjectStore((s) => s.exportRange);
+  const storeExporting = useProjectStore((s) => s.isExporting);
   const isDirty = useProjectStore((s) => s.isDirty);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
@@ -65,7 +67,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const [outputDir, setOutputDir] = useState("");
   const [sidecar, setSidecar] = useState<SidecarOption>("none");
   const [dirOptions, setDirOptions] = useState<ExportDirsResponse | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  const [localExporting, setLocalExporting] = useState(false);
+  const isExporting = localExporting || storeExporting;
+  const [useExportRange, setUseExportRange] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<RenderResponse | null>(null);
   const [exportStamp, setExportStamp] = useState<number>(0);
@@ -78,8 +82,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
     setIsPlaying(false);
     setErrorMsg(null);
     setResult(null);
+    setUseExportRange(Boolean(exportRange));
     setFilename(defaultFilename(projectId, Boolean(isAudioOnly)));
-  }, [open, projectId, isAudioOnly, setIsPlaying]);
+  }, [open, projectId, isAudioOnly, exportRange, setIsPlaying]);
 
   useEffect(() => {
     if (!open || !projectId || backendStatus !== "online") {
@@ -110,7 +115,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const stems = script.media.cinematic_stems;
   const stemVolumes = script.media.stem_volumes ?? { singing: 1, music: 1, effects: 1 };
   const autoDucking = script.media.auto_ducking ?? true;
-  const needsReencode = pipelineConfig.burnSubtitles !== "none" || pipelineConfig.burnWatermark;
+  const isRanged = Boolean(useExportRange && exportRange);
+  const needsReencode =
+    pipelineConfig.burnSubtitles !== "none" || pipelineConfig.burnWatermark || isRanged;
 
   const handleSaveAs = async (url: string, suggestedName: string) => {
     const picker = (window as unknown as SaveFilePickerWindow).showSaveFilePicker;
@@ -173,7 +180,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
       setErrorMsg("当前处于离线预览模式，请连接后端后再导出成片。");
       return;
     }
-    setIsExporting(true);
+    setLocalExporting(true);
+    useProjectStore.setState({ isExporting: true });
     setErrorMsg(null);
     setResult(null);
     try {
@@ -192,6 +200,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
         auto_ducking: autoDucking,
         output_filename: filename.trim() || null,
         output_dir: outputDir.trim() || null,
+        range_start: isRanged && exportRange ? exportRange.start : null,
+        range_end: isRanged && exportRange ? exportRange.end : null,
       });
       useProjectStore.setState((state) =>
         state.script?.project_id === res.project_id
@@ -211,7 +221,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
         `导出成功: ${res.saved_path || res.output_video}${res.subtitle_saved_path ? ` + ${res.subtitle_saved_path}` : ""}`,
         "success",
       );
-      onExportSuccess?.("已导出成片");
+      onExportSuccess?.(isRanged ? "已导出选区" : "已导出成片");
     } catch (err) {
       const msg =
         err instanceof ApiError
@@ -222,7 +232,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
       setErrorMsg(msg);
       appendLog("env_backend", msg, "error");
     } finally {
-      setIsExporting(false);
+      setLocalExporting(false);
+      useProjectStore.setState({ isExporting: false });
     }
   };
 
@@ -289,6 +300,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
               1 · 输出文件与保存位置
             </div>
+            {exportRange && (
+              <div className="space-y-1">
+                <span className="block text-[11px] text-secondary">导出时间范围</span>
+                <div className="grid h-7 grid-cols-2 gap-0.5 rounded-[4px] bg-[#181818] p-0.5">
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setUseExportRange(true)}
+                    className={`rounded-[3px] font-mono text-[11px] transition-colors ${
+                      useExportRange
+                        ? "bg-[#333333] font-medium text-[#FFFFFF]"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    选中区间 ({exportRange.start.toFixed(1)}s–{exportRange.end.toFixed(1)}s)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setUseExportRange(false)}
+                    className={`rounded-[3px] text-[11px] transition-colors ${
+                      !useExportRange
+                        ? "bg-[#333333] font-medium text-[#FFFFFF]"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    导出全片
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="space-y-1">
               <label htmlFor="export-filename" className="block text-[11px] text-secondary">
                 输出文件名

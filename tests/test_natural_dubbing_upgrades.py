@@ -18,6 +18,7 @@ from backend.services import (
     gsv_finetune,
     media_mixer,
     pause_alignment,
+    text_normalization,
     training_settings,
     tts_client,
 )
@@ -275,7 +276,7 @@ class NaturalDubbingUpgradesTest(unittest.TestCase):
         self.assertLessEqual(wet, 0.16)
         flt = media_mixer._build_vocal_space_filter(wet)
         self.assertIn("highpass=", flt)
-        self.assertIn("aecho=", flt)
+        self.assertIn("aecho=1.0:0.98:", flt)
 
     def test_runaway_silence_seed_retry_and_trim(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -310,6 +311,89 @@ class NaturalDubbingUpgradesTest(unittest.TestCase):
             with wave.open(str(out_wav), "rb") as wf:
                 trimmed_dur = wf.getnframes() / float(wf.getframerate())
             self.assertLess(trimmed_dur, 2.6)
+
+    def test_short_utterance_retry_and_per_line_loudness_alignment(self) -> None:
+        from pydub import AudioSegment
+
+        self.assertEqual(text_normalization.prepare_tts_text("听过了啦", "zh"), "听过了啦。")
+        self.assertEqual(text_normalization.prepare_tts_text(".好多年", "zh"), "好多年。")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            ref_wav = tmp_dir / "ref.wav"
+            weak_wav = tmp_dir / "weak.wav"
+            quiet_wav = tmp_dir / "quiet.wav"
+            loud_wav = tmp_dir / "loud.wav"
+            out_quiet = tmp_dir / "out_quiet.wav"
+            out_loud = tmp_dir / "out_loud.wav"
+            _write_tone_blocks(ref_wav, [(0.0, 3.5, 0.25)], 3.5)
+            _write_tone_blocks(weak_wav, [(0.05, 0.70, 0.004)], 0.75)
+            _write_tone_blocks(quiet_wav, [(0.05, 0.70, 0.025)], 0.75)
+            _write_tone_blocks(loud_wav, [(0.05, 0.75, 0.14)], 0.80)
+
+            class _Resp:
+                def __init__(self, content: bytes) -> None:
+                    self.status_code = 200
+                    self.content = content
+
+            class _FakeClient:
+                def __init__(self, seq: list[Path]) -> None:
+                    self.seq = list(seq)
+                    self.payloads: list[dict] = []
+
+                def post(self, _url, *, json, timeout):
+                    self.payloads.append(json)
+                    idx = min(len(self.payloads) - 1, len(self.seq) - 1)
+                    return _Resp(self.seq[idx].read_bytes())
+
+            ref = EmotionRef(wav="/workspace/x/ref.wav", text="a", lang="ja")
+            seg_short = Segment(id=9, start=0.0, end=1.16, speaker="S02", orig_text="x", target_text="好多年")
+            quiet_client = _FakeClient([weak_wav, quiet_wav])
+            tts_client._synthesize_single_line(
+                quiet_client, seg_short, ref, ref_wav, out_quiet, target_dbfs=-20.0,
+            )
+            self.assertEqual(len(quiet_client.payloads), 2)
+            self.assertLessEqual(quiet_client.payloads[0]["temperature"], 0.78)
+            self.assertEqual(quiet_client.payloads[0]["text"], "好多年。")
+
+            loud_client = _FakeClient([loud_wav])
+            seg_other = Segment(id=2, start=0.0, end=1.50, speaker="S01", orig_text="y", target_text="听过了啦")
+            tts_client._synthesize_single_line(
+                loud_client, seg_other, ref, ref_wav, out_loud, target_dbfs=-20.0,
+            )
+
+            q_db = AudioSegment.from_wav(out_quiet).dBFS
+            l_db = AudioSegment.from_wav(out_loud).dBFS
+            self.assertLess(abs(q_db - l_db), 2.0)
+            self.assertGreater(q_db, -23.0)
+
+    def test_pause_alignment_keeps_moderate_pauses_intact_and_trims_short_lead_pad(self) -> None:
+        from pydub import AudioSegment
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            vocals_wav = tmp_dir / "vocals.wav"
+            # Three natural narration clauses with 0.55s and 0.72s pauses over 9.3s -> stay single-pass.
+            _write_tone_blocks(
+                vocals_wav,
+                [(0.1, 3.36, 0.25), (4.08, 6.44, 0.25), (6.99, 9.14, 0.25)],
+                total_duration=9.3,
+            )
+            seg = Segment(
+                id=8,
+                start=0.0,
+                end=9.3,
+                speaker="S02",
+                target_text="狼和村里的年轻人立下约定，要让村子的麦子丰收。狼一直守着这个约定。",
+            )
+            script = ProjectScript(project_id="p_pause", media=MediaInfo(duration=9.3), segments=[seg])
+            self.assertIsNone(pause_alignment.plan_segment_pause_synthesis(script, seg, vocals_path=vocals_wav))
+
+            padded_wav = tmp_dir / "padded.wav"
+            _write_tone_blocks(padded_wav, [(0.26, 1.40, 0.25)], total_duration=1.60)
+            trimmed = tts_client.trim_audio_edges(AudioSegment.from_wav(padded_wav))
+            self.assertLess(len(trimmed), 1300)
+            self.assertGreater(len(trimmed), 1140)
 
 
 if __name__ == "__main__":

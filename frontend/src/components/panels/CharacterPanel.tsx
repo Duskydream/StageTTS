@@ -1,5 +1,6 @@
 import { ShieldCheck, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LIVE2D_MODELS } from "../../lib/live2dModels";
 import {
   type SpeakerVerifyResponse,
   autoMatchEmotionRefs,
@@ -568,6 +569,31 @@ function SpeakerEditor({
           })}
         </div>
       </div>
+
+      <label className="block space-y-1">
+        <span className="text-[10px] text-muted">形象模型（虚拟舞台）</span>
+        <select
+          className={field}
+          value={character.avatar?.model_url ?? ""}
+          onChange={(event) => {
+            const url = event.target.value;
+            updateCharacter(speaker, {
+              avatar: url ? { type: "live2d", model_url: url } : null,
+            });
+          }}
+        >
+          <option value="">不设置（用默认模型）</option>
+          {LIVE2D_MODELS.map((model) => (
+            <option key={model.url} value={model.url}>
+              {model.label}
+            </option>
+          ))}
+        </select>
+        <span className="block text-[10px] text-muted">
+          {LIVE2D_MODELS.find((model) => model.url === character.avatar?.model_url)?.note ??
+            "选择该角色在虚拟舞台中使用的 Live2D 模型"}
+        </span>
+      </label>
 
       <div className="flex items-center justify-between gap-1.5">
         <button

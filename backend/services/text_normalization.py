@@ -9,6 +9,8 @@ import unicodedata
 _DUAL_CHOICE_SLASH_RE = re.compile(r"([\u4e00-\u9fff]{1,4})\s*[／/]\s*([\u4e00-\u9fff]{1,8})")
 _EDITORIAL_GLOSS_RE = re.compile(r"[（(]\s*(?:暂译|待定|译名待定|待确认|音译|直译|意译)\s*[）)]")
 _SHORT_TRAILING_ELLIPSIS_RE = re.compile(r"(?:\.{2,}|…+|——+|~+)\s*$")
+_LEADING_STRAY_PUNCT_RE = re.compile(r"^(?!\.{2})[.,，。、；;:]+\s*")
+_TERMINAL_PUNCT = ("。", "！", "？", ".", "!", "?", "，", ",", "、", "；", ";", "：", ":", "…", "”", '"', "）", ")", "》", "」")
 
 
 def _replace_cjk_slash(match: re.Match[str]) -> str:
@@ -58,12 +60,17 @@ def prepare_tts_text(text: str, lang: str, glossary: dict[str, str] | None = Non
     for source, target in (glossary or {}).items():
         if source and source.casefold() in value.casefold():
             value = re.sub(re.escape(source), target or source, value, flags=re.IGNORECASE)
+    value = _LEADING_STRAY_PUNCT_RE.sub("", value).strip()
     canon_lang = normalize_tts_lang(lang)
     if canon_lang in {"zh", "yue", "all_zh", "all_yue"}:
         cjk_count = len(re.findall(r"[\u4e00-\u9fff]", value))
-        if 0 < cjk_count <= 8 and _SHORT_TRAILING_ELLIPSIS_RE.search(value):
-            # Prevent GPT-SoVITS from stretching ultra-short ellipsis lines into long sighs.
-            value = _SHORT_TRAILING_ELLIPSIS_RE.sub("。", value)
+        if 0 < cjk_count <= 8:
+            if _SHORT_TRAILING_ELLIPSIS_RE.search(value):
+                # Prevent GPT-SoVITS from stretching ultra-short ellipsis lines into long sighs.
+                value = _SHORT_TRAILING_ELLIPSIS_RE.sub("。", value)
+            elif value and not value.endswith(_TERMINAL_PUNCT):
+                # Give ultra-short lines explicit sentence closure so short TTS ends cleanly.
+                value = f"{value}。"
     if canon_lang == "zh":
         value = re.sub(r"(?<=[\u4e00-\u9fff])([A-Za-z0-9]+)", r" \1", value)
         value = re.sub(r"([A-Za-z0-9]+)(?=[\u4e00-\u9fff])", r"\1 ", value)

@@ -16,10 +16,10 @@ from backend.services.media_mixer import apply_gentle_tempo
 from workers.prosody_worker import read_wav
 
 _MIN_SEGMENT_FOR_PAUSES_SEC = 4.5
-_MIN_PAUSE_SEC = 0.5
+_MIN_PAUSE_SEC = 0.90
 _MIN_ISLAND_SEC = 0.5
 _MAX_ISLANDS = 3
-_MIN_PAUSE_RATIO = 0.08
+_MIN_PAUSE_RATIO = 0.18
 _CLAUSE_RE = re.compile(r"[^，。！？；…,.!?;\n]+[，。！？；…,.!?;\n]*")
 
 
