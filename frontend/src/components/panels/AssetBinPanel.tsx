@@ -7,6 +7,7 @@ import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { ScriptSnapshotMeta, StemVolumes, SubtitleLayout } from "../../types/script";
 import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../../utils/segmentReview";
 import { isSegmentOverflow, isSegmentTooShort } from "../../utils/synthesisIssues";
+import { confirmAction } from "../modals/ConfirmDialog";
 import { CharacterPanel } from "./CharacterPanel";
 import { QualityPanel } from "./QualityPanel";
 import { TranslationSettings } from "./TranslationSettings";
@@ -325,13 +326,16 @@ export const AssetBinPanel: React.FC = () => {
                           disabled={editsDisabled}
                           title="回滚到此快照"
                           onClick={async () => {
-                            if (
-                              !window.confirm(`确定恢复快照「${snap.label || snap.snapshot_id}」？`)
-                            ) {
+                            const ok = await confirmAction({
+                              title: "恢复历史快照？",
+                              message: `确定回滚至快照「${snap.label || snap.snapshot_id}」？当前状态会保留在撤销栈中。`,
+                              confirmLabel: "恢复快照",
+                            });
+                            if (!ok) {
                               return;
                             }
-                            const ok = await restoreSnapshot(snap.snapshot_id);
-                            if (ok) void loadHistory();
+                            const restored = await restoreSnapshot(snap.snapshot_id);
+                            if (restored) void loadHistory();
                           }}
                           className="flex h-5 shrink-0 items-center gap-0.5 rounded-[3px] bg-[#2C2C2C] px-1.5 text-[10px] text-secondary hover:bg-[#383838] hover:text-primary disabled:opacity-40"
                         >

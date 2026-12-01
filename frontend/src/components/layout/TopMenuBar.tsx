@@ -4,6 +4,7 @@ import {
   Cpu,
   Download,
   Film,
+  Keyboard,
   Loader2,
   Mic,
   Play,
@@ -23,6 +24,7 @@ import { useWorkflowStore } from "../../store/useWorkflowStore";
 import { type WorkspacePreset, pipelineNodeHint, pipelineStartForNode } from "../../types/workflow";
 import { SettingsPage } from "../SettingsPage";
 import { ExportModal } from "../modals/ExportModal";
+import { useShortcutsModal } from "../modals/ShortcutsModal";
 import { PipelineRunControls } from "../workflow/PipelineRunControls";
 
 const PRESET_OPTIONS: Array<{
@@ -331,6 +333,16 @@ export const TopMenuBar: React.FC = () => {
           <Cpu className="h-3.5 w-3.5 text-secondary" strokeWidth={1.5} />
           <span>{primaryGpu ? formatGpuCompact(primaryGpu) : "--"}</span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => useShortcutsModal.getState().toggle()}
+          title="快捷键与时间轴手势 (?)"
+          aria-label="快捷键"
+          className="flex h-7 w-7 items-center justify-center rounded-[4px] text-secondary hover:bg-white/5 hover:text-primary"
+        >
+          <Keyboard className="h-3.5 w-3.5" strokeWidth={1.5} />
+        </button>
 
         <button
           type="button"

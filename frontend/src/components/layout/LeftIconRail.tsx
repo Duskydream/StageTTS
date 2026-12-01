@@ -2,6 +2,7 @@ import { Activity, Film, Home, Users } from "lucide-react";
 import type React from "react";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 /**
  * 左侧 40px 停靠竖向图标栏（#222222 哑光面板，无边框）。
@@ -64,9 +65,15 @@ export const LeftIconRail: React.FC = () => {
       <button
         type="button"
         title="返回首页（关闭当前项目）"
-        onClick={() => {
-          if (isDirty && !window.confirm("当前项目有未保存的修改，确定返回首页并放弃更改吗？")) {
-            return;
+        onClick={async () => {
+          if (isDirty) {
+            const ok = await confirmAction({
+              title: "放弃未保存更改？",
+              message: "当前项目有未保存的编辑记录，返回首页将丢弃本次未保存更改。",
+              confirmLabel: "返回首页",
+              tone: "danger",
+            });
+            if (!ok) return;
           }
           closeProject();
         }}

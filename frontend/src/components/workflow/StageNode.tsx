@@ -8,6 +8,7 @@ import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleBurnMode } from "../../types/script";
 import type { NodeRunStatus } from "../../types/workflow";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 const STATUS_DOT: Record<NodeRunStatus, string> = {
   idle: "bg-[#666666]",
@@ -73,19 +74,21 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           type="file"
           accept="video/*,audio/*"
           className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) {
-              if (
-                isDirty &&
-                !window.confirm("当前项目有未保存的修改，确定导入新媒体并切换项目吗？")
-              ) {
-                e.target.value = "";
-                return;
-              }
-              void importMediaFile(file);
+          onChange={async (e) => {
+            const inputEl = e.currentTarget;
+            const file = inputEl.files?.[0];
+            inputEl.value = "";
+            if (!file) return;
+            if (isDirty) {
+              const ok = await confirmAction({
+                title: "切换导入新媒体？",
+                message: "当前项目有未保存的修改，导入新媒体将切换到新项目并放弃当前未保存更改。",
+                confirmLabel: "继续导入",
+                tone: "danger",
+              });
+              if (!ok) return;
             }
-            e.target.value = "";
+            void importMediaFile(file);
           }}
         />
         <span

@@ -6,6 +6,8 @@ import { LeftIconRail } from "./components/layout/LeftIconRail";
 import { ResizableSplit } from "./components/layout/ResizableSplit";
 import { TopMenuBar } from "./components/layout/TopMenuBar";
 import { WelcomeCanvas } from "./components/layout/WelcomeCanvas";
+import { ConfirmDialogHost } from "./components/modals/ConfirmDialog";
+import { ShortcutsModal, useShortcutsModal } from "./components/modals/ShortcutsModal";
 import { AssetBinPanel } from "./components/panels/AssetBinPanel";
 import { EditingRightPanel } from "./components/panels/EditingRightPanel";
 import { PipelineLogsPanel } from "./components/panels/NodeInspectorPanel";
@@ -103,9 +105,24 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
-  // 全局快捷键：Ctrl/Cmd+S 保存，Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z / Y 重做，Space 播放/暂停，← / → 切换片段
+  // 全局快捷键：Ctrl/Cmd+S 保存，Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z / Y 重做，
+  // Space 播放/暂停，← / → 切换片段，A 原声对比，L 循环，B 分割，I / O 设选区，= / - 缩放，Delete 删除，? 速查
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isEditingText =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+
+      if (!isEditingText && (e.key === "?" || (e.shiftKey && e.code === "Slash"))) {
+        e.preventDefault();
+        useShortcutsModal.getState().toggle();
+        return;
+      }
+
       const state = useProjectStore.getState();
       if (!state.script) {
         return;
@@ -121,9 +138,7 @@ export const App: React.FC = () => {
         }
         return;
       }
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+      if (isEditingText) {
         return;
       }
       if (mod && lowerKey === "z") {
@@ -145,16 +160,61 @@ export const App: React.FC = () => {
         }
         return;
       }
+      if (mod || e.altKey) {
+        return;
+      }
+
       if (e.code === "Space") {
         e.preventDefault();
-        const playing = useProjectStore.getState().isPlaying;
-        setIsPlaying(!playing);
+        setIsPlaying(!state.isPlaying);
       } else if (e.code === "ArrowLeft") {
         e.preventDefault();
         stepSegment(-1);
       } else if (e.code === "ArrowRight") {
         e.preventDefault();
         stepSegment(1);
+      } else if (lowerKey === "a") {
+        e.preventDefault();
+        state.togglePreviewOriginal();
+      } else if (lowerKey === "l") {
+        if (state.selectedSegmentId !== null) {
+          e.preventDefault();
+          state.toggleLoopSegment();
+        }
+      } else if (lowerKey === "b") {
+        if (!busy && state.selectedSegmentId !== null) {
+          e.preventDefault();
+          state.splitSegment(state.selectedSegmentId, state.currentTime);
+        }
+      } else if (lowerKey === "i") {
+        e.preventDefault();
+        const segMax = state.script.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0);
+        const total = Math.max(1, state.script.media.duration ?? 30, segMax);
+        const nextStart = state.currentTime;
+        const nextEnd =
+          state.dubbingRange && state.dubbingRange.end > nextStart + 0.2
+            ? state.dubbingRange.end
+            : Math.min(total, nextStart + 20);
+        state.setDubbingRange({ start: nextStart, end: nextEnd });
+      } else if (lowerKey === "o") {
+        e.preventDefault();
+        const nextEnd = state.currentTime;
+        const nextStart =
+          state.dubbingRange && state.dubbingRange.start < nextEnd - 0.2
+            ? state.dubbingRange.start
+            : Math.max(0, nextEnd - 20);
+        state.setDubbingRange({ start: nextStart, end: Math.max(nextStart + 0.2, nextEnd) });
+      } else if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        state.setTimelineZoom(state.timelineZoom + (state.timelineZoom < 24 ? 4 : 15));
+      } else if (e.key === "-") {
+        e.preventDefault();
+        state.setTimelineZoom(state.timelineZoom - (state.timelineZoom <= 24 ? 4 : 15));
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (!busy && state.selectedSegmentId !== null) {
+          e.preventDefault();
+          state.deleteSegment(state.selectedSegmentId);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -217,6 +277,8 @@ export const App: React.FC = () => {
     <div className="flex h-screen flex-col gap-[2px] overflow-hidden bg-[#121212] text-primary">
       <TopMenuBar />
       <main className="flex min-h-0 flex-1 overflow-hidden">{renderMainBody()}</main>
+      <ConfirmDialogHost />
+      <ShortcutsModal />
     </div>
   );
 };

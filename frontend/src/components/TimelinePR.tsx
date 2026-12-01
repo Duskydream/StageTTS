@@ -27,6 +27,7 @@ import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../utils/segme
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { isSegmentOverflow, isSegmentTooShort } from "../utils/synthesisIssues";
 import { DubbingRange } from "./DubbingRange";
+import { confirmAction } from "./modals/ConfirmDialog";
 import { BatchSelectionBar } from "./timeline/BatchSelectionBar";
 import { ClipContextMenu } from "./timeline/ClipContextMenu";
 import { TimelineOverviewBar } from "./timeline/TimelineOverviewBar";
@@ -1008,7 +1009,13 @@ export const TimelinePR: React.FC = () => {
             onClick={async () => {
               if (!script) return;
               const targetProjectId = script.project_id;
-              if (!window.confirm("按最新算法重新切分？边界变化的片段将标记待重合成。")) return;
+              const ok = await confirmAction({
+                title: "重新切分项目？",
+                message:
+                  "将按最新声学切分算法重切本项目，保留原文与可复用译文；边界发生变化的片段将标记待重合成。",
+                confirmLabel: "开始重切",
+              });
+              if (!ok) return;
               setReRefining(true);
               setReRefineNote("");
               try {

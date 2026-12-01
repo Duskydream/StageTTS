@@ -1,6 +1,7 @@
 import { ShieldCheck, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type SpeakerVerifyResponse,
   autoMatchEmotionRefs,
   createVoicePreset,
   deleteVoicePreset,
@@ -24,6 +25,8 @@ import type {
   VoicePreset,
 } from "../../types/script";
 import { isSegmentConfirmableReview } from "../../utils/segmentReview";
+import { SPEAKER_COLOR_PALETTE, normalizeSpeakerColor } from "../../utils/speakerColor";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 const emotions: Record<EmotionType, string> = {
   neutral: "平淡",
@@ -282,10 +285,17 @@ function VoicePresetLibrary({
     const referencedLocally = Object.values(script?.characters ?? {}).some((char) =>
       Object.values(char.emotion_refs).some((ref) => ref?.wav.startsWith(prefix)),
     );
-    const confirmMsg = referencedLocally
-      ? `删除预设“${preset.name}”？${isDirty ? "建议先保存当前项目。" : "已保存项目音频仍会保留。"}`
-      : `删除预设“${preset.name}”？`;
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await confirmAction({
+      title: `删除预设“${preset.name}”？`,
+      message: referencedLocally
+        ? isDirty
+          ? "当前项目正在引用该预设，建议先保存当前项目后再删除。"
+          : "已保存项目音频仍会保留，确定从全局预设库删除吗？"
+        : "删除后将无法恢复该全局音色预设。",
+      confirmLabel: "删除预设",
+      tone: "danger",
+    });
+    if (!ok) return;
     setLoading(true);
     setNote("");
     try {
@@ -387,6 +397,7 @@ function SpeakerEditor({
   const [matchMsg, setMatchMsg] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState("");
+  const [verifyResult, setVerifyResult] = useState<SpeakerVerifyResponse | null>(null);
   const [allowUnreviewed, setAllowUnreviewed] = useState(false);
   const [presetName, setPresetName] = useState("");
   const [startingFinetune, setStartingFinetune] = useState(false);
@@ -532,6 +543,32 @@ function SpeakerEditor({
         />
       </div>
 
+      {/* 哑光角色配色板（在时间轴左侧色条直观区分角色） */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] text-muted">轨道色标</span>
+        <div className="flex items-center gap-1.5">
+          {SPEAKER_COLOR_PALETTE.map((hex) => {
+            const active =
+              normalizeSpeakerColor(character.color).toLowerCase() === hex.toLowerCase();
+            return (
+              <button
+                key={hex}
+                type="button"
+                title={`选择色标 ${hex}`}
+                aria-label={`选择色标 ${hex}`}
+                onClick={() => updateCharacter(speaker, { color: hex })}
+                style={{ backgroundColor: hex }}
+                className={`h-3.5 w-3.5 rounded-full transition-transform ${
+                  active
+                    ? "scale-110 ring-2 ring-white/80 ring-offset-1 ring-offset-[#222222]"
+                    : "opacity-65 hover:opacity-100"
+                }`}
+              />
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex items-center justify-between gap-1.5">
         <button
           className={`flex flex-1 items-center justify-center gap-1 ${button}`}
@@ -574,17 +611,19 @@ function SpeakerEditor({
               const targetProjectId = script.project_id;
               setVerifying(true);
               setVerifyMsg("");
+              setVerifyResult(null);
               try {
                 await flushDirtyIfNeeded();
                 const res = await verifySpeakers(targetProjectId);
                 if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
                 if (res.script) setScript(res.script);
+                setVerifyResult(res);
                 const suspicious = (res.segments ?? []).filter((s) => s.suspicious).length;
                 const badRefs = (res.references ?? []).filter((r) => r.suspicious).length;
                 const merges = res.merge_candidates?.length ?? 0;
                 setVerifyMsg(
                   res.status === "ok"
-                    ? `校验完成：${suspicious} 句存疑、${badRefs} 条参考不纯${merges ? `、${merges} 组角色建议合并` : ""}`
+                    ? `校验完成：${suspicious} 句存疑、${badRefs} 条参考不纯${merges ? `、${merges} 组建议合并` : ""}`
                     : (res.errors?.[0] ?? "无法校验"),
                 );
               } catch (err) {
@@ -626,6 +665,88 @@ function SpeakerEditor({
             </span>
           )}
         </div>
+        {verifyResult &&
+          ((verifyResult.merge_candidates?.length ?? 0) > 0 ||
+            (verifyResult.segments ?? []).some((s) => s.suspicious)) && (
+            <div className="space-y-1.5 rounded-[4px] border border-white/[0.08] bg-[#181818] p-2 text-[10px]">
+              {(verifyResult.merge_candidates ?? [])
+                .filter(
+                  (pair) =>
+                    pair.length >= 2 && script.characters[pair[0]] && script.characters[pair[1]],
+                )
+                .map((pair) => {
+                  const [keepSpk, dropSpk] = pair;
+                  const keepName = script.characters[keepSpk]?.display_name || keepSpk;
+                  const dropName = script.characters[dropSpk]?.display_name || dropSpk;
+                  return (
+                    <div
+                      key={`${keepSpk}-${dropSpk}`}
+                      className="flex items-center justify-between gap-1.5"
+                    >
+                      <span
+                        className="truncate text-status-warning"
+                        title={`建议将 ${dropName} 合并至 ${keepName}`}
+                      >
+                        建议合并：{dropName} → {keepName}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "合并相似声纹角色？",
+                            message: `将角色「${dropName}」的全部台词合并到「${keepName}」并移除前者。`,
+                            confirmLabel: "合并角色",
+                          });
+                          if (ok) mergeCharacters(dropSpk, keepSpk);
+                        }}
+                        className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
+                      >
+                        合并
+                      </button>
+                    </div>
+                  );
+                })}
+              {(verifyResult.segments ?? [])
+                .filter((s) => s.suspicious)
+                .slice(0, 8)
+                .map((item) => {
+                  const targetName =
+                    script.characters[item.best_speaker]?.display_name || item.best_speaker;
+                  return (
+                    <div
+                      key={item.segment_id}
+                      className="flex items-center justify-between gap-1 text-secondary"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => focusSegment(item.segment_id)}
+                        className="min-w-0 flex-1 truncate text-left hover:text-primary"
+                        title={`定位到 #${item.segment_id}（置信差 ${item.margin.toFixed(2)}）`}
+                      >
+                        <span className="font-mono text-status-warning">#{item.segment_id}</span>{" "}
+                        疑似 {targetName}
+                      </button>
+                      {script.characters[item.best_speaker] &&
+                        item.best_speaker !== item.speaker && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              batchUpdateSegments([
+                                { id: item.segment_id, speaker: item.best_speaker },
+                              ])
+                            }
+                            className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
+                          >
+                            改派
+                          </button>
+                        )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         <select
           className={field}
           aria-label="参考音情绪"

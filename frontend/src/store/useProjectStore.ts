@@ -21,6 +21,7 @@ import type {
   VoicePreset,
 } from "../types/script";
 import { isSegmentConfirmableReview } from "../utils/segmentReview";
+import { pickNextSpeakerColor } from "../utils/speakerColor";
 import { synthesisIssues } from "../utils/synthesisIssues";
 
 /**
@@ -1391,6 +1392,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     let index = Object.keys(script.characters).length + 1;
     while (script.characters[`character_${index}`]) index += 1;
     const speaker = `character_${index}`;
+    const nextColor = pickNextSpeakerColor(
+      Object.values(script.characters).map((char) => char.color),
+    );
     set({
       isDirty: true,
       script: {
@@ -1400,7 +1404,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           [speaker]: {
             display_name: displayName,
             speaking_style: "",
-            color: "#3b82f6",
+            color: nextColor,
             gpt_weights: null,
             sovits_weights: null,
             emotion_refs: {},
