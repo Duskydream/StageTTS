@@ -120,6 +120,7 @@ export const Inspector: React.FC = () => {
 
   // 同步未重合成时的前端试听倍速，与主时间轴预览一致
   useEffect(() => {
+    if (!auditionUrl) return;
     const el = audioRef.current;
     if (el && el.playbackRate !== auditionPlaybackRate) {
       el.playbackRate = auditionPlaybackRate;
@@ -619,7 +620,9 @@ export const Inspector: React.FC = () => {
         <details className="border-t border-dashed border-white/[0.08] pt-2.5 text-[11px]">
           <summary className="flex cursor-pointer select-none items-center justify-between text-secondary hover:text-primary">
             <span>原文与校对</span>
-            {hasPendingReview && <span title="待确认" className="h-1.5 w-1.5 rounded-full bg-status-warning" />}
+            {hasPendingReview && (
+              <span title="待确认" className="h-1.5 w-1.5 rounded-full bg-status-warning" />
+            )}
           </summary>
           <div className="mt-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -763,7 +766,9 @@ export const Inspector: React.FC = () => {
 
             {!!segment.words?.length && (
               <details className="text-[10px] text-muted">
-                <summary className="cursor-pointer select-none">词级 ({segment.words.length})</summary>
+                <summary className="cursor-pointer select-none">
+                  词级 ({segment.words.length})
+                </summary>
                 <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto">
                   {segment.words.map((word, index) => (
                     <li key={`${segment.id}-${index}-${word.word}`}>
@@ -779,7 +784,11 @@ export const Inspector: React.FC = () => {
           </div>
         </details>
 
-        <SourceEvidencePanel key={`${script.project_id}-${segment.id}`} script={script} segment={segment} />
+        <SourceEvidencePanel
+          key={`${script.project_id}-${segment.id}`}
+          script={script}
+          segment={segment}
+        />
       </div>
 
       {/* 底部操作栏 */}

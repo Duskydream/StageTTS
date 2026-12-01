@@ -15,7 +15,6 @@ import {
 } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
-import { isSegmentConfirmableReview } from "../../utils/segmentReview";
 import type {
   CharacterConfig,
   EmotionRef,
@@ -24,6 +23,7 @@ import type {
   ProjectScript,
   VoicePreset,
 } from "../../types/script";
+import { isSegmentConfirmableReview } from "../../utils/segmentReview";
 
 const emotions: Record<EmotionType, string> = {
   neutral: "平淡",
@@ -251,6 +251,7 @@ function VoicePresetLibrary({
   }, [backendStatus]);
 
   useEffect(() => {
+    if (refreshKey < 0) return;
     void loadPresets();
   }, [loadPresets, refreshKey]);
 
@@ -442,7 +443,7 @@ function SpeakerEditor({
         ) {
           handledCompletionRef.current = status.job_id;
           const latest = await fetchProjectScript(script.project_id);
-          if (!cancelled) {
+          if (!cancelled && useProjectStore.getState().script?.project_id === script.project_id) {
             setScript(latest);
             setPresetRefreshKey((prev) => prev + 1);
             setFinetuneMsg("微调完成");
@@ -466,11 +467,13 @@ function SpeakerEditor({
   }, [finetuneStatus?.active, script.project_id, setScript, speaker]);
 
   const handleAutoMatchEmotionRefs = async () => {
+    const targetProjectId = script.project_id;
     setMatchingRefs(true);
     setMatchMsg("");
     try {
       await flushDirtyIfNeeded();
-      const res = await autoMatchEmotionRefs(script.project_id, speaker, false);
+      const res = await autoMatchEmotionRefs(targetProjectId, speaker, false);
+      if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
       setScript(res.script);
       const populated = res.populated_emotions ?? [];
       if (populated.length > 0) {
@@ -569,11 +572,13 @@ function SpeakerEditor({
             title="用捆绑声纹模型复核说话人归属与参考音纯度，低置信片段标待校对"
             disabled={busy || verifying}
             onClick={async () => {
+              const targetProjectId = script.project_id;
               setVerifying(true);
               setVerifyMsg("");
               try {
                 await flushDirtyIfNeeded();
-                const res = await verifySpeakers(script.project_id);
+                const res = await verifySpeakers(targetProjectId);
+                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
                 if (res.script) setScript(res.script);
                 const suspicious = (res.segments ?? []).filter((s) => s.suspicious).length;
                 const badRefs = (res.references ?? []).filter((r) => r.suspicious).length;
@@ -741,8 +746,11 @@ function SpeakerEditor({
             )}
             {(finetuneStatus.logs?.length ?? 0) > 0 && (
               <div className="max-h-16 overflow-y-auto font-mono text-muted">
-                {(finetuneStatus.logs ?? []).slice(-3).map((line, idx) => (
-                  <div key={idx} className="truncate">
+                {(finetuneStatus.logs ?? []).slice(-3).map((line, offset) => (
+                  <div
+                    key={`${(finetuneStatus.logs?.length ?? 0) - 3 + offset}-${line}`}
+                    className="truncate"
+                  >
                     {line}
                   </div>
                 ))}

@@ -99,10 +99,16 @@ export const WelcomeCanvas: React.FC = () => {
               className="group flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-left transition-colors hover:bg-[#2C2C2C] disabled:opacity-50"
             >
               <div className="flex items-center gap-2">
-                <Upload className="h-4 w-4 text-secondary group-hover:text-primary" strokeWidth={1.5} />
+                <Upload
+                  className="h-4 w-4 text-secondary group-hover:text-primary"
+                  strokeWidth={1.5}
+                />
                 <span className="font-medium text-primary">导入媒体</span>
               </div>
-              <ChevronRight className="h-3.5 w-3.5 text-muted group-hover:text-primary" strokeWidth={1.5} />
+              <ChevronRight
+                className="h-3.5 w-3.5 text-muted group-hover:text-primary"
+                strokeWidth={1.5}
+              />
             </button>
           </div>
 
@@ -126,7 +132,9 @@ export const WelcomeCanvas: React.FC = () => {
                           key={projId}
                           className="border-b border-white/[0.05] transition-colors hover:bg-[#2C2C2C]"
                         >
-                          <td className="px-3 py-1.5 font-mono tabular-nums text-primary">{projId}</td>
+                          <td className="px-3 py-1.5 font-mono tabular-nums text-primary">
+                            {projId}
+                          </td>
                           <td className="px-3 py-1.5 text-right">
                             {confirming ? (
                               <div className="inline-flex items-center gap-1">

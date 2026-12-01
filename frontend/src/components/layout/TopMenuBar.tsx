@@ -73,7 +73,9 @@ export const TopMenuBar: React.FC = () => {
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
-  const selectedTitle = useWorkflowStore((s) => s.nodes.find((node) => node.id === s.selectedNodeId)?.data.title);
+  const selectedTitle = useWorkflowStore(
+    (s) => s.nodes.find((node) => node.id === s.selectedNodeId)?.data.title,
+  );
   const startStep = pipelineStartForNode(selectedNodeId);
   const appendLog = useWorkflowStore((s) => s.appendLog);
 
@@ -336,7 +338,11 @@ export const TopMenuBar: React.FC = () => {
                 >
                   <Mic className="h-3.5 w-3.5 text-secondary" strokeWidth={1.5} />
                   <span>
-                    {isSynthesizing ? "配音中" : pendingCount > 0 ? `配音 (${pendingCount})` : "配音"}
+                    {isSynthesizing
+                      ? "配音中"
+                      : pendingCount > 0
+                        ? `配音 (${pendingCount})`
+                        : "配音"}
                   </span>
                 </button>
               )}

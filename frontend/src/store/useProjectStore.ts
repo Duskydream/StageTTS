@@ -1,10 +1,10 @@
 import { create } from "zustand";
 import {
   ApiError,
+  deleteProject as apiDeleteProject,
   restoreProjectSnapshot as apiRestoreProjectSnapshot,
   saveProjectScript as apiSaveProjectScript,
   synthesizeSegments as apiSynthesizeSegments,
-  deleteProject as apiDeleteProject,
   checkHealth,
   fetchProjectScript,
   fetchProjects,
@@ -276,9 +276,8 @@ function applyPatchToSegments(
     }
     if (cleanFields.speaker !== undefined) {
       if (!Object.prototype.hasOwnProperty.call(script.characters, cleanFields.speaker)) return seg;
-      cleanFields.speaker_needs_review = cleanFields.speaker === "UNKNOWN"
-        ? true
-        : cleanFields.speaker_needs_review ?? false;
+      cleanFields.speaker_needs_review =
+        cleanFields.speaker === "UNKNOWN" ? true : (cleanFields.speaker_needs_review ?? false);
       if (cleanFields.speaker !== "UNKNOWN") cleanFields.speaker_fallback_reason = null;
     }
     if (cleanFields.orig_text !== undefined && cleanFields.orig_text !== seg.orig_text) {
@@ -340,6 +339,30 @@ function probeBrowserMediaDuration(objectUrl: string, isAudioOnly: boolean): Pro
   });
 }
 
+function readInitialTimelineZoom(): number {
+  try {
+    const raw =
+      typeof window !== "undefined" ? window.localStorage.getItem("stagetts:timelineZoom") : null;
+    const parsed = raw ? Number(raw) : Number.NaN;
+    if (Number.isFinite(parsed)) {
+      return Math.max(30, Math.min(180, Math.round(parsed)));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 72;
+}
+
+function writeTimelineZoom(zoom: number) {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("stagetts:timelineZoom", String(zoom));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   script: null,
   mode: "video_dubbing",
@@ -355,7 +378,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   gpuBusy: false,
   projectList: [],
   trackStates: { ...DEFAULT_TRACK_STATES },
-  timelineZoom: 72,
+  timelineZoom: readInitialTimelineZoom(),
   dubbingRange: null,
   audioVersionMap: {},
   mediaVersion: 0,
@@ -512,9 +535,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             orig_text: "",
             words: [],
             alignment_needs_review: true,
-      alignment_granularity: "unknown",
-      timing_source: "unknown",
-      segment_timing_needs_review: true,
+            alignment_granularity: "unknown",
+            timing_source: "unknown",
+            segment_timing_needs_review: true,
             speaker_needs_review: true,
             target_text: "请点击“精修”编辑本句台词，或连接后端自动识别分轨。",
             target_lang: "zh",
@@ -614,7 +637,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setIsPlaying: (playing) => set({ isPlaying: playing }),
 
-  setTimelineZoom: (zoom) => set({ timelineZoom: Math.max(30, Math.min(180, Math.round(zoom))) }),
+  setTimelineZoom: (zoom) => {
+    const next = Math.max(30, Math.min(180, Math.round(zoom)));
+    writeTimelineZoom(next);
+    set({ timelineZoom: next });
+  },
 
   setDubbingRange: (range) =>
     set((state) => {

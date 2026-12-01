@@ -328,9 +328,7 @@ export const AssetBinPanel: React.FC = () => {
                           title="回滚到此快照"
                           onClick={async () => {
                             if (
-                              !window.confirm(
-                                `确定恢复快照「${snap.label || snap.snapshot_id}」？`,
-                              )
+                              !window.confirm(`确定恢复快照「${snap.label || snap.snapshot_id}」？`)
                             ) {
                               return;
                             }
@@ -346,7 +344,9 @@ export const AssetBinPanel: React.FC = () => {
                     ))}
                   </ul>
                 )}
-                {historyNote && <div className="text-[10px] text-status-warning">{historyNote}</div>}
+                {historyNote && (
+                  <div className="text-[10px] text-status-warning">{historyNote}</div>
+                )}
               </div>
             </details>
 

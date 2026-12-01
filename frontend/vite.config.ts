@@ -21,6 +21,19 @@ const backendTarget = resolveBackendTarget();
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("@xyflow") || id.includes("d3-")) return "vendor-flow";
+          if (id.includes("wavesurfer")) return "vendor-audio";
+          if (id.includes("lucide-react")) return "vendor-icons";
+          return "vendor";
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

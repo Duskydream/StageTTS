@@ -13,7 +13,10 @@ const STATUS_LABELS: Record<string, string> = {
   error: "失败",
 };
 
-export function SourceEvidencePanel({ script, segment }: { script: ProjectScript; segment: Segment }) {
+export function SourceEvidencePanel({
+  script,
+  segment,
+}: { script: ProjectScript; segment: Segment }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const dirty = useProjectStore((state) => state.isDirty);
@@ -35,9 +38,14 @@ export function SourceEvidencePanel({ script, segment }: { script: ProjectScript
     try {
       const result = await analyzePerformance(script.project_id, [segment.id], emotion);
       const current = useProjectStore.getState();
-      if (current.script?.project_id === script.project_id && !current.isDirty) setScript(result.script);
+      if (current.script?.project_id === script.project_id && !current.isDirty)
+        setScript(result.script);
       setNote(
-        [STATUS_LABELS[result.status] ?? result.status, ...(result.errors ?? []), ...(result.review_reasons ?? [])].join(" · "),
+        [
+          STATUS_LABELS[result.status] ?? result.status,
+          ...(result.errors ?? []),
+          ...(result.review_reasons ?? []),
+        ].join(" · "),
       );
     } catch (error) {
       setNote(error instanceof Error ? error.message : "分析失败");
@@ -77,7 +85,10 @@ export function SourceEvidencePanel({ script, segment }: { script: ProjectScript
           </button>
         </div>
         {annotations.map((annotation) => (
-          <div key={annotation.id} className="space-y-1 rounded border border-white/[0.07] bg-[#181818] p-2 text-secondary">
+          <div
+            key={annotation.id}
+            className="space-y-1 rounded border border-white/[0.07] bg-[#181818] p-2 text-secondary"
+          >
             <div className="font-mono text-[10px] text-muted">
               {annotation.start.toFixed(2)}–{annotation.end.toFixed(2)}s ·{" "}
               {annotation.status ? (STATUS_LABELS[annotation.status] ?? annotation.status) : "—"}
@@ -85,7 +96,10 @@ export function SourceEvidencePanel({ script, segment }: { script: ProjectScript
             {(annotation.emotions ?? []).length > 0 && (
               <div>
                 {(annotation.emotions ?? [])
-                  .map((item) => `${item.label}${item.score == null ? "" : ` ${item.score.toFixed(2)}`}`)
+                  .map(
+                    (item) =>
+                      `${item.label}${item.score == null ? "" : ` ${item.score.toFixed(2)}`}`,
+                  )
                   .join(" / ")}
               </div>
             )}

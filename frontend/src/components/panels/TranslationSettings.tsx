@@ -3,7 +3,8 @@ import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { ProjectScript } from "../../types/script";
 
-const field = "w-full rounded border border-white/10 bg-[#181818] px-2 py-1 text-[11px] text-primary";
+const field =
+  "w-full rounded border border-white/10 bg-[#181818] px-2 py-1 text-[11px] text-primary";
 const button =
   "rounded bg-[#333333] px-2 py-1 text-[11px] text-primary hover:bg-[#404040] disabled:opacity-40";
 

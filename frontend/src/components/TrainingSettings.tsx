@@ -24,6 +24,7 @@ export function TrainingSettingsPanel() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    if (reload < 0) return;
     let active = true;
     setError("");
     void Promise.all([fetchTrainingSettings(), fetchTtsSettings()])
@@ -43,7 +44,8 @@ export function TrainingSettingsPanel() {
     };
   }, [reload]);
 
-  const validEpoch = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 100;
+  const validEpoch = (value: string) =>
+    /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 100;
   const valid = validEpoch(gpt) && validEpoch(sovits);
 
   async function selectEngine(nextEngine: TtsEngineId) {
@@ -55,7 +57,9 @@ export function TrainingSettingsPanel() {
       const result = await saveTtsEngine(nextEngine);
       setTtsData(result);
       queryClient.setQueryData(["tts-settings"], result);
-      setMessage(nextEngine === "cosyvoice3" ? "配音引擎已切至 CosyVoice 3" : "配音引擎已切至 GPT-SoVITS");
+      setMessage(
+        nextEngine === "cosyvoice3" ? "配音引擎已切至 CosyVoice 3" : "配音引擎已切至 GPT-SoVITS",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "引擎切换失败");
     } finally {
@@ -113,12 +117,16 @@ export function TrainingSettingsPanel() {
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id="training-settings-title" className="font-medium text-primary">
-          配音引擎 · {ttsData?.engine === "cosyvoice3" ? "CosyVoice 3" : `GPT-SoVITS (${data?.inference_version ?? "—"})`}
+          配音引擎 ·{" "}
+          {ttsData?.engine === "cosyvoice3"
+            ? "CosyVoice 3"
+            : `GPT-SoVITS (${data?.inference_version ?? "—"})`}
         </h2>
         <details className="text-[11px] text-muted">
           <summary className="cursor-pointer select-none hover:text-primary">说明</summary>
           <p className="mt-1 text-secondary">
-            CosyVoice 3 无需微调即可直接零样本合成；GPT-SoVITS 支持角色音色微调，切换引擎会自动释放旧服务显存。
+            CosyVoice 3 无需微调即可直接零样本合成；GPT-SoVITS
+            支持角色音色微调，切换引擎会自动释放旧服务显存。
           </p>
         </details>
       </div>
@@ -146,7 +154,9 @@ export function TrainingSettingsPanel() {
                   }`}
                 >
                   <span className="truncate font-medium">{entry.label}</span>
-                  <span className={`ml-1.5 shrink-0 text-[10px] ${active ? "text-white/80" : "text-muted"}`}>
+                  <span
+                    className={`ml-1.5 shrink-0 text-[10px] ${active ? "text-white/80" : "text-muted"}`}
+                  >
                     {entry.available ? "就绪" : "未部署"}
                   </span>
                 </button>
@@ -162,7 +172,10 @@ export function TrainingSettingsPanel() {
       )}
 
       {data ? (
-        <details open={ttsData?.engine !== "cosyvoice3"} className="rounded border border-white/10 bg-[#1B1B1B] px-3 py-2">
+        <details
+          open={ttsData?.engine !== "cosyvoice3"}
+          className="rounded border border-white/10 bg-[#1B1B1B] px-3 py-2"
+        >
           <summary className="cursor-pointer select-none text-[11px] font-medium text-secondary hover:text-primary">
             GPT-SoVITS 底模与微调参数 · {data.inference_version ?? "—"}
           </summary>

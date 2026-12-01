@@ -150,6 +150,7 @@ export const App: React.FC = () => {
       return (
         <ResizableSplit
           direction="horizontal"
+          storageKey="split:workflow"
           initialSize={76}
           minSize={55}
           maxSize={88}
@@ -172,6 +173,7 @@ export const App: React.FC = () => {
         <div className="min-w-0 flex-1">
           <ResizableSplit
             direction="vertical"
+            storageKey="split:editing-v"
             initialSize={65}
             minSize={46}
             maxSize={80}
@@ -179,6 +181,7 @@ export const App: React.FC = () => {
             first={
               <ResizableSplit
                 direction="horizontal"
+                storageKey="split:editing-h"
                 initialSize={63}
                 minSize={45}
                 maxSize={78}

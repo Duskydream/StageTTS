@@ -54,9 +54,7 @@ export const VideoPreview: React.FC = () => {
     if (atPlayhead) {
       return atPlayhead;
     }
-    return isPlaying
-      ? null
-      : (script.segments.find((seg) => seg.id === selectedSegmentId) ?? null);
+    return isPlaying ? null : (script.segments.find((seg) => seg.id === selectedSegmentId) ?? null);
   }, [currentTime, isPlaying, script, selectedSegmentId]);
 
   const activeSpeaker = activeSegment ? script?.characters[activeSegment.speaker] : undefined;

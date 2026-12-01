@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Settings, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   type LLMSettings,
@@ -33,7 +33,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     return () => dialog.current?.close();
   }, []);
 
-  function syncFromResponse(result: LLMSettings) {
+  const syncFromResponse = useCallback((result: LLMSettings) => {
     setSettings(result);
     setBaseUrl(result.base_url);
     setModel(result.model);
@@ -47,9 +47,10 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     ) {
       setShowDirectorSection(true);
     }
-  }
+  }, []);
 
   useEffect(() => {
+    if (reload < 0) return;
     let active = true;
     setLoading(true);
     setError("");
@@ -67,7 +68,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, syncFromResponse]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();

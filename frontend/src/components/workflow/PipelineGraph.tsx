@@ -77,7 +77,9 @@ const PipelineGraphInner: React.FC = () => {
           type="button"
           onClick={() => void runPipeline({ parseOnly: false })}
           disabled={isPipelineRunning || !startStep}
-          title={startStep ? `从「${selectedTitle}」运行后续流程` : pipelineNodeHint(selectedNodeId)}
+          title={
+            startStep ? `从「${selectedTitle}」运行后续流程` : pipelineNodeHint(selectedNodeId)
+          }
           className="flex h-7 items-center gap-1.5 rounded-[4px] bg-[#3A6EA5] px-2.5 font-medium text-white transition-colors hover:bg-[#467DB8] disabled:opacity-45"
         >
           <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -106,8 +108,6 @@ const PipelineGraphInner: React.FC = () => {
         >
           <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
         </button>
-
-
       </div>
 
       <ReactFlow<StageFlowNode>

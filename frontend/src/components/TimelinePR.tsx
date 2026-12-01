@@ -242,7 +242,10 @@ export const TimelinePR: React.FC = () => {
         }
         const canvasRect = trackCanvasRef.current?.getBoundingClientRect();
         const elRect = el.getBoundingClientRect();
-        const pointerOffsetInViewport = Math.max(0, e.clientX - elRect.left - CANVAS_PADDING_LEFT_PX);
+        const pointerOffsetInViewport = Math.max(
+          0,
+          e.clientX - elRect.left - CANVAS_PADDING_LEFT_PX,
+        );
         const timeAtPointer = canvasRect
           ? Math.max(0, (e.clientX - canvasRect.left) / oldZoom)
           : Math.max(0, (el.scrollLeft + pointerOffsetInViewport) / oldZoom);
@@ -326,7 +329,10 @@ export const TimelinePR: React.FC = () => {
   const tickMarks = useMemo(() => {
     const step = timelineZoom >= 90 ? 1 : timelineZoom >= 54 ? 2 : 5;
     const firstTick = Math.max(0, Math.floor(visibleTimeRange.startSec / step) * step);
-    const lastTick = Math.min(Math.ceil(timelineDuration), Math.ceil(visibleTimeRange.endSec / step) * step);
+    const lastTick = Math.min(
+      Math.ceil(timelineDuration),
+      Math.ceil(visibleTimeRange.endSec / step) * step,
+    );
     const marks: number[] = [];
     for (let t = firstTick; t <= lastTick; t += step) {
       marks.push(t);
@@ -406,7 +412,10 @@ export const TimelinePR: React.FC = () => {
           }
           if (delta !== 0) {
             const prevLeft = el.scrollLeft;
-            el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, prevLeft + delta));
+            el.scrollLeft = Math.max(
+              0,
+              Math.min(el.scrollWidth - el.clientWidth, prevLeft + delta),
+            );
             if (el.scrollLeft !== prevLeft) {
               options.onMove(lastClientX);
             }
@@ -473,9 +482,7 @@ export const TimelinePR: React.FC = () => {
     if (!script) return [];
     const { startSec, endSec } = visibleTimeRange;
     return script.segments.filter(
-      (seg) =>
-        seg.id === selectedSegmentId ||
-        (seg.end >= startSec && seg.start <= endSec),
+      (seg) => seg.id === selectedSegmentId || (seg.end >= startSec && seg.start <= endSec),
     );
   }, [script, selectedSegmentId, visibleTimeRange]);
 
@@ -570,7 +577,9 @@ export const TimelinePR: React.FC = () => {
 
   const hasOverlapWithOthers = (segId: number, start: number, end: number): boolean => {
     const latest = useProjectStore.getState().script?.segments ?? [];
-    return latest.some((other) => other.id !== segId && other.start < end - 0.01 && other.end > start + 0.01);
+    return latest.some(
+      (other) => other.id !== segId && other.start < end - 0.01 && other.end > start + 0.01,
+    );
   };
 
   const beginEdgeResize = (
@@ -591,7 +600,8 @@ export const TimelinePR: React.FC = () => {
     const minDuration = 0.2;
     const initialEdgeTime = edge === "start" ? seg.start : seg.end;
     const minAllowed = edge === "start" ? 0 : seg.start + minDuration;
-    const maxAllowed = edge === "start" ? Math.max(0, seg.end - minDuration) : Math.max(seg.end, maxEditableTime);
+    const maxAllowed =
+      edge === "start" ? Math.max(0, seg.end - minDuration) : Math.max(seg.end, maxEditableTime);
     const grabOffset = clientXToTime(e.clientX, maxEditableTime) - initialEdgeTime;
     const snapPlayhead = useProjectStore.getState().currentTime;
 

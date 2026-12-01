@@ -154,7 +154,8 @@ export const DubbingRange: React.FC = () => {
               />
             </label>
             <span className="font-mono tabular-nums text-muted">
-              ({formatClock(dubbingRange.start)}–{formatClock(dubbingRange.end)} · {rangeSegmentIds.length} 句)
+              ({formatClock(dubbingRange.start)}–{formatClock(dubbingRange.end)} ·{" "}
+              {rangeSegmentIds.length} 句)
             </span>
           </>
         )}

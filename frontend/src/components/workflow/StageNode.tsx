@@ -60,7 +60,8 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const disabled = isPipelineRunning || isLoading || isSynthesizing;
-  const chip = "rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary";
+  const chip =
+    "rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary";
   const selectCls =
     "h-6 min-w-0 flex-1 rounded-[3px] border border-white/[0.08] bg-[#121212] px-1.5 text-[11px] text-primary outline-none disabled:opacity-50";
 
@@ -87,8 +88,13 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             e.target.value = "";
           }}
         />
-        <span className="min-w-0 truncate font-mono tabular-nums text-secondary" title={script?.project_id}>
-          {script ? `${script.project_id} · ${formatDurationShort(script.media.duration)}` : "未导入"}
+        <span
+          className="min-w-0 truncate font-mono tabular-nums text-secondary"
+          title={script?.project_id}
+        >
+          {script
+            ? `${script.project_id} · ${formatDurationShort(script.media.duration)}`
+            : "未导入"}
         </span>
         <button
           type="button"
@@ -233,12 +239,12 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
       : 0;
     const isCosyVoice = ttsSettings?.engine === "cosyvoice3";
     const engineLabel = isCosyVoice ? "CosyVoice 3" : "GPT-SoVITS";
-    const versionBadge = isCosyVoice
-      ? "Cosy3"
-      : (trainingSettings?.inference_version ?? "v2Pro");
+    const versionBadge = isCosyVoice ? "Cosy3" : (trainingSettings?.inference_version ?? "v2Pro");
     return (
       <div className="nodrag nopan flex items-center justify-between border-t border-white/[0.06] px-2.5 py-1.5 text-[10px]">
-        <span className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}>
+        <span
+          className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}
+        >
           {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : engineLabel}
         </span>
         <span className={chip} title={`当前配音引擎：${engineLabel}`}>
@@ -305,7 +311,10 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             />
             <span>闪避</span>
           </label>
-          <label className="flex cursor-pointer items-center gap-1" title="导出时烧录“AI 合成语音”水印（重编码）">
+          <label
+            className="flex cursor-pointer items-center gap-1"
+            title="导出时烧录“AI 合成语音”水印（重编码）"
+          >
             <input
               type="checkbox"
               disabled={isPipelineRunning}
@@ -335,7 +344,9 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                         onChange={(e) => updateStemVolume(item.key, Number(e.target.value))}
                         className="w-24"
                       />
-                      <span className="w-7 text-right font-mono tabular-nums">{Math.round(val * 100)}%</span>
+                      <span className="w-7 text-right font-mono tabular-nums">
+                        {Math.round(val * 100)}%
+                      </span>
                     </div>
                   );
                 })}
