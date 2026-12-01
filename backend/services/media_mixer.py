@@ -195,15 +195,15 @@ def _measure_source_dialogue_profile(script: ProjectScript) -> tuple[float, floa
     return target_dbfs, room_wetness
 
 
-def _normalize_clip_loudness(
+def normalize_clip_loudness(
     clip: AudioSegment,
     target_dbfs: float = -18.0,
-    max_gain_db: float = 10.0,
-    min_gain_db: float = -10.0,
+    max_gain_db: float = 16.0,
+    min_gain_db: float = -12.0,
     peak_ceiling_dbfs: float = -1.0,
 ) -> AudioSegment:
     """Align loudness on active speech chunks without distorting mostly-silent sentinel audio."""
-    if len(clip) == 0 or clip.rms == 0:
+    if len(clip) == 0 or clip.rms == 0 or clip.max_dBFS < -38.0:
         return clip
     threshold = clip.max_possible_amplitude * (10.0 ** (-45.0 / 20.0))
     chunk_ms = 20
@@ -220,15 +220,21 @@ def _normalize_clip_loudness(
     if active_rms <= 0:
         return clip
     current_dbfs = 20.0 * math.log10(active_rms / clip.max_possible_amplitude)
-    if current_dbfs < -55.0:
+    if current_dbfs < -48.0:
         return clip
     desired_gain = max(min_gain_db, min(max_gain_db, target_dbfs - current_dbfs))
     headroom = peak_ceiling_dbfs - clip.max_dBFS
     applied_gain = min(desired_gain, headroom)
     out = clip.apply_gain(applied_gain) if abs(applied_gain) >= 0.25 else clip
-    if len(out) >= 80:
-        out = out.fade_in(_FADE_IN_OUT_MS).fade_out(_FADE_IN_OUT_MS)
+    if len(out) >= 120:
+        out = out.fade_in(12).fade_out(15)
+    elif len(out) >= 80:
+        fade_ms = max(8, _FADE_IN_OUT_MS)
+        out = out.fade_in(fade_ms).fade_out(fade_ms)
     return out
+
+
+_normalize_clip_loudness = normalize_clip_loudness
 
 
 def _probe_wav_sample_rate(wav_path: Path, default: int = 44100) -> int:
@@ -242,53 +248,96 @@ def _probe_wav_sample_rate(wav_path: Path, default: int = 44100) -> int:
     return default
 
 
+def _resolve_render_window(
+    timeline_duration: float,
+    range_start: Optional[float] = None,
+    range_end: Optional[float] = None,
+) -> Tuple[float, float, bool]:
+    """解析并校验导出时间窗口；未裁剪全片时返回 (0.0, timeline_duration, False)。"""
+    if range_start is None and range_end is None:
+        return 0.0, timeline_duration, False
+    eff_start = max(0.0, float(range_start or 0.0))
+    eff_end = timeline_duration if range_end is None else min(timeline_duration, float(range_end))
+    if eff_end - eff_start < 0.1:
+        raise ValueError("导出区间无效：结束时间必须大于开始时间（至少 0.1 秒）")
+    is_ranged = eff_start > 0.001 or eff_end < timeline_duration - 0.001
+    if not is_ranged:
+        return 0.0, timeline_duration, False
+    return round(eff_start, 3), round(eff_end, 3), True
+
+
 def _build_vocal_track(
     script: ProjectScript,
     project_dir: Path,
     *,
     timeline_duration: float | None = None,
     auto_fit_overflow: bool = False,
+    range_start: float = 0.0,
+    range_end: float | None = None,
 ) -> Path:
     """Mix complete clips with active loudness normalization and collision guards."""
     timeline_duration = script.media.duration if timeline_duration is None else timeline_duration
     if timeline_duration <= 0:
         raise RuntimeError("导出待审核：项目时长无效，无法安全安排配音。")
-    total_ms = round(timeline_duration * 1000)
-    for seg in script.segments:
+    eff_start, eff_end, is_ranged = _resolve_render_window(
+        timeline_duration,
+        range_start if range_start > 0.0 else None,
+        range_end,
+    )
+    render_duration = max(0.1, eff_end - eff_start)
+    total_ms = round(render_duration * 1000)
+
+    ordered_segs = sorted(script.segments, key=lambda item: (item.start, item.id))
+    relevant_segs = (
+        [seg for seg in ordered_segs if seg.end > eff_start + 0.01 and seg.start < eff_end - 0.01]
+        if is_ranged
+        else ordered_segs
+    )
+    for seg in relevant_segs:
         if seg.end > timeline_duration + 0.000001:
             raise RuntimeError(f"片段 #{seg.id} 导出待审核：原始时间范围超过媒体结尾。")
 
     target_dbfs, _ = _measure_source_dialogue_profile(script)
 
+    frame_rate = 44100
     vocals_audio: Optional[AudioSegment] = None
+    needs_vocals_audio = any(seg.keep_original for seg in relevant_segs)
     if script.media.vocals_wav:
         try:
             vocals_path = config.resolve_media_path(script.media.vocals_wav)
             if vocals_path.is_file():
-                with vocals_path.open("rb") as source:
-                    vocals_audio = AudioSegment.from_file(source)
+                probed_sr = _probe_wav_sample_rate(vocals_path, default=0)
+                if probed_sr > 0 and not needs_vocals_audio:
+                    frame_rate = probed_sr
+                else:
+                    with vocals_path.open("rb") as source:
+                        vocals_audio = AudioSegment.from_file(source)
+                    frame_rate = vocals_audio.frame_rate
         except ValueError:
             vocals_audio = None
 
-    frame_rate = vocals_audio.frame_rate if vocals_audio is not None else 44100
     vocal_track = AudioSegment.silent(duration=total_ms, frame_rate=frame_rate).set_channels(2)
+    eff_start_ms = round(eff_start * 1000)
+    eff_end_ms = round(eff_end * 1000)
 
     with tempfile.TemporaryDirectory(prefix="stagetts_mix_") as tmp_name:
         tmp_dir = Path(tmp_name)
-        for seg in sorted(script.segments, key=lambda item: (item.start, item.id)):
+        for seg in relevant_segs:
             pos_ms = max(0, round(seg.start * 1000))
             if seg.keep_original:
                 if vocals_audio is None:
                     continue
-                end_ms = min(len(vocals_audio), max(pos_ms, int(seg.end * 1000)))
-                if end_ms <= pos_ms:
+                abs_start_ms = max(eff_start_ms, pos_ms) if is_ranged else pos_ms
+                abs_end_ms = min(len(vocals_audio), eff_end_ms if is_ranged else len(vocals_audio), max(pos_ms, int(seg.end * 1000)))
+                if abs_end_ms <= abs_start_ms:
                     continue
-                clip = vocals_audio[pos_ms:end_ms]
+                clip = vocals_audio[abs_start_ms:abs_end_ms]
                 fade_ms = min(_KEEP_ORIG_FADE_MS, len(clip) // 4)
                 if fade_ms >= 2:
                     clip = clip.fade_in(fade_ms).fade_out(fade_ms)
                 clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
-                vocal_track = vocal_track.overlay(clip, position=pos_ms)
+                rel_pos_ms = abs_start_ms - eff_start_ms if is_ranged else pos_ms
+                vocal_track = vocal_track.overlay(clip, position=rel_pos_ms)
                 continue
 
             if not seg.tts_wav or seg.status != "ready":
@@ -317,6 +366,7 @@ def _build_vocal_track(
 
             clip_dur = clip.frame_count() / clip.frame_rate
             clip_end = seg.start + clip_dur
+            boundary_limit = eff_end if (is_ranged and seg.end <= eff_end + 0.001) else timeline_duration
             if auto_fit_overflow:
                 next_starts = [
                     other.start
@@ -324,12 +374,12 @@ def _build_vocal_track(
                     if other.id != seg.id and other.start > seg.start
                 ]
                 next_start = min(next_starts) if next_starts else None
-                safe_end = timeline_duration
+                safe_end = boundary_limit
                 if next_start is not None:
                     guard_end = next_start - 0.03 if next_start - 0.03 > seg.start + 0.1 else next_start
                     safe_end = min(safe_end, guard_end)
                 collides_next = next_start is not None and clip_end > seg.end and clip_end > next_start
-                needs_fit = clip_end > timeline_duration + 0.000001 or collides_next
+                needs_fit = clip_end > boundary_limit + 0.000001 or collides_next
                 if needs_fit and clip_end > safe_end and safe_end > seg.start + 0.1:
                     avail_sec = safe_end - seg.start
                     needed_speed = (clip_dur / avail_sec) * 1.008
@@ -363,11 +413,29 @@ def _build_vocal_track(
                         "请调整配音或审核排程后导出。"
                     )
             clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
-            placed_frames = round(pos_ms * vocal_track.frame_rate / 1000)
-            clip_frames = clip.frame_count() * vocal_track.frame_rate / clip.frame_rate
-            if placed_frames + clip_frames > vocal_track.frame_count():
-                raise RuntimeError(f"片段 #{seg.id} 导出待审核：配音超出混音画布，不能截尾。")
-            vocal_track = vocal_track.overlay(clip, position=pos_ms)
+
+            if is_ranged:
+                rel_pos_ms = pos_ms - eff_start_ms
+                if rel_pos_ms < 0:
+                    trim_head_ms = -rel_pos_ms
+                    if trim_head_ms >= len(clip) - 20:
+                        continue
+                    clip = clip[trim_head_ms:]
+                    if len(clip) >= 20:
+                        clip = clip.fade_in(min(10, len(clip) // 4))
+                    rel_pos_ms = 0
+                if rel_pos_ms + len(clip) > total_ms:
+                    avail_ms = total_ms - rel_pos_ms
+                    if avail_ms <= 20:
+                        continue
+                    clip = clip[:avail_ms].fade_out(min(15, avail_ms))
+                vocal_track = vocal_track.overlay(clip, position=rel_pos_ms)
+            else:
+                placed_frames = round(pos_ms * vocal_track.frame_rate / 1000)
+                clip_frames = clip.frame_count() * vocal_track.frame_rate / clip.frame_rate
+                if placed_frames + clip_frames > vocal_track.frame_count():
+                    raise RuntimeError(f"片段 #{seg.id} 导出待审核：配音超出混音画布，不能截尾。")
+                vocal_track = vocal_track.overlay(clip, position=pos_ms)
 
     dubbed_path = project_dir / "dubbed_vocals.wav"
     with dubbed_path.open("wb") as output:
@@ -441,12 +509,13 @@ def _build_vocal_space_filter(room_wetness: float = 0.10) -> str:
     if _ffmpeg_has_filter("lowpass"):
         filters.append("lowpass=f=15000")
     if _ffmpeg_has_filter("acompressor"):
-        filters.append("acompressor=threshold=-20dB:ratio=2.0:attack=12:release=140:makeup=1.2dB")
+        # Makeup compensates gentle compression + EQ cut so dialogue retains target loudness.
+        filters.append("acompressor=threshold=-20dB:ratio=2.0:attack=12:release=140:makeup=2.8dB")
     if _ffmpeg_has_filter("aecho"):
         wet = max(0.05, min(0.16, float(room_wetness)))
         tap1 = round(wet, 3)
         tap2 = round(wet * 0.55, 3)
-        filters.append(f"aecho=0.90:0.88:23|41:{tap1:.3f}|{tap2:.3f}")
+        filters.append(f"aecho=1.0:0.98:23|41:{tap1:.3f}|{tap2:.3f}")
     return ",".join(filters)
 
 
@@ -655,6 +724,8 @@ def mix_and_render(
     output_filename: Optional[str] = None,
     *,
     auto_fit_overflow: bool = False,
+    range_start: Optional[float] = None,
+    range_end: Optional[float] = None,
 ) -> Tuple[str, float]:
     """执行 pydub 毫秒拼轨与 FFmpeg 混音封装导出（含空间融合、四轨混音与单次硬字幕烧录）。"""
     if not check_ffmpeg_available():
@@ -671,12 +742,17 @@ def mix_and_render(
                 raise RuntimeError("导出待审核：无法确认源视频时长，不能安全安排配音。")
             timeline_duration = min(timeline_duration, source_duration)
 
+    eff_start, eff_end, is_ranged = _resolve_render_window(timeline_duration, range_start, range_end)
+    clip_dur = round(eff_end - eff_start, 3)
+
     is_audio_export = script.mode == "virtual_stage" and source_video_path is None
     if not is_audio_export and source_video_path is None:
         raise FileNotFoundError(
             f"未找到源视频文件 ({script.media.source_video})，无法封装 output.mp4"
         )
-    target_filename = _sanitize_output_filename(output_filename, ".wav" if is_audio_export else ".mp4")
+    out_ext = ".wav" if is_audio_export else ".mp4"
+    default_name = f"output_{eff_start:.1f}s-{eff_end:.1f}s{out_ext}" if is_ranged else None
+    target_filename = _sanitize_output_filename(output_filename or default_name, out_ext)
     if not is_audio_export and burn_subtitles != "none" and not _ffmpeg_has_filter("ass"):
         raise RuntimeError("当前 FFmpeg 未编译 libass (ass) 滤镜，无法烧录 ASS 硬字幕。")
 
@@ -703,9 +779,16 @@ def mix_and_render(
         project_dir,
         timeline_duration=timeline_duration,
         auto_fit_overflow=auto_fit_overflow,
+        range_start=eff_start if is_ranged else 0.0,
+        range_end=eff_end if is_ranged else None,
     )
     vocal_sr = _probe_wav_sample_rate(dubbed_vocals_path, default=44100)
     _, room_wetness = _measure_source_dialogue_profile(script)
+
+    def _bg_input_args(path: Path) -> List[str]:
+        if is_ranged:
+            return ["-ss", f"{eff_start:.3f}", "-t", f"{clip_dur:.3f}", "-i", str(path)]
+        return ["-i", str(path)]
 
     # 模式 B 虚拟舞台若无源视频文件，导出完整混音音频
     if is_audio_export:
@@ -716,11 +799,11 @@ def mix_and_render(
                 cmd = ["ffmpeg", "-y", "-i", str(dubbed_vocals_path)]
                 if stems_paths is not None:
                     for p in stems_paths:
-                        cmd.extend(["-i", str(p)])
+                        cmd.extend(_bg_input_args(p))
                     bg_inputs: Tuple[int, ...] = (1, 2, 3)
                 else:
                     assert bgm_path is not None
-                    cmd.extend(["-i", str(bgm_path)])
+                    cmd.extend(_bg_input_args(bgm_path))
                     bg_inputs = (1,)
                 chains, out_label, _ = _build_audio_mix_graph(
                     vocal_idx=0,
@@ -739,15 +822,18 @@ def mix_and_render(
             if tmp_wav.is_file():
                 tmp_wav.replace(output_wav)
 
-        out_duration = probe_media_duration(output_wav) or script.media.duration
+        out_duration = probe_media_duration(output_wav) or clip_dur
         return f"/workspace/{script.project_id}/{target_filename}", out_duration
 
     assert source_video_path is not None
     output_mp4 = output_path
-    base_inputs: List[str] = ["ffmpeg", "-y", "-i", str(source_video_path), "-i", str(dubbed_vocals_path)]
+    base_inputs: List[str] = ["ffmpeg", "-y"]
+    if is_ranged:
+        base_inputs.extend(["-ss", f"{eff_start:.3f}", "-t", f"{clip_dur:.3f}"])
+    base_inputs.extend(["-i", str(source_video_path), "-i", str(dubbed_vocals_path)])
     if stems_paths is not None:
         for p in stems_paths:
-            base_inputs.extend(["-i", str(p)])
+            base_inputs.extend(_bg_input_args(p))
         chains, out_label, _ = _build_audio_mix_graph(
             vocal_idx=1,
             bg_inputs=(2, 3, 4),
@@ -759,7 +845,7 @@ def mix_and_render(
         audio_filter: Optional[str] = ";".join(chains)
         audio_map = ["-map", "0:v:0", "-map", out_label]
     elif bgm_path is not None:
-        base_inputs.extend(["-i", str(bgm_path)])
+        base_inputs.extend(_bg_input_args(bgm_path))
         chains, out_label, _ = _build_audio_mix_graph(
             vocal_idx=1,
             bg_inputs=(2,),
@@ -779,12 +865,18 @@ def mix_and_render(
         tmp_mp4 = render_dir / target_filename
         video_filters: List[str] = []
         if burn_subtitles != "none":
-            ass_path = write_ass_file(script, burn_subtitles, project_dir / "subtitles.ass")
+            ass_path = write_ass_file(
+                script,
+                burn_subtitles,
+                project_dir / "subtitles.ass",
+                range_start=eff_start if is_ranged else None,
+                range_end=eff_end if is_ranged else None,
+            )
             video_filters.append(_ass_filter_relative(ass_path, project_dir))
         if burn_watermark:
             video_filters.append(_build_drawtext_filter())
 
-        if not video_filters:
+        if not video_filters and not is_ranged:
             cmd = list(base_inputs)
             if audio_filter:
                 cmd.extend(["-filter_complex", audio_filter])
@@ -800,9 +892,13 @@ def mix_and_render(
                 if audio_filter:
                     cmd.extend(["-filter_complex", audio_filter])
                 cmd.extend(audio_map)
-                cmd.extend(["-vf", vf_expr])
+                if vf_expr:
+                    cmd.extend(["-vf", vf_expr])
                 cmd.extend(video_codec_args)
-                cmd.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", str(tmp_mp4)])
+                cmd.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"])
+                if is_ranged:
+                    cmd.append("-shortest")
+                cmd.append(str(tmp_mp4))
                 proc = _run_ffmpeg_cmd(cmd, cwd=project_dir)
                 if proc.returncode == 0:
                     break
@@ -811,7 +907,7 @@ def mix_and_render(
         if tmp_mp4.is_file():
             tmp_mp4.replace(output_mp4)
 
-    out_duration = probe_media_duration(output_mp4) or script.media.duration
+    out_duration = probe_media_duration(output_mp4) or clip_dur
     return f"/workspace/{script.project_id}/{target_filename}", out_duration
 
 
@@ -825,6 +921,8 @@ def export_project_deliverables(
     auto_fit_overflow: bool = False,
     output_filename: Optional[str] = None,
     output_dir: Optional[str] = None,
+    range_start: Optional[float] = None,
+    range_end: Optional[float] = None,
 ) -> Dict[str, Any]:
     """导出成片与可选外挂 ASS 字幕，并按需原子落盘至用户指定本机目录。"""
     target_dir = _resolve_export_dir(output_dir)
@@ -842,6 +940,8 @@ def export_project_deliverables(
         auto_ducking=auto_ducking,
         output_filename=output_filename,
         auto_fit_overflow=auto_fit_overflow,
+        range_start=range_start,
+        range_end=range_end,
     )
     workspace_output = config.resolve_media_path(output_url)
     saved_path = (
@@ -855,7 +955,16 @@ def export_project_deliverables(
     if export_ass_sidecar is not None:
         ass_name = f"{workspace_output.stem}.ass"
         workspace_ass = workspace_output.parent / ass_name
-        write_ass_file(script, export_ass_sidecar, workspace_ass)
+        eff_start, eff_end, is_ranged = _resolve_render_window(
+            script.media.duration, range_start, range_end,
+        )
+        write_ass_file(
+            script,
+            export_ass_sidecar,
+            workspace_ass,
+            range_start=eff_start if is_ranged else None,
+            range_end=eff_end if is_ranged else None,
+        )
         subtitle_url = f"/workspace/{script.project_id}/{ass_name}"
         copied_ass = (
             _copy_file_atomic(workspace_ass, target_dir, ass_name)

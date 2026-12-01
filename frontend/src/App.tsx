@@ -9,6 +9,7 @@ import { WelcomeCanvas } from "./components/layout/WelcomeCanvas";
 import { AssetBinPanel } from "./components/panels/AssetBinPanel";
 import { EditingRightPanel } from "./components/panels/EditingRightPanel";
 import { PipelineLogsPanel } from "./components/panels/NodeInspectorPanel";
+import { VirtualStage } from "./components/stage/VirtualStage";
 import { PipelineGraph } from "./components/workflow/PipelineGraph";
 import { useProjectStore } from "./store/useProjectStore";
 import { useWorkflowStore } from "./store/useWorkflowStore";
@@ -16,6 +17,7 @@ import { useWorkflowStore } from "./store/useWorkflowStore";
 export const App: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const isPlaying = useProjectStore((s) => s.isPlaying);
+  const previewMode = useProjectStore((s) => s.previewMode);
   const initWorkspace = useProjectStore((s) => s.initWorkspace);
   const stepSegment = useProjectStore((s) => s.stepSegment);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
@@ -168,7 +170,7 @@ export const App: React.FC = () => {
                 minSize={45}
                 maxSize={78}
                 className="h-full"
-                first={<VideoPreview />}
+                first={previewMode === "stage" ? <VirtualStage /> : <VideoPreview />}
                 second={<EditingRightPanel />}
               />
             }

@@ -238,6 +238,8 @@ def render_final_video(
     auto_fit_overflow: bool = False,
     output_filename: Optional[str] = None,
     output_dir: Optional[str] = None,
+    range_start: Optional[float] = None,
+    range_end: Optional[float] = None,
 ) -> Dict[str, Any]:
     """触发 pydub 拼轨与 FFmpeg 混音封装，输出成片路径并回写 script.json。"""
     with project_task_guard(project_id):
@@ -251,6 +253,8 @@ def render_final_video(
             auto_fit_overflow=auto_fit_overflow,
             output_filename=output_filename,
             output_dir=output_dir,
+            range_start=range_start,
+            range_end=range_end,
         )
         script.media.output_video = result["output_video"]
         save_project_script(script)

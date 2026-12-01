@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
-import { ApiError, type GpuDevice, fetchGpuStatus, renderVideo } from "../../services/api";
+import { type GpuDevice, fetchGpuStatus } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
 import { type WorkspacePreset, pipelineNodeHint, pipelineStartForNode } from "../../types/workflow";
@@ -49,8 +49,13 @@ export const TopMenuBar: React.FC = () => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
+  const exportRange = useProjectStore((s) => s.exportRange);
+  const previewMode = useProjectStore((s) => s.previewMode);
+  const setPreviewMode = useProjectStore((s) => s.setPreviewMode);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
+  const exportProjectVideo = useProjectStore((s) => s.exportProjectVideo);
 
   const workspacePreset = useWorkflowStore((s) => s.workspacePreset);
   const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
@@ -58,13 +63,14 @@ export const TopMenuBar: React.FC = () => {
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
-  const selectedTitle = useWorkflowStore((s) => s.nodes.find((node) => node.id === s.selectedNodeId)?.data.title);
+  const selectedTitle = useWorkflowStore(
+    (s) => s.nodes.find((node) => node.id === s.selectedNodeId)?.data.title,
+  );
   const startStep = pipelineStartForNode(selectedNodeId);
   const appendLog = useWorkflowStore((s) => s.appendLog);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
   const { data: gpuData } = useQuery({
     queryKey: ["gpu-status"],
     queryFn: ({ signal }) => fetchGpuStatus(signal),
@@ -119,68 +125,14 @@ export const TopMenuBar: React.FC = () => {
     if (!script || isExporting) {
       return;
     }
-    if (backendStatus === "offline") {
-      const msg = "离线模式：已记录导出配置";
-      setActionToast(msg);
-      appendLog("env_backend", msg, "warn");
-      window.setTimeout(() => setActionToast(null), 3000);
-      return;
-    }
-    setIsExporting(true);
-    setActionToast("导出中...");
-    try {
-      if (useProjectStore.getState().isDirty) {
-        await saveProjectScript();
-        const afterSave = useProjectStore.getState();
-        if (afterSave.backendStatus === "offline") {
-          const msg = "离线模式：已记录导出配置";
-          setActionToast(msg);
-          appendLog("env_backend", msg, "warn");
-          window.setTimeout(() => setActionToast(null), 3000);
-          return;
-        }
-        if (afterSave.error || afterSave.isDirty) {
-          const msg = afterSave.error ?? "请先保存修改";
-          setActionToast(msg);
-          appendLog("env_backend", msg, "error");
-          window.setTimeout(() => setActionToast(null), 3000);
-          return;
-        }
-      }
-      const res = await renderVideo(script.project_id, {
-        burn_watermark: pipelineConfig.burnWatermark,
-        burn_subtitles: pipelineConfig.burnSubtitles,
-      });
-      useProjectStore.setState((state) =>
-        state.script?.project_id === res.project_id
-          ? {
-              script: {
-                ...state.script,
-                media: { ...state.script.media, output_video: res.output_video },
-              },
-            }
-          : state,
-      );
-      setActionToast("已导出");
-      appendLog("env_backend", `导出成功: ${res.output_video}`, "success");
-    } catch (err) {
-      const isStub =
-        err instanceof ApiError &&
-        (err.status === 503 ||
-          err.status === 502 ||
-          err.status === 504 ||
-          err.isNotImplemented ||
-          err.isNetworkError);
-      const msg = isStub
-        ? "离线模式：已记录导出配置"
-        : err instanceof Error
-          ? err.message
-          : "导出失败";
-      setActionToast(msg);
-      appendLog("env_backend", msg, isStub ? "warn" : "error");
-    } finally {
-      setIsExporting(false);
-    }
+    setActionToast(exportRange ? "导出选区中..." : "导出中...");
+    const res = await exportProjectVideo({
+      range: exportRange,
+      burnWatermark: pipelineConfig.burnWatermark,
+      burnSubtitles: pipelineConfig.burnSubtitles,
+    });
+    setActionToast(res.ok ? (exportRange ? "已导出选区" : "已导出") : res.message);
+    appendLog("env_backend", res.message, res.ok ? "success" : res.simulated ? "warn" : "error");
     window.setTimeout(() => setActionToast(null), 3000);
   };
 
@@ -238,6 +190,20 @@ export const TopMenuBar: React.FC = () => {
         })}
       </nav>
 
+      <button
+        type="button"
+        onClick={() => setPreviewMode(previewMode === "stage" ? "video" : "stage")}
+        title={previewMode === "stage" ? "切换回视频预览" : "切换到虚拟舞台"}
+        className={`flex h-6 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors ${
+          previewMode === "stage"
+            ? "bg-[#333333] text-[#FFFFFF]"
+            : "bg-[#1a1a1a] text-secondary hover:text-primary"
+        }`}
+      >
+        <Clapperboard className="h-3.5 w-3.5" strokeWidth={1.5} />
+        <span>虚拟舞台</span>
+      </button>
+
       <div className="flex items-center gap-1.5">
         {actionToast && (
           <span className="flex h-6 max-w-48 truncate items-center rounded-[4px] bg-white/[0.06] px-2 text-[11px] text-primary">
@@ -290,7 +256,11 @@ export const TopMenuBar: React.FC = () => {
                 >
                   <Mic className="h-3.5 w-3.5 text-secondary" strokeWidth={1.5} />
                   <span>
-                    {isSynthesizing ? "配音中" : pendingCount > 0 ? `配音 (${pendingCount})` : "配音"}
+                    {isSynthesizing
+                      ? "配音中"
+                      : pendingCount > 0
+                        ? `配音 (${pendingCount})`
+                        : "配音"}
                   </span>
                 </button>
               )}
@@ -298,11 +268,15 @@ export const TopMenuBar: React.FC = () => {
                 type="button"
                 disabled={isExporting || isSynthesizing || isLoading || isPipelineRunning}
                 onClick={() => void handleExport()}
-                title="导出成片"
+                title={
+                  exportRange
+                    ? `导出选定区间 (${exportRange.start.toFixed(1)}s–${exportRange.end.toFixed(1)}s)`
+                    : "导出成片"
+                }
                 className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[4px] bg-[#3A6EA5] px-2.5 text-[12px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#467DB8] disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>{isExporting ? "导出中" : "导出"}</span>
+                <span>{isExporting ? "导出中" : exportRange ? "导出选区" : "导出"}</span>
               </button>
             </>
           )

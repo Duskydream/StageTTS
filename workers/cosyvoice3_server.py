@@ -53,6 +53,14 @@ def format_cosyvoice3_prompt(prompt_text: str) -> str:
     return f"You are a helpful assistant.<|endofprompt|>{cleaned}"
 
 
+def format_cosyvoice3_instruct(instruct_text: str) -> str:
+    """Format CosyVoice 3 instruct2 prompt with system prefix and trailing <|endofprompt|>."""
+    cleaned = (instruct_text or "").strip()
+    if "<|endofprompt|>" in cleaned:
+        return cleaned
+    return f"You are a helpful assistant. {cleaned}<|endofprompt|>"
+
+
 def _ensure_cosyvoice_import_paths(cosyvoice_root: Path) -> None:
     root_str = str(cosyvoice_root.resolve())
     matcha_str = str((cosyvoice_root / "third_party" / "Matcha-TTS").resolve())
@@ -73,14 +81,16 @@ def _patch_low_vram_model_loader() -> None:
         use_half = bool(getattr(self, "fp16", False)) and getattr(self.device, "type", "") == "cuda"
 
         def _load_component(module: Any, ckpt_path: str, half_precision: bool) -> None:
-            # Keep mmap state_dict alive while copying tensors straight to CUDA fp16 (avoids Windows mmap unmap & CPU commit).
+            # Cast on CPU before H2D transfer so large fp32 weights never allocate fp32+fp16 simultaneously on CUDA.
             state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True, mmap=True)
             gpu_state_dict: dict[str, Any] = {}
-            for key, tensor in state_dict.items():
+            for key in list(state_dict.keys()):
+                tensor = state_dict.pop(key)
                 if half_precision and tensor.is_floating_point():
-                    gpu_state_dict[key] = tensor.to(device=self.device).half()
+                    gpu_state_dict[key] = tensor.half().to(device=self.device)
                 else:
                     gpu_state_dict[key] = tensor.to(device=self.device)
+                del tensor
             del state_dict
             module.load_state_dict(gpu_state_dict, strict=True, assign=True)
             del gpu_state_dict
@@ -88,12 +98,17 @@ def _patch_low_vram_model_loader() -> None:
                 module.half()
             module.to(self.device).eval()
             gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
         _load_component(self.llm, llm_model, use_half)
         _load_component(self.flow, flow_model, use_half)
 
         raw_hift = torch.load(hift_model, map_location="cpu", weights_only=True, mmap=True)
-        hift_sd = {k.replace("generator.", ""): v.to(device=self.device) for k, v in raw_hift.items()}
+        hift_sd = {
+            k.replace("generator.", ""): raw_hift.pop(k).to(device=self.device)
+            for k in list(raw_hift.keys())
+        }
         del raw_hift
         self.hift.load_state_dict(hift_sd, strict=True, assign=True)
         del hift_sd
@@ -228,7 +243,7 @@ def create_app(model_dir: Path, cosyvoice_root: Path) -> FastAPI:
                 # speech tokens, so it is safe cross-lingually as well.
                 stream_iter = cv_model.inference_instruct2(
                     tts_text=text,
-                    instruct_text=instruct,
+                    instruct_text=format_cosyvoice3_instruct(instruct),
                     prompt_wav=str(ref_path),
                     stream=False,
                     speed=float(req.speed_factor),

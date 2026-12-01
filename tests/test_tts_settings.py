@@ -103,6 +103,12 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
         )
         already = "You are a helpful assistant.<|endofprompt|>原句"
         self.assertEqual(cosyvoice3_server.format_cosyvoice3_prompt(already), already)
+        self.assertEqual(
+            cosyvoice3_server.format_cosyvoice3_instruct("用开心、愉悦的语气说这句话。"),
+            "You are a helpful assistant. 用开心、愉悦的语气说这句话。<|endofprompt|>",
+        )
+        already_instruct = "You are a helpful assistant. 用开心语气<|endofprompt|>"
+        self.assertEqual(cosyvoice3_server.format_cosyvoice3_instruct(already_instruct), already_instruct)
 
         spec = task_runner._build_tts_launch_spec("cosyvoice3", "127.0.0.1", 9881)
         self.assertIsNotNone(spec)

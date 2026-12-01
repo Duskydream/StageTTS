@@ -47,6 +47,7 @@ function defaultFilename(projectId: string, isAudioOnly: boolean): string {
 export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExportSuccess }) => {
   const script = useProjectStore((s) => s.script);
   const backendStatus = useProjectStore((s) => s.backendStatus);
+  const exportRange = useProjectStore((s) => s.exportRange);
   const isDirty = useProjectStore((s) => s.isDirty);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
@@ -66,6 +67,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const [sidecar, setSidecar] = useState<SidecarOption>("none");
   const [dirOptions, setDirOptions] = useState<ExportDirsResponse | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [useExportRange, setUseExportRange] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<RenderResponse | null>(null);
   const [exportStamp, setExportStamp] = useState<number>(0);
@@ -77,8 +79,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
     setIsPlaying(false);
     setErrorMsg(null);
     setResult(null);
+    setUseExportRange(Boolean(exportRange));
     setFilename(defaultFilename(projectId, Boolean(isAudioOnly)));
-  }, [open, projectId, isAudioOnly, setIsPlaying]);
+  }, [open, projectId, isAudioOnly, exportRange, setIsPlaying]);
 
   useEffect(() => {
     if (!open || !projectId || backendStatus !== "online") {
@@ -191,6 +194,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
         auto_ducking: autoDucking,
         output_filename: filename.trim() || null,
         output_dir: outputDir.trim() || null,
+        range_start: useExportRange && exportRange ? exportRange.start : null,
+        range_end: useExportRange && exportRange ? exportRange.end : null,
       });
       useProjectStore.setState((state) =>
         state.script?.project_id === res.project_id
@@ -275,6 +280,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
               1 · 输出文件与保存位置
             </div>
+            {exportRange && (
+              <div className="space-y-1">
+                <span className="block text-[11px] text-secondary">导出时间范围</span>
+                <div className="grid h-7 grid-cols-2 gap-0.5 rounded-[4px] bg-[#181818] p-0.5">
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setUseExportRange(true)}
+                    className={`rounded-[3px] font-mono text-[11px] transition-colors ${
+                      useExportRange
+                        ? "bg-[#333333] font-medium text-[#FFFFFF]"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    选中区间 ({exportRange.start.toFixed(1)}s–{exportRange.end.toFixed(1)}s)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setUseExportRange(false)}
+                    className={`rounded-[3px] text-[11px] transition-colors ${
+                      !useExportRange
+                        ? "bg-[#333333] font-medium text-[#FFFFFF]"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    导出全片
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="space-y-1">
               <label htmlFor="export-filename" className="block text-[11px] text-secondary">
                 输出文件名

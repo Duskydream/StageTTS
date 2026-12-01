@@ -21,6 +21,10 @@ const backendTarget = resolveBackendTarget();
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    // pixi 只能有一份，否则插件和应用的 Ticker 不是同一个，模型不会更新
+    dedupe: ["pixi.js"],
+  },
   server: {
     port: 5173,
     proxy: {

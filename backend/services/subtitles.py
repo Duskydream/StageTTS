@@ -80,10 +80,16 @@ def _pick_ass_font_name() -> str:
 def generate_ass_subtitles(
     script: ProjectScript,
     layout: SubtitleLayout = "target",
+    *,
+    range_start: float | None = None,
+    range_end: float | None = None,
 ) -> str:
-    """根据 ProjectScript 生成标准 ASS v4+ 字幕文本。"""
+    """根据 ProjectScript 生成标准 ASS v4+ 字幕文本（可选按导出区间裁剪并重置时间零点）。"""
     font_name = _pick_ass_font_name()
     title = (script.project_id or "StageTTS").replace("\n", " ").strip()
+    clip_start = max(0.0, float(range_start or 0.0)) if (range_start is not None or range_end is not None) else 0.0
+    clip_end = float(range_end) if range_end is not None else None
+    is_ranged = range_start is not None or range_end is not None
 
     header = [
         "[Script Info]",
@@ -122,6 +128,16 @@ def generate_ass_subtitles(
 
         start_sec = max(0.0, float(seg.start))
         end_sec = max(start_sec + 0.05, float(seg.end))
+        if is_ranged:
+            if end_sec <= clip_start + 0.01:
+                continue
+            if clip_end is not None and start_sec >= clip_end - 0.01:
+                continue
+            rel_start = max(0.0, start_sec - clip_start)
+            rel_end = (min(clip_end, end_sec) if clip_end is not None else end_sec) - clip_start
+            if rel_end <= rel_start + 0.02:
+                continue
+            start_sec, end_sec = rel_start, rel_end
         start_ts = _format_ass_time(start_sec)
         end_ts = _format_ass_time(end_sec)
 
@@ -148,8 +164,19 @@ def write_ass_file(
     script: ProjectScript,
     layout: SubtitleLayout,
     dest_path: Path,
+    *,
+    range_start: float | None = None,
+    range_end: float | None = None,
 ) -> Path:
     """将生成的 ASS 字幕以 UTF-8 BOM 编码写入目标路径。"""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    dest_path.write_text(generate_ass_subtitles(script, layout=layout), encoding="utf-8-sig")
+    dest_path.write_text(
+        generate_ass_subtitles(
+            script,
+            layout=layout,
+            range_start=range_start,
+            range_end=range_end,
+        ),
+        encoding="utf-8-sig",
+    )
     return dest_path

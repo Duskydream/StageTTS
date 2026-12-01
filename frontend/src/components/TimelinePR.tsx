@@ -43,6 +43,7 @@ export const TimelinePR: React.FC = () => {
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const currentTime = useProjectStore((s) => s.currentTime);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
+  const exportRange = useProjectStore((s) => s.exportRange);
   const isPlaying = useProjectStore((s) => s.isPlaying);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
   const trackStates = useProjectStore((s) => s.trackStates);
@@ -741,6 +742,15 @@ export const TimelinePR: React.FC = () => {
                   width: `${Math.max(2, (dubbingRange.end - dubbingRange.start) * timelineZoom)}px`,
                 }}
                 className="pointer-events-none absolute bottom-0 top-6 z-[5] border-x border-[#4FA882]/45 bg-[#4FA882]/[0.07]"
+              />
+            )}
+            {exportRange && (
+              <div
+                style={{
+                  left: `${exportRange.start * timelineZoom}px`,
+                  width: `${Math.max(2, (exportRange.end - exportRange.start) * timelineZoom)}px`,
+                }}
+                className="pointer-events-none absolute bottom-0 top-6 z-[6] border-x border-[#6094C6]/65 bg-[#3A6EA5]/[0.10]"
               />
             )}
 
