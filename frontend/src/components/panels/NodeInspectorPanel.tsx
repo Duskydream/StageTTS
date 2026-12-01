@@ -11,6 +11,8 @@ const STAGE_LABELS: Record<string, string> = {
   qa: "质检",
   segment: "切分",
   export: "导出",
+  verify: "校验",
+  analyze: "分析",
   system: "系统",
 };
 
@@ -28,6 +30,7 @@ const LEVEL_CLASS: Record<string, string> = {
 export const PipelineLogsPanel: React.FC = () => {
   const pipelineLogs = useWorkflowStore((s) => s.pipelineLogs);
   const runningStage = useWorkflowStore((s) => s.activityRunningStage);
+  const activityProjectId = useWorkflowStore((s) => s.activityProjectId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
   const copiedTimerRef = useRef<number | null>(null);
@@ -42,6 +45,11 @@ export const PipelineLogsPanel: React.FC = () => {
     };
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 切换项目时重新贴底跟踪新项目日志
+  useEffect(() => {
+    pinnedToBottomRef.current = true;
+  }, [activityProjectId]);
+
   const displayedLogs = useMemo(
     () =>
       onlyIssues
@@ -51,14 +59,14 @@ export const PipelineLogsPanel: React.FC = () => {
   );
   const lastLogId = displayedLogs[displayedLogs.length - 1]?.id ?? null;
 
-  // 新日志到达且当前贴近底部时自动滚底（依赖 lastLogId，避免满 400 条后 length 不变导致失效）
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 仅在最新日志条目变化时触发自动滚底
+  // 新日志到达、过滤切换或切项目且贴近底部时自动滚底（依赖 lastLogId，避免满 400 条后 length 不变失效）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 仅在最新日志条目、筛选条件或项目变化时滚底
   useEffect(() => {
     const node = scrollRef.current;
     if (node && pinnedToBottomRef.current) {
       node.scrollTop = node.scrollHeight;
     }
-  }, [lastLogId]);
+  }, [lastLogId, onlyIssues, activityProjectId]);
 
   const handleScroll = () => {
     const node = scrollRef.current;

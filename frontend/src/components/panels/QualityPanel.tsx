@@ -86,6 +86,7 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const setScript = useProjectStore((s) => s.setScript);
   const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
@@ -95,16 +96,18 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
   const [metrics, setMetrics] = useState<ProjectMetricsResponse | null>(null);
   const loadReqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const jumpToMatching = (
     filter: SegmentFilterMode,
     predicate: (seg: ProjectScript["segments"][number]) => boolean,
+    fallbackPredicate?: (seg: ProjectScript["segments"][number]) => boolean,
   ) => {
-    setSegmentFilter(filter);
-    const target = [...script.segments]
-      .sort((a, b) => a.start - b.start || a.id - b.id)
-      .find(predicate);
+    const sorted = [...script.segments].sort((a, b) => a.start - b.start || a.id - b.id);
+    const target =
+      sorted.find(predicate) ?? (fallbackPredicate ? sorted.find(fallbackPredicate) : undefined);
     if (target) {
+      setSegmentFilter(filter);
       focusSegment(target.id);
     }
   };
@@ -113,7 +116,9 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       loadReqRef.current += 1;
     };
   }, []);
@@ -161,8 +166,12 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
         if (afterSave.script?.project_id !== targetProjectId) {
           return;
         }
+        if (afterSave.backendStatus !== "online") {
+          if (mountedRef.current) setNote("后端已离线，无法执行质检");
+          return;
+        }
         if (afterSave.error || afterSave.isDirty) {
-          setNote(afterSave.error ?? "请先保存当前修改后再执行质检");
+          if (mountedRef.current) setNote(afterSave.error ?? "请先保存当前修改后再执行质检");
           return;
         }
       }
@@ -175,17 +184,23 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
         (res.synthesized_ids.length
           ? `质检完成，重合成 ${res.synthesized_ids.length} 句`
           : "质检完成，无需修改");
-      setNote(summary.length > 160 ? `${summary.slice(0, 160)}…` : summary);
       // 质检响应自带最新剧本（可能已改写/重合成），刷新音频缓存版本并落到 store 再刷新指标
       if (res.synthesized_ids.length > 0) {
         bumpAudioVersion(res.synthesized_ids);
       }
-      setScript(res.script as unknown as ProjectScript);
-      await load();
+      setScript(res.script);
+      if (mountedRef.current) {
+        setNote(summary.length > 160 ? `${summary.slice(0, 160)}…` : summary);
+        await load();
+      }
     } catch (err) {
-      setNote(err instanceof Error ? err.message : "质检失败");
+      if (mountedRef.current) {
+        setNote(err instanceof Error ? err.message : "质检失败");
+      }
     } finally {
-      setQaRunning(false);
+      if (mountedRef.current) {
+        setQaRunning(false);
+      }
     }
   };
 
@@ -306,7 +321,21 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
           tone={(num(durationFit, "underflow_count") ?? 0) > 0 ? "warn" : undefined}
           onClick={
             (num(durationFit, "underflow_count") ?? 0) > 0
-              ? () => jumpToMatching("issue", (seg) => isSegmentTooShort(seg))
+              ? () =>
+                  jumpToMatching(
+                    "issue",
+                    (seg) => {
+                      const slot = seg.end - seg.start;
+                      return (
+                        !seg.keep_original &&
+                        seg.actual_duration != null &&
+                        slot >= 1.0 &&
+                        seg.actual_duration / slot < 0.74 &&
+                        slot - seg.actual_duration >= 1.15
+                      );
+                    },
+                    (seg) => !seg.keep_original && isSegmentTooShort(seg),
+                  )
               : undefined
           }
         />
@@ -351,16 +380,6 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
           label="异常句"
           value={anomalies === null ? "—" : String(anomalies)}
           tone={anomalies === null ? undefined : anomalies === 0 ? "ok" : "bad"}
-          onClick={
-            (anomalies ?? 0) > 0
-              ? () =>
-                  jumpToMatching(
-                    "issue",
-                    (seg) =>
-                      seg.status === "error" || isSegmentOverflow(seg) || isSegmentTooShort(seg),
-                  )
-              : undefined
-          }
         />
         <Row
           label="内部静音 p50 / max"
@@ -424,6 +443,7 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
             qaRunning ||
             isLoading ||
             isSynthesizing ||
+            isExporting ||
             isPipelineRunning ||
             Boolean(activityRunningStage) ||
             backendStatus !== "online"

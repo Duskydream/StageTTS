@@ -1,5 +1,5 @@
 import { ShieldCheck, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { LIVE2D_MODELS } from "../../lib/live2dModels";
 import {
   type SpeakerVerifyResponse,
@@ -378,6 +378,8 @@ function VoicePresetLibrary({
   );
 }
 
+const handledFinetuneJobIds = new Set<string>();
+
 function SpeakerEditor({
   script,
   speaker,
@@ -396,16 +398,12 @@ function SpeakerEditor({
   const [selected, setSelected] = useState<number[]>([]);
   const [matchingRefs, setMatchingRefs] = useState(false);
   const [matchMsg, setMatchMsg] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [verifyMsg, setVerifyMsg] = useState("");
-  const [verifyResult, setVerifyResult] = useState<SpeakerVerifyResponse | null>(null);
   const [allowUnreviewed, setAllowUnreviewed] = useState(false);
   const [presetName, setPresetName] = useState("");
   const [startingFinetune, setStartingFinetune] = useState(false);
   const [finetuneMsg, setFinetuneMsg] = useState("");
   const [finetuneStatus, setFinetuneStatus] = useState<FinetuneJobStatus | null>(null);
   const [presetRefreshKey, setPresetRefreshKey] = useState(0);
-  const handledCompletionRef = useRef<string | null>(null);
 
   const segments = script.segments.filter((seg) => seg.speaker === speaker);
   const ids = segments.filter((seg) => selected.includes(seg.id)).map((seg) => seg.id);
@@ -447,17 +445,32 @@ function SpeakerEditor({
         const status = await fetchFinetuneStatus(script.project_id, speaker);
         if (cancelled) return;
         setFinetuneStatus(status);
+        const completionKey = status.job_id
+          ? `${script.project_id}:${speaker}:${status.job_id}`
+          : "";
         if (
           status.stage === "completed" &&
-          status.job_id &&
-          handledCompletionRef.current !== status.job_id
+          completionKey &&
+          !handledFinetuneJobIds.has(completionKey)
         ) {
-          handledCompletionRef.current = status.job_id;
+          handledFinetuneJobIds.add(completionKey);
           const latest = await fetchProjectScript(script.project_id);
-          if (!cancelled && useProjectStore.getState().script?.project_id === script.project_id) {
-            setScript(latest);
+          const currentState = useProjectStore.getState();
+          if (!cancelled && currentState.script?.project_id === script.project_id) {
+            if (currentState.isDirty) {
+              const updatedChar = latest.characters[speaker];
+              if (updatedChar) {
+                updateCharacter(speaker, {
+                  gpt_weights: updatedChar.gpt_weights,
+                  sovits_weights: updatedChar.sovits_weights,
+                });
+              }
+              setFinetuneMsg("微调完成（已绑定权重，保留未保存修改）");
+            } else {
+              setScript(latest);
+              setFinetuneMsg("微调完成");
+            }
             setPresetRefreshKey((prev) => prev + 1);
-            setFinetuneMsg("微调完成");
           }
         }
       } catch {
@@ -475,7 +488,7 @@ function SpeakerEditor({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [finetuneStatus?.active, script.project_id, setScript, speaker]);
+  }, [finetuneStatus?.active, script.project_id, setScript, speaker, updateCharacter]);
 
   const handleAutoMatchEmotionRefs = async () => {
     const targetProjectId = script.project_id;
@@ -511,7 +524,6 @@ function SpeakerEditor({
         bind_to_character: true,
         save_as_preset: true,
       });
-      handledCompletionRef.current = null;
       setFinetuneStatus(status);
     } catch (err) {
       setFinetuneMsg(err instanceof Error ? err.message : "启动失败");
@@ -583,6 +595,12 @@ function SpeakerEditor({
           }}
         >
           <option value="">不设置（用默认模型）</option>
+          {character.avatar?.model_url &&
+            !LIVE2D_MODELS.some((model) => model.url === character.avatar?.model_url) && (
+              <option value={character.avatar.model_url}>
+                自定义模型（{character.avatar.model_url.split("/").slice(-2).join("/")}）
+              </option>
+            )}
           {LIVE2D_MODELS.map((model) => (
             <option key={model.url} value={model.url}>
               {model.label}
@@ -627,163 +645,6 @@ function SpeakerEditor({
           </button>
           {matchMsg && <span className="truncate text-[10px] text-secondary">{matchMsg}</span>}
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            className={`flex items-center gap-1 ${button}`}
-            type="button"
-            title="用捆绑声纹模型复核说话人归属与参考音纯度，低置信片段标待校对"
-            disabled={busy || verifying}
-            onClick={async () => {
-              const targetProjectId = script.project_id;
-              setVerifying(true);
-              setVerifyMsg("");
-              setVerifyResult(null);
-              try {
-                await flushDirtyIfNeeded();
-                const res = await verifySpeakers(targetProjectId);
-                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
-                if (res.script) setScript(res.script);
-                setVerifyResult(res);
-                const suspicious = (res.segments ?? []).filter((s) => s.suspicious).length;
-                const badRefs = (res.references ?? []).filter((r) => r.suspicious).length;
-                const merges = res.merge_candidates?.length ?? 0;
-                setVerifyMsg(
-                  res.status === "ok"
-                    ? `校验完成：${suspicious} 句存疑、${badRefs} 条参考不纯${merges ? `、${merges} 组建议合并` : ""}`
-                    : (res.errors?.[0] ?? "无法校验"),
-                );
-              } catch (err) {
-                setVerifyMsg(err instanceof Error ? err.message : "校验失败");
-              } finally {
-                setVerifying(false);
-              }
-            }}
-          >
-            <ShieldCheck className="h-3 w-3" strokeWidth={1.6} />
-            <span>{verifying ? "校验中…" : "声纹校验"}</span>
-          </button>
-          <button
-            className={`flex items-center gap-1 ${button}`}
-            type="button"
-            title="刷新声学/情绪分析缓存（含已配置的本地情绪模型）"
-            disabled={busy || verifying}
-            onClick={async () => {
-              const targetProjectId = script.project_id;
-              setVerifying(true);
-              setVerifyMsg("");
-              try {
-                await flushDirtyIfNeeded();
-                const res = await reanalyzeAcoustics(targetProjectId);
-                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
-                setVerifyMsg(
-                  `已分析 ${res.analyzed_segments} 句${res.ser_active ? "（情绪模型生效）" : "（情绪模型未启用）"}`,
-                );
-              } catch (err) {
-                if (useProjectStore.getState().script?.project_id === targetProjectId) {
-                  setVerifyMsg(err instanceof Error ? err.message : "分析失败");
-                }
-              } finally {
-                setVerifying(false);
-              }
-            }}
-          >
-            <span>重析声学</span>
-          </button>
-          {verifyMsg && (
-            <span className="truncate text-[10px] text-secondary" title={verifyMsg}>
-              {verifyMsg}
-            </span>
-          )}
-        </div>
-        {verifyResult &&
-          ((verifyResult.merge_candidates?.length ?? 0) > 0 ||
-            (verifyResult.segments ?? []).some((s) => s.suspicious)) && (
-            <div className="space-y-1.5 rounded-[4px] border border-white/[0.08] bg-[#181818] p-2 text-[10px]">
-              {(verifyResult.merge_candidates ?? [])
-                .filter(
-                  (pair) =>
-                    pair.length >= 2 && script.characters[pair[0]] && script.characters[pair[1]],
-                )
-                .map((pair) => {
-                  const [keepSpk, dropSpk] = pair;
-                  const keepName = script.characters[keepSpk]?.display_name || keepSpk;
-                  const dropName = script.characters[dropSpk]?.display_name || dropSpk;
-                  return (
-                    <div
-                      key={`${keepSpk}-${dropSpk}`}
-                      className="flex items-center justify-between gap-1.5"
-                    >
-                      <span
-                        className="truncate text-status-warning"
-                        title={`建议将 ${dropName} 合并至 ${keepName}`}
-                      >
-                        建议合并：{dropName} → {keepName}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          const ok = await confirmAction({
-                            title: "合并相似声纹角色？",
-                            message: `将角色「${dropName}」的全部台词合并到「${keepName}」并移除前者。`,
-                            confirmLabel: "合并角色",
-                          });
-                          if (ok) mergeCharacters(dropSpk, keepSpk);
-                        }}
-                        className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
-                      >
-                        合并
-                      </button>
-                    </div>
-                  );
-                })}
-              {(verifyResult.segments ?? [])
-                .filter((s) => s.suspicious)
-                .slice(0, 8)
-                .map((item) => {
-                  const liveSeg = script.segments.find((s) => s.id === item.segment_id);
-                  const alreadyReassigned = liveSeg?.speaker === item.best_speaker;
-                  const targetName =
-                    script.characters[item.best_speaker]?.display_name || item.best_speaker;
-                  return (
-                    <div
-                      key={item.segment_id}
-                      className="flex items-center justify-between gap-1 text-secondary"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => focusSegment(item.segment_id)}
-                        className="min-w-0 flex-1 truncate text-left hover:text-primary"
-                        title={`定位到 #${item.segment_id}（置信差 ${item.margin.toFixed(2)}）`}
-                      >
-                        <span className="font-mono text-status-warning">#{item.segment_id}</span>{" "}
-                        疑似 {targetName}
-                      </button>
-                      {script.characters[item.best_speaker] &&
-                        item.best_speaker !== item.speaker &&
-                        (alreadyReassigned ? (
-                          <span className="shrink-0 font-mono text-[10px] text-status-ready">
-                            已改派
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              batchUpdateSegments([
-                                { id: item.segment_id, speaker: item.best_speaker },
-                              ])
-                            }
-                            className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
-                          >
-                            改派
-                          </button>
-                        ))}
-                    </div>
-                  );
-                })}
-            </div>
-          )}
         <select
           className={field}
           aria-label="参考音情绪"
@@ -993,8 +854,18 @@ function SpeakerEditor({
           <button
             className={button}
             type="button"
-            disabled={!destination || destination === speaker}
-            onClick={() => mergeCharacters(speaker, destination)}
+            disabled={busy || !destination || destination === speaker}
+            onClick={async () => {
+              const sourceName = character.display_name || speaker;
+              const destName = script.characters[destination]?.display_name || destination;
+              const ok = await confirmAction({
+                title: "合并角色？",
+                message: `将角色「${sourceName}」的全部台词合并到「${destName}」并移除前者（可通过 Ctrl+Z 撤销）。`,
+                confirmLabel: "合并角色",
+                tone: "danger",
+              });
+              if (ok) mergeCharacters(speaker, destination);
+            }}
           >
             合并角色
           </button>
@@ -1007,11 +878,44 @@ function SpeakerEditor({
 export function CharacterPanel({ script }: { script: ProjectScript }) {
   const [speakerKey, setSpeakerKey] = useState("");
   const [name, setName] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState("");
+  const [verifyResult, setVerifyResult] = useState<SpeakerVerifyResponse | null>(null);
   const addCharacter = useProjectStore((s) => s.addCharacter);
+  const setScript = useProjectStore((s) => s.setScript);
+  const mergeCharacters = useProjectStore((s) => s.mergeCharacters);
+  const batchUpdateSegments = useProjectStore((s) => s.batchUpdateSegmentsLocal);
+  const focusSegment = useProjectStore((s) => s.focusSegment);
   const offline = useProjectStore((s) => s.backendStatus !== "online");
-  const isLoading = useProjectStore((s) => s.isLoading || s.isSynthesizing);
+  const isLoading = useProjectStore((s) => s.isLoading || s.isSynthesizing || s.isExporting);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const speaker = script.characters[speakerKey] ? speakerKey : Object.keys(script.characters)[0];
+  const panelBusy = offline || isLoading || pipelineRunning;
+
+  const flushProjectDirtyIfNeeded = async () => {
+    const state = useProjectStore.getState();
+    if (state.isDirty) await state.saveProjectScript();
+    const saved = useProjectStore.getState();
+    if (saved.script?.project_id !== script.project_id) throw new Error("项目已切换");
+    if (saved.error || saved.isDirty || saved.backendStatus !== "online") {
+      throw new Error(saved.error ?? "请先保存");
+    }
+  };
+
+  const validMerges = useMemo(
+    () =>
+      (verifyResult?.merge_candidates ?? []).filter(
+        (pair) => pair.length >= 2 && script.characters[pair[0]] && script.characters[pair[1]],
+      ),
+    [script.characters, verifyResult],
+  );
+  const suspiciousSegments = useMemo(() => {
+    if (!verifyResult?.segments?.length) return [];
+    const segById = new Map(script.segments.map((seg) => [seg.id, seg]));
+    return verifyResult.segments
+      .filter((item) => item.suspicious && segById.has(item.segment_id))
+      .map((item) => ({ item, liveSeg: segById.get(item.segment_id) }));
+  }, [script.segments, verifyResult]);
 
   return (
     <fieldset
@@ -1040,6 +944,162 @@ export function CharacterPanel({ script }: { script: ProjectScript }) {
           +
         </button>
       </form>
+
+      {/* 项目级声纹校验与声学分析（独立于角色切换，避免切换角色或自合并时丢失报告） */}
+      <div className="space-y-1.5 border-b border-white/[0.08] pb-2 text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <button
+            className={`flex items-center gap-1 ${button}`}
+            type="button"
+            title="用捆绑声纹模型复核说话人归属与参考音纯度，低置信片段标待校对"
+            disabled={panelBusy || verifying}
+            onClick={async () => {
+              const targetProjectId = script.project_id;
+              setVerifying(true);
+              setVerifyMsg("");
+              setVerifyResult(null);
+              try {
+                await flushProjectDirtyIfNeeded();
+                const res = await verifySpeakers(targetProjectId);
+                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
+                if (res.script) setScript(res.script);
+                setVerifyResult(res);
+                const suspicious = (res.segments ?? []).filter((s) => s.suspicious).length;
+                const badRefs = (res.references ?? []).filter((r) => r.suspicious).length;
+                const merges = res.merge_candidates?.length ?? 0;
+                setVerifyMsg(
+                  res.status === "ok"
+                    ? `校验完成：${suspicious} 句存疑、${badRefs} 条参考不纯${merges ? `、${merges} 组建议合并` : ""}`
+                    : (res.errors?.[0] ?? "无法校验"),
+                );
+              } catch (err) {
+                if (useProjectStore.getState().script?.project_id === targetProjectId) {
+                  setVerifyMsg(err instanceof Error ? err.message : "校验失败");
+                }
+              } finally {
+                setVerifying(false);
+              }
+            }}
+          >
+            <ShieldCheck className="h-3 w-3" strokeWidth={1.6} />
+            <span>{verifying ? "校验中…" : "声纹校验"}</span>
+          </button>
+          <button
+            className={`flex items-center gap-1 ${button}`}
+            type="button"
+            title="刷新声学/情绪分析缓存（含已配置的本地情绪模型）"
+            disabled={panelBusy || verifying}
+            onClick={async () => {
+              const targetProjectId = script.project_id;
+              setVerifying(true);
+              setVerifyMsg("");
+              try {
+                await flushProjectDirtyIfNeeded();
+                const res = await reanalyzeAcoustics(targetProjectId);
+                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
+                setVerifyMsg(
+                  `已分析 ${res.analyzed_segments} 句${res.ser_active ? "（情绪模型生效）" : "（情绪模型未启用）"}`,
+                );
+              } catch (err) {
+                if (useProjectStore.getState().script?.project_id === targetProjectId) {
+                  setVerifyMsg(err instanceof Error ? err.message : "分析失败");
+                }
+              } finally {
+                setVerifying(false);
+              }
+            }}
+          >
+            <span>重析声学</span>
+          </button>
+        </div>
+        {verifyMsg && (
+          <div className="truncate text-[10px] text-secondary" title={verifyMsg}>
+            {verifyMsg}
+          </div>
+        )}
+        {(validMerges.length > 0 || suspiciousSegments.length > 0) && (
+          <div className="space-y-1.5 rounded-[4px] border border-white/[0.08] bg-[#181818] p-2 text-[10px]">
+            {validMerges.map((pair) => {
+              const [keepSpk, dropSpk] = pair;
+              const keepName = script.characters[keepSpk]?.display_name || keepSpk;
+              const dropName = script.characters[dropSpk]?.display_name || dropSpk;
+              return (
+                <div
+                  key={`${keepSpk}-${dropSpk}`}
+                  className="flex items-center justify-between gap-1.5"
+                >
+                  <span
+                    className="truncate text-status-warning"
+                    title={`建议将 ${dropName} 合并至 ${keepName}`}
+                  >
+                    建议合并：{dropName} → {keepName}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={panelBusy}
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "合并相似声纹角色？",
+                        message: `将角色「${dropName}」的全部台词合并到「${keepName}」并移除前者。`,
+                        confirmLabel: "合并角色",
+                      });
+                      if (ok) mergeCharacters(dropSpk, keepSpk);
+                    }}
+                    className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
+                  >
+                    合并
+                  </button>
+                </div>
+              );
+            })}
+            {suspiciousSegments.slice(0, 8).map(({ item, liveSeg }) => {
+              const alreadyReassigned = liveSeg?.speaker === item.best_speaker;
+              const targetName =
+                script.characters[item.best_speaker]?.display_name || item.best_speaker;
+              return (
+                <div
+                  key={item.segment_id}
+                  className="flex items-center justify-between gap-1 text-secondary"
+                >
+                  <button
+                    type="button"
+                    onClick={() => focusSegment(item.segment_id)}
+                    className="min-w-0 flex-1 truncate text-left hover:text-primary"
+                    title={`定位到 #${item.segment_id}（置信差 ${item.margin.toFixed(2)}）`}
+                  >
+                    <span className="font-mono text-status-warning">#{item.segment_id}</span> 疑似{" "}
+                    {targetName}
+                  </button>
+                  {script.characters[item.best_speaker] &&
+                    item.best_speaker !== item.speaker &&
+                    (alreadyReassigned ? (
+                      <span className="shrink-0 font-mono text-[10px] text-status-ready">
+                        已改派
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={panelBusy}
+                        onClick={() =>
+                          batchUpdateSegments([{ id: item.segment_id, speaker: item.best_speaker }])
+                        }
+                        className="shrink-0 rounded-[3px] bg-[#2C2C2C] px-1.5 py-0.5 text-primary hover:bg-[#3A3A3A] disabled:opacity-40"
+                      >
+                        改派
+                      </button>
+                    ))}
+                </div>
+              );
+            })}
+            {suspiciousSegments.length > 8 && (
+              <div className="text-[10px] text-muted">
+                另有 {suspiciousSegments.length - 8} 句存疑，请结合「待校对」筛选查看
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {speaker && (
         <>
           <select
@@ -1054,12 +1114,7 @@ export function CharacterPanel({ script }: { script: ProjectScript }) {
               </option>
             ))}
           </select>
-          <SpeakerEditor
-            key={speaker}
-            script={script}
-            speaker={speaker}
-            busy={offline || isLoading || pipelineRunning}
-          />
+          <SpeakerEditor key={speaker} script={script} speaker={speaker} busy={panelBusy} />
         </>
       )}
     </fieldset>

@@ -33,6 +33,7 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const importMediaFile = useProjectStore((s) => s.importMediaFile);
   const updateTranslationSettings = useProjectStore((s) => s.updateTranslationSettings);
   const updateBgmVolume = useProjectStore((s) => s.updateBgmVolume);
@@ -60,7 +61,7 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const disabled = isPipelineRunning || isLoading || isSynthesizing;
+  const disabled = isPipelineRunning || isLoading || isSynthesizing || isExporting;
   const chip =
     "rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary";
   const selectCls =

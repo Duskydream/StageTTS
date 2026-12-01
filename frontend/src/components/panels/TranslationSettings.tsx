@@ -12,7 +12,7 @@ export function TranslationSettings({ script }: { script: ProjectScript }) {
   const updateSettings = useProjectStore((s) => s.updateTranslationSettings);
   const retranslate = useProjectStore((s) => s.retranslate);
   const offline = useProjectStore((s) => s.backendStatus !== "online");
-  const busy = useProjectStore((s) => s.isLoading || s.isSynthesizing);
+  const busy = useProjectStore((s) => s.isLoading || s.isSynthesizing || s.isExporting);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const [sourceLang, setSourceLang] = useState("");
   const [terms, setTerms] = useState("");
@@ -75,6 +75,7 @@ export function TranslationSettings({ script }: { script: ProjectScript }) {
           rows={3}
           aria-label="术语表"
           placeholder="术语表：每行 原词 = 译词"
+          disabled={busy || pipelineRunning}
           value={terms}
           onChange={(e) => setTerms(e.target.value)}
         />

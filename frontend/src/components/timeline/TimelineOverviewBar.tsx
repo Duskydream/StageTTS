@@ -47,10 +47,12 @@ const OverviewSegments: React.FC<{
 
 OverviewSegments.displayName = "OverviewSegments";
 
+const CANVAS_PADDING_LEFT_PX = 10;
+
 interface TimelineOverviewBarProps {
   script: ProjectScript;
   timelineDuration: number;
-  trackWidthPx: number;
+  timelineZoom: number;
   viewportLeftPx: number;
   viewportWidthPx: number;
   scrollContainerRef: React.RefObject<HTMLDivElement>;
@@ -63,7 +65,7 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
   ({
     script,
     timelineDuration,
-    trackWidthPx,
+    timelineZoom,
     viewportLeftPx,
     viewportWidthPx,
     scrollContainerRef,
@@ -80,12 +82,13 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
       };
     }, []);
 
-    const viewLeftPct =
-      trackWidthPx > 0 ? Math.max(0, Math.min(100, (viewportLeftPx / trackWidthPx) * 100)) : 0;
-    const viewWidthPct =
-      trackWidthPx > 0
-        ? Math.max(4, Math.min(100 - viewLeftPct, (viewportWidthPx / trackWidthPx) * 100))
-        : 100;
+    const contentWidthPx = Math.max(1, timelineDuration * timelineZoom);
+    const viewWidthPct = Math.max(4, Math.min(100, (viewportWidthPx / contentWidthPx) * 100));
+    const rawLeftPct = Math.max(
+      0,
+      ((viewportLeftPx - CANVAS_PADDING_LEFT_PX) / contentWidthPx) * 100,
+    );
+    const viewLeftPct = Math.min(100 - viewWidthPct, rawLeftPct);
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return;
@@ -99,7 +102,7 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
         const rect = bar.getBoundingClientRect();
         if (rect.width <= 0) return;
         const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const targetCenterPx = ratio * trackWidthPx;
+        const targetCenterPx = ratio * contentWidthPx + CANVAS_PADDING_LEFT_PX;
         scroller.scrollLeft = Math.max(
           0,
           Math.min(

@@ -688,8 +688,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       get().appendLog("system", "后端未连接，真实管线已阻止；请连接后端后重试。", "error");
       return;
     }
-    if (projectState.isLoading || projectState.isSynthesizing) {
-      get().appendLog("system", "项目正在加载、保存或合成，请等待当前操作完成。", "warn");
+    if (projectState.isLoading || projectState.isSynthesizing || projectState.isExporting) {
+      get().appendLog("system", "项目正在加载、保存、合成或导出，请等待当前操作完成。", "warn");
       return;
     }
     const startStep = pipelineStartForNode(get().selectedNodeId);

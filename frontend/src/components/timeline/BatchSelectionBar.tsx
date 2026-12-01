@@ -38,7 +38,15 @@ export const BatchSelectionBar: React.FC<{
       (min, seg) => Math.min(min, seg.start),
       Number.POSITIVE_INFINITY,
     );
-    const effectiveDelta = deltaSec < 0 ? Math.max(deltaSec, -minStart) : deltaSec;
+    const maxEnd = selectedSegments.reduce((max, seg) => Math.max(max, seg.end), 0);
+    const maxBound =
+      script.media.duration > 0
+        ? Math.max(script.media.duration, maxEnd)
+        : Number.POSITIVE_INFINITY;
+    const effectiveDelta =
+      deltaSec < 0
+        ? Math.max(deltaSec, -minStart)
+        : Math.min(deltaSec, Math.max(0, maxBound - maxEnd));
     if (Math.abs(effectiveDelta) < 0.001) return;
     const patches = selectedSegments.map((seg) => {
       const dur = Math.max(0.2, seg.end - seg.start);

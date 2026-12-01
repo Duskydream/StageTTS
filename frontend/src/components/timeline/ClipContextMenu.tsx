@@ -158,6 +158,7 @@ export const ClipContextMenu: React.FC<ClipContextMenuProps> = ({
       <button
         type="button"
         role="menuitem"
+        disabled={editsDisabled}
         onClick={() => {
           onSetDubbingRange();
           onClose();

@@ -73,7 +73,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (saving || loading || !settings) return;
+    if (saving || testing !== null || loading || !settings) return;
     setSaving(true);
     setError("");
     setMessage("");
@@ -393,7 +393,9 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={loading || saving || !settings || !model.trim() || !baseUrl.trim()}
+            disabled={
+              loading || saving || testing !== null || !settings || !model.trim() || !baseUrl.trim()
+            }
             className="h-8 rounded bg-[#3A6EA5] px-4 text-white hover:bg-[#467DB8] disabled:opacity-50"
           >
             {saving ? "保存中…" : "保存 LLM 配置"}

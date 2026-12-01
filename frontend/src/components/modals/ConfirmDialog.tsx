@@ -57,18 +57,23 @@ export const ConfirmDialogHost: React.FC = () => {
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    return () => {
+      useConfirmStore.getState().close(false);
+    };
+  }, []);
+
+  useEffect(() => {
     const el = dialogRef.current;
-    if (!el) return;
-    if (current) {
-      if (!el.open) el.showModal();
-      if (current.tone === "danger") {
-        cancelBtnRef.current?.focus();
-      } else {
-        confirmBtnRef.current?.focus();
-      }
-    } else if (el.open) {
-      el.close();
+    if (!el || !current) return;
+    if (!el.open) el.showModal();
+    if (current.tone === "danger") {
+      cancelBtnRef.current?.focus();
+    } else {
+      confirmBtnRef.current?.focus();
     }
+    return () => {
+      if (el.open) el.close();
+    };
   }, [current]);
 
   if (!current) {
@@ -92,6 +97,7 @@ export const ConfirmDialogHost: React.FC = () => {
         e.preventDefault();
         close(false);
       }}
+      onClose={() => close(false)}
       aria-labelledby="confirm-dialog-title"
       className="m-auto w-[min(400px,calc(100vw-32px))] rounded-[4px] border border-white/[0.1] bg-[#222222] p-0 text-[12px] text-primary shadow-2xl backdrop:bg-black/65"
     >

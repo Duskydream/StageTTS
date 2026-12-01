@@ -10,9 +10,11 @@ import { confirmAction } from "../modals/ConfirmDialog";
 export const LeftIconRail: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const isDirty = useProjectStore((s) => s.isDirty);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const closeProject = useProjectStore((s) => s.closeProject);
 
   const leftDrawer = useWorkflowStore((s) => s.leftDrawer);
+  const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const toggleLeftDrawer = useWorkflowStore((s) => s.toggleLeftDrawer);
 
   if (!script) {
@@ -66,7 +68,17 @@ export const LeftIconRail: React.FC = () => {
         type="button"
         title="返回首页（关闭当前项目）"
         onClick={async () => {
-          if (isDirty) {
+          if (isExporting || isPipelineRunning) {
+            const ok = await confirmAction({
+              title: "当前有后台任务正在运行",
+              message: isExporting
+                ? "正在导出成片，现在返回首页可能会中断当前视图反馈。确定要返回首页吗？"
+                : "管线任务正在运行中，返回首页不会中止后端任务。确定要关闭当前项目视图吗？",
+              confirmLabel: "返回首页",
+              tone: "danger",
+            });
+            if (!ok) return;
+          } else if (isDirty) {
             const ok = await confirmAction({
               title: "放弃未保存更改？",
               message: "当前项目有未保存的编辑记录，返回首页将丢弃本次未保存更改。",

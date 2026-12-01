@@ -187,7 +187,7 @@ export function testLLMSettings(
 }
 
 export function checkHealth(): Promise<HealthResponse> {
-  return unwrap(apiClient.GET("/api/health"));
+  return unwrap(apiClient.GET("/api/health", { cache: "no-store" }));
 }
 
 export function fetchGpuStatus(signal?: AbortSignal): Promise<GpuStatusResponse> {

@@ -173,7 +173,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   };
 
   const handleConfirmExport = async () => {
-    if (isExporting) {
+    if (localExporting || useProjectStore.getState().isExporting) {
       return;
     }
     if (backendStatus === "offline") {
@@ -188,6 +188,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
       if (isDirty) {
         await saveProjectScript();
         const afterSave = useProjectStore.getState();
+        if (afterSave.backendStatus === "offline") {
+          setErrorMsg("后端暂不可达，已切换至离线模式，无法导出成片。");
+          return;
+        }
         if (afterSave.error || afterSave.isDirty) {
           setErrorMsg(afterSave.error ?? "请先保存当前修改后再导出");
           return;

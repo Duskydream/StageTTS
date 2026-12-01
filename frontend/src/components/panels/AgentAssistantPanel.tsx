@@ -65,9 +65,12 @@ export const AgentAssistantPanel: React.FC = () => {
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const setScript = useProjectStore((s) => s.setScript);
+  const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
   const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
+  const bumpMediaVersion = useProjectStore((s) => s.bumpMediaVersion);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
 
@@ -107,13 +110,14 @@ export const AgentAssistantPanel: React.FC = () => {
     backendStatus !== "online" ||
     isLoading ||
     isSynthesizing ||
+    isExporting ||
     pipelineRunning ||
     Boolean(activityRunningStage);
 
   const sendMessage = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || disabled) return;
     const targetProjectId = script.project_id;
+    if (!text || disabled || useAgentChatStore.getState().sendingByProject[targetProjectId]) return;
     const userTurn: ChatTurn = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -126,14 +130,27 @@ export const AgentAssistantPanel: React.FC = () => {
       if (useProjectStore.getState().isDirty) {
         await saveProjectScript();
         const afterSave = useProjectStore.getState();
+        if (afterSave.script?.project_id !== targetProjectId) {
+          throw new Error("项目已切换，已取消发送");
+        }
+        if (afterSave.backendStatus !== "online") {
+          throw new Error("后端已离线，请重新连接后再发送");
+        }
         if (afterSave.error || afterSave.isDirty) {
           throw new Error(afterSave.error ?? "请先保存当前修改");
         }
       }
       const res = await sendAgentChat(targetProjectId, text, autoSynthesize);
-      if (useProjectStore.getState().script?.project_id === targetProjectId) {
+      const latest = useProjectStore.getState();
+      if (latest.script?.project_id === targetProjectId) {
+        if (latest.isDirty) {
+          commitHistoryCheckpoint();
+        }
         if (res.synthesized_ids.length > 0) {
           bumpAudioVersion(res.synthesized_ids);
+        }
+        if (res.tool_logs.some((log) => log.tool_name === "render_final_video")) {
+          bumpMediaVersion();
         }
         setScript(res.script);
       }

@@ -270,6 +270,8 @@ export const TimelinePR: React.FC = () => {
     if (!el) {
       return;
     }
+    let pendingZoomRaf = 0;
+    let pendingScrollLeft: number | null = null;
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) {
         e.preventDefault();
@@ -287,12 +289,24 @@ export const TimelinePR: React.FC = () => {
           0,
           e.clientX - elRect.left - CANVAS_PADDING_LEFT_PX,
         );
-        const timeAtPointer = canvasRect
-          ? Math.max(0, (e.clientX - canvasRect.left) / oldZoom)
-          : Math.max(0, (el.scrollLeft + pointerOffsetInViewport) / oldZoom);
+        const timeAtPointer =
+          pendingScrollLeft !== null
+            ? Math.max(0, (pendingScrollLeft + pointerOffsetInViewport) / oldZoom)
+            : canvasRect
+              ? Math.max(0, (e.clientX - canvasRect.left) / oldZoom)
+              : Math.max(0, (el.scrollLeft + pointerOffsetInViewport) / oldZoom);
+        const targetScrollLeft = Math.max(0, timeAtPointer * nextZoom - pointerOffsetInViewport);
+        pendingScrollLeft = targetScrollLeft;
         state.setTimelineZoom(nextZoom);
-        requestAnimationFrame(() => {
-          el.scrollLeft = Math.max(0, timeAtPointer * nextZoom - pointerOffsetInViewport);
+        if (pendingZoomRaf) {
+          cancelAnimationFrame(pendingZoomRaf);
+        }
+        pendingZoomRaf = requestAnimationFrame(() => {
+          pendingZoomRaf = 0;
+          if (pendingScrollLeft !== null) {
+            el.scrollLeft = pendingScrollLeft;
+            pendingScrollLeft = null;
+          }
         });
         return;
       }
@@ -303,12 +317,23 @@ export const TimelinePR: React.FC = () => {
       if (canHorizontalScroll && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         if (e.shiftKey || !outerNeedsVerticalScroll) {
           e.preventDefault();
-          el.scrollLeft += e.deltaY;
+          const stepPx =
+            e.deltaMode === 1
+              ? e.deltaY * 16
+              : e.deltaMode === 2
+                ? e.deltaY * el.clientWidth
+                : e.deltaY;
+          el.scrollLeft += stepPx;
         }
       }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      if (pendingZoomRaf) {
+        cancelAnimationFrame(pendingZoomRaf);
+      }
+      el.removeEventListener("wheel", onWheel);
+    };
   }, []);
 
   // 组件卸载时清理未结束的拖拽窗口事件监听
@@ -320,6 +345,15 @@ export const TimelinePR: React.FC = () => {
   }, []);
 
   const projectId = script?.project_id ?? null;
+
+  // 切换项目或目标片段被删除时清除右键菜单，避免撤销/切项目后幽灵菜单复现
+  useEffect(() => {
+    setContextMenu((curr) => {
+      if (!curr) return null;
+      if (!script || script.project_id !== projectId) return null;
+      return script.segments.some((item) => item.id === curr.segmentId) ? curr : null;
+    });
+  }, [projectId, script]);
 
   // 追踪水平视口窗口，仅渲染可视区域（含前后 overscan）内的标尺刻度与片段
   // biome-ignore lint/correctness/useExhaustiveDependencies: 切换项目或缩放改变轨道宽度时重新同步视口窗口
@@ -412,33 +446,44 @@ export const TimelinePR: React.FC = () => {
     });
   }, [mediaDuration, script?.segments]);
 
+  const clientXToRawTime = useCallback((clientX: number): number => {
+    const canvas = trackCanvasRef.current;
+    if (!canvas) return 0;
+    const rect = canvas.getBoundingClientRect();
+    const zoom = useProjectStore.getState().timelineZoom;
+    return (clientX - rect.left) / zoom;
+  }, []);
+
   const clientXToTime = useCallback(
     (clientX: number, maxBound = maxEditableTime): number => {
-      const canvas = trackCanvasRef.current;
-      if (!canvas) return 0;
-      const rect = canvas.getBoundingClientRect();
-      const zoom = useProjectStore.getState().timelineZoom;
-      const offsetX = Math.max(0, clientX - rect.left);
-      return Math.max(0, Math.min(maxBound, offsetX / zoom));
+      return Math.max(0, Math.min(maxBound, clientXToRawTime(clientX)));
     },
-    [maxEditableTime],
+    [clientXToRawTime, maxEditableTime],
   );
 
   /**
-   * 统一拖拽驱动器：管理全局 pointermove/up/cancel、userSelect、自定义光标，
+   * 统一拖拽驱动器：管理全局 pointermove/up/cancel/blur、userSelect、自定义光标，
    * 以及指针靠近时间轴视口左右边缘时的连续自动滚动。
    */
   const startTimelineDrag = useCallback(
     (options: {
       initialClientX: number;
+      initialModifiers?: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
       cursor?: string;
       autoScroll?: boolean;
-      onMove: (clientX: number, moveEvent?: PointerEvent) => void;
+      onMove: (
+        clientX: number,
+        modifiers: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+      ) => void;
       onEnd?: () => void;
     }) => {
       activeDragCleanupRef.current?.();
       let lastClientX = options.initialClientX;
-      let lastMoveEvent: PointerEvent | undefined;
+      let lastModifiers = options.initialModifiers ?? {
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+      };
       let rafId = 0;
       let ended = false;
 
@@ -475,7 +520,7 @@ export const TimelinePR: React.FC = () => {
               Math.min(el.scrollWidth - el.clientWidth, prevLeft + delta),
             );
             if (el.scrollLeft !== prevLeft) {
-              options.onMove(lastClientX, lastMoveEvent);
+              options.onMove(lastClientX, lastModifiers);
             }
           }
         }
@@ -484,8 +529,12 @@ export const TimelinePR: React.FC = () => {
 
       const onPointerMove = (moveEvent: PointerEvent) => {
         lastClientX = moveEvent.clientX;
-        lastMoveEvent = moveEvent;
-        options.onMove(moveEvent.clientX, moveEvent);
+        lastModifiers = {
+          ctrlKey: moveEvent.ctrlKey,
+          metaKey: moveEvent.metaKey,
+          shiftKey: moveEvent.shiftKey,
+        };
+        options.onMove(moveEvent.clientX, lastModifiers);
       };
 
       const cleanup = () => {
@@ -493,25 +542,23 @@ export const TimelinePR: React.FC = () => {
         ended = true;
         cancelAnimationFrame(rafId);
         window.removeEventListener("pointermove", onPointerMove);
-        window.removeEventListener("pointerup", onPointerUp);
-        window.removeEventListener("pointercancel", onPointerUp);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        window.removeEventListener("blur", cleanup);
         document.body.style.userSelect = prevUserSelect;
         document.body.style.cursor = prevCursor;
         if (activeDragCleanupRef.current === cleanup) {
           activeDragCleanupRef.current = null;
         }
-        setDragInfo(null);
-      };
-
-      const onPointerUp = () => {
         options.onEnd?.();
-        cleanup();
+        setDragInfo(null);
       };
 
       activeDragCleanupRef.current = cleanup;
       window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onPointerUp);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+      window.addEventListener("blur", cleanup);
       if (options.autoScroll !== false) {
         rafId = requestAnimationFrame(stepAutoScroll);
       }
@@ -622,16 +669,26 @@ export const TimelinePR: React.FC = () => {
     e.stopPropagation();
     const originX = e.clientX;
     const originScrollLeft = el.scrollLeft;
+    let moved = false;
     setIsPanning(true);
     startTimelineDrag({
       initialClientX: e.clientX,
       cursor: "grabbing",
       autoScroll: false,
       onMove: (clientX) => {
+        if (Math.abs(clientX - originX) >= 4) {
+          moved = true;
+        }
         el.scrollLeft = Math.max(0, originScrollLeft - (clientX - originX));
       },
       onEnd: () => {
         setIsPanning(false);
+        if (moved) {
+          justDraggedRef.current = true;
+          window.setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 0);
+        }
       },
     });
   };
@@ -721,7 +778,7 @@ export const TimelinePR: React.FC = () => {
     const minAllowed = edge === "start" ? 0 : seg.start + minDuration;
     const maxAllowed =
       edge === "start" ? Math.max(0, seg.end - minDuration) : Math.max(seg.end, maxEditableTime);
-    const grabOffset = clientXToTime(e.clientX, maxEditableTime) - initialEdgeTime;
+    const grabOffset = clientXToRawTime(e.clientX) - initialEdgeTime;
     const snapPlayhead = useProjectStore.getState().currentTime;
 
     selectSegment(seg.id);
@@ -736,9 +793,10 @@ export const TimelinePR: React.FC = () => {
 
     startTimelineDrag({
       initialClientX: e.clientX,
+      initialModifiers: { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey },
       cursor: "ew-resize",
-      onMove: (clientX, moveEvent) => {
-        const rolling = Boolean(touchingNeighbor && (moveEvent?.ctrlKey || moveEvent?.metaKey));
+      onMove: (clientX, modifiers) => {
+        const rolling = Boolean(touchingNeighbor && (modifiers.ctrlKey || modifiers.metaKey));
         const effMin =
           rolling && edge === "start" && touchingNeighbor
             ? Math.max(minAllowed, touchingNeighbor.start + minDuration)
@@ -747,13 +805,13 @@ export const TimelinePR: React.FC = () => {
           rolling && edge === "end" && touchingNeighbor
             ? Math.min(maxAllowed, touchingNeighbor.end - minDuration)
             : maxAllowed;
-        const rawTime = clientXToTime(clientX, maxEditableTime) - grabOffset;
+        const rawTime = clientXToRawTime(clientX) - grabOffset;
         const { value: snapped, snappedTo } = snapToTimelineTargets(
           rawTime,
           effMin,
           effMax,
           [0, snapPlayhead, prevEnd, nextStart],
-          Boolean(moveEvent?.shiftKey),
+          modifiers.shiftKey,
         );
         if (!committed && snapped !== Number(initialEdgeTime.toFixed(2))) {
           commitHistoryCheckpoint();
@@ -824,26 +882,27 @@ export const TimelinePR: React.FC = () => {
       idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : maxEditableTime;
     const clipDuration = Number(Math.max(0.2, seg.end - seg.start).toFixed(2));
     const maxStart = Math.max(seg.start, maxEditableTime - clipDuration);
-    const rawFlushNextStart = Math.max(0, nextStartBound - clipDuration);
+    const rawFlushNextStart = nextStartBound - clipDuration;
     const originX = e.clientX;
-    const grabOffset = clientXToTime(e.clientX, maxEditableTime) - seg.start;
+    const grabOffset = clientXToRawTime(e.clientX) - seg.start;
     const snapPlayhead = useProjectStore.getState().currentTime;
     let committed = false;
 
     startTimelineDrag({
       initialClientX: e.clientX,
+      initialModifiers: { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey },
       cursor: "grabbing",
-      onMove: (clientX, moveEvent) => {
+      onMove: (clientX, modifiers) => {
         if (!committed && Math.abs(clientX - originX) < 4) {
           return;
         }
-        const rawStart = clientXToTime(clientX, maxEditableTime) - grabOffset;
+        const rawStart = clientXToRawTime(clientX) - grabOffset;
         const { value: nextStart, snappedTo } = snapToTimelineTargets(
           rawStart,
           0,
           maxStart,
           [0, snapPlayhead, prevEnd, rawFlushNextStart],
-          Boolean(moveEvent?.shiftKey),
+          modifiers.shiftKey,
         );
         const nextEnd = Number((nextStart + clipDuration).toFixed(2));
         if (!committed) {
@@ -1193,7 +1252,7 @@ export const TimelinePR: React.FC = () => {
         <TimelineOverviewBar
           script={script}
           timelineDuration={timelineDuration}
-          trackWidthPx={trackWidthPx}
+          timelineZoom={timelineZoom}
           viewportLeftPx={rawViewport.left}
           viewportWidthPx={rawViewport.width}
           scrollContainerRef={scrollContainerRef}
@@ -1325,7 +1384,7 @@ export const TimelinePR: React.FC = () => {
               ))}
             </div>
 
-            {/* 配音选区遮罩（支持直接拖拽左右边界和顶部平移） */}
+            {/* 配音选区遮罩（交互手柄限定在顶部 V1 区域，避免遮挡 A1 片段边缘修剪与右键菜单） */}
             {dubbingRange && (
               <div
                 style={{
@@ -1337,17 +1396,25 @@ export const TimelinePR: React.FC = () => {
                 <div
                   onPointerDown={(e) => beginDubbingRangeDrag(e, "move")}
                   title="拖动平移配音选区"
-                  className="pointer-events-auto absolute inset-x-1.5 top-0 h-2 cursor-grab bg-[#4FA882]/35 transition-colors hover:bg-[#4FA882]/60 active:cursor-grabbing"
+                  className={`${
+                    editsDisabled
+                      ? "pointer-events-none"
+                      : "pointer-events-auto cursor-grab active:cursor-grabbing"
+                  } absolute inset-x-1.5 top-0 h-2 bg-[#4FA882]/35 transition-colors hover:bg-[#4FA882]/60`}
                 />
                 <div
                   onPointerDown={(e) => beginDubbingRangeDrag(e, "start")}
                   title="拖拽调整配音选区起点"
-                  className="pointer-events-auto absolute inset-y-0 -left-1.5 w-3 cursor-ew-resize"
+                  className={`${
+                    editsDisabled ? "pointer-events-none" : "pointer-events-auto cursor-ew-resize"
+                  } absolute -left-1.5 top-0 h-8 w-3 after:absolute after:left-[5px] after:top-0 after:h-3 after:w-[3px] after:rounded-b-[1px] after:bg-[#4FA882] after:content-['']`}
                 />
                 <div
                   onPointerDown={(e) => beginDubbingRangeDrag(e, "end")}
                   title="拖拽调整配音选区终点"
-                  className="pointer-events-auto absolute inset-y-0 -right-1.5 w-3 cursor-ew-resize"
+                  className={`${
+                    editsDisabled ? "pointer-events-none" : "pointer-events-auto cursor-ew-resize"
+                  } absolute -right-1.5 top-0 h-8 w-3 after:absolute after:right-[5px] after:top-0 after:h-3 after:w-[3px] after:rounded-b-[1px] after:bg-[#4FA882] after:content-['']`}
                 />
               </div>
             )}
@@ -1473,7 +1540,7 @@ export const TimelinePR: React.FC = () => {
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (justDraggedRef.current) {
+                      if (justDraggedRef.current || e.altKey) {
                         return;
                       }
                       if (e.shiftKey) {

@@ -48,6 +48,8 @@ export const ResizableSplit: React.FC<ResizableSplitProps> = ({
   const [size, setSize] = useState<number>(() =>
     readStoredSize(storageKey, initialSize, minSize, maxSize),
   );
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const [isDragging, setIsDragging] = useState(false);
 
   const persistSize = useCallback(
@@ -61,6 +63,10 @@ export const ResizableSplit: React.FC<ResizableSplitProps> = ({
     },
     [storageKey],
   );
+
+  useEffect(() => {
+    setSize(readStoredSize(storageKey, initialSize, minSize, maxSize));
+  }, [storageKey, initialSize, minSize, maxSize]);
 
   const handlePointerMove = useCallback(
     (event: PointerEvent) => {
@@ -77,6 +83,7 @@ export const ResizableSplit: React.FC<ResizableSplitProps> = ({
           ? ((event.clientX - rect.left) / rect.width) * 100
           : ((event.clientY - rect.top) / rect.height) * 100;
       const clamped = Math.max(minSize, Math.min(maxSize, rawPercent));
+      sizeRef.current = clamped;
       setSize(clamped);
     },
     [direction, maxSize, minSize],
@@ -89,24 +96,21 @@ export const ResizableSplit: React.FC<ResizableSplitProps> = ({
     const handleUp = () => {
       setIsDragging(false);
       document.body.style.userSelect = "";
+      persistSize(sizeRef.current);
     };
     document.body.style.userSelect = "none";
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handleUp);
     window.addEventListener("pointercancel", handleUp);
+    window.addEventListener("blur", handleUp);
     return () => {
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleUp);
+      window.removeEventListener("blur", handleUp);
     };
-  }, [handlePointerMove, isDragging]);
-
-  useEffect(() => {
-    if (!isDragging) {
-      persistSize(size);
-    }
-  }, [isDragging, persistSize, size]);
+  }, [handlePointerMove, isDragging, persistSize]);
 
   const isHorizontal = direction === "horizontal";
 
@@ -128,8 +132,13 @@ export const ResizableSplit: React.FC<ResizableSplitProps> = ({
         role="separator"
         aria-orientation={isHorizontal ? "vertical" : "horizontal"}
         title="拖拽调整面板大小 · 双击恢复默认"
-        onPointerDown={() => setIsDragging(true)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          setIsDragging(true);
+        }}
         onDoubleClick={() => {
+          sizeRef.current = initialSize;
           setSize(initialSize);
           persistSize(initialSize);
         }}

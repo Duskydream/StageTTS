@@ -43,6 +43,7 @@ export const Inspector: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const isLoading = useProjectStore((s) => s.isLoading);
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
@@ -74,23 +75,29 @@ export const Inspector: React.FC = () => {
   const sourceAudioRef = useRef<HTMLAudioElement>(null);
   const noteTimerRef = useRef<number | null>(null);
   const sourcePlayReqRef = useRef(0);
+  const mountedRef = useRef(true);
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
   const [auditionTime, setAuditionTime] = useState(0);
   const [auditionDuration, setAuditionDuration] = useState(0);
 
   const showNote = (msg: string, durationMs = 3500) => {
+    if (!mountedRef.current) return;
     setSynthNote(msg);
     if (noteTimerRef.current !== null) {
       window.clearTimeout(noteTimerRef.current);
     }
     noteTimerRef.current = window.setTimeout(() => {
-      setSynthNote(null);
+      if (mountedRef.current) {
+        setSynthNote(null);
+      }
       noteTimerRef.current = null;
     }, durationMs);
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       sourcePlayReqRef.current += 1;
       if (noteTimerRef.current !== null) {
         window.clearTimeout(noteTimerRef.current);
@@ -152,13 +159,13 @@ export const Inspector: React.FC = () => {
     }
   }, [isPlaying]);
 
+  // 切换片段、删除末句或切换项目音轨时，立即中止原声试听与在途元数据加载
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 activeSegmentId 与 sourceAudioUrl 触发重置
   useEffect(() => {
-    if (activeSegmentId !== null) {
-      sourcePlayReqRef.current += 1;
-      sourceAudioRef.current?.pause();
-      setSourcePlaying(false);
-    }
-  }, [activeSegmentId]);
+    sourcePlayReqRef.current += 1;
+    sourceAudioRef.current?.pause();
+    setSourcePlaying(false);
+  }, [activeSegmentId, sourceAudioUrl]);
 
   const segStart = segment?.start;
   const segEnd = segment?.end;
@@ -262,7 +269,7 @@ export const Inspector: React.FC = () => {
   }
 
   const speakers = Object.keys(script.characters);
-  const editsDisabled = isLoading || isSynthesizing || pipelineRunning;
+  const editsDisabled = isLoading || isSynthesizing || isExporting || pipelineRunning;
   const slotDuration = Math.max(0.1, segment.end - segment.start);
   const targetLang = segment.target_lang.replace(/^all_/, "").split("-")[0];
   const isCjk = ["zh", "ja", "ko", "yue"].includes(targetLang);
@@ -291,7 +298,8 @@ export const Inspector: React.FC = () => {
       setIsAuditionPlaying(false);
       return;
     }
-    // 互斥暂停主时间轴与原声试听
+    // 互斥暂停主时间轴与原声试听（含中止在途原声加载）
+    sourcePlayReqRef.current += 1;
     if (useProjectStore.getState().isPlaying) setIsPlaying(false);
     if (sourceAudioRef.current && !sourceAudioRef.current.paused) {
       sourceAudioRef.current.pause();
@@ -711,10 +719,17 @@ export const Inspector: React.FC = () => {
 
           {sourceAudioUrl && (
             <audio
+              key={sourceAudioUrl}
               ref={sourceAudioRef}
               src={sourceAudioUrl}
               preload="metadata"
               className="hidden"
+              onTimeUpdate={(e) => {
+                if (segEnd !== undefined && e.currentTarget.currentTime >= segEnd) {
+                  e.currentTarget.pause();
+                  setSourcePlaying(false);
+                }
+              }}
               onPause={() => setSourcePlaying(false)}
               onEnded={() => setSourcePlaying(false)}
             />

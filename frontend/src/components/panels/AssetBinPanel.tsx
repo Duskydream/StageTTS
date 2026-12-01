@@ -25,6 +25,7 @@ export const AssetBinPanel: React.FC = () => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const focusSegment = useProjectStore((s) => s.focusSegment);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const restoreSnapshot = useProjectStore((s) => s.restoreSnapshot);
@@ -38,6 +39,7 @@ export const AssetBinPanel: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [subNote, setSubNote] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<ScriptSnapshotMeta[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyNote, setHistoryNote] = useState<string | null>(null);
   const historyReqRef = useRef(0);
@@ -48,6 +50,7 @@ export const AssetBinPanel: React.FC = () => {
   useEffect(() => {
     historyReqRef.current += 1;
     setSnapshots([]);
+    setHistoryOpen(false);
     setHistoryLoading(false);
     setHistoryNote(null);
     setSubNote(null);
@@ -80,11 +83,17 @@ export const AssetBinPanel: React.FC = () => {
     }
   }, [backendStatus, projectId]);
 
+  useEffect(() => {
+    if (historyOpen && projectId && backendStatus === "online") {
+      void loadHistory();
+    }
+  }, [backendStatus, historyOpen, loadHistory, projectId]);
+
   if (!script || leftDrawer === "none") {
     return null;
   }
 
-  const editsDisabled = isLoading || isSynthesizing || isPipelineRunning;
+  const editsDisabled = isLoading || isSynthesizing || isExporting || isPipelineRunning;
 
   const handleDownloadSubtitles = async (layout: SubtitleLayout) => {
     if (backendStatus !== "online") {
@@ -265,12 +274,13 @@ export const AssetBinPanel: React.FC = () => {
                           <input
                             aria-label={`${item.label}轨音量`}
                             type="range"
+                            disabled={editsDisabled}
                             min={0}
                             max={2}
                             step={0.05}
                             value={value}
                             onChange={(e) => updateStemVolume(item.key, Number(e.target.value))}
-                            className="min-w-0 flex-1"
+                            className="min-w-0 flex-1 disabled:opacity-45"
                           />
                           <span className="w-8 shrink-0 text-right font-mono tabular-nums text-[10px] text-secondary">
                             {Math.round(value * 100)}%
@@ -284,9 +294,10 @@ export const AssetBinPanel: React.FC = () => {
                   <span className="text-secondary">人声闪避</span>
                   <input
                     type="checkbox"
+                    disabled={editsDisabled}
                     checked={autoDucking}
                     onChange={(e) => updateAutoDucking(e.target.checked)}
-                    className="h-3.5 w-3.5"
+                    className="h-3.5 w-3.5 disabled:opacity-45"
                   />
                 </label>
 
@@ -316,11 +327,10 @@ export const AssetBinPanel: React.FC = () => {
             </details>
 
             <details
+              key={projectId}
               className="border-b border-dashed border-white/[0.08] px-3.5 py-2.5 text-[11px]"
               onToggle={(e) => {
-                if (e.currentTarget.open) {
-                  void loadHistory();
-                }
+                setHistoryOpen(e.currentTarget.open);
               }}
             >
               <summary className="flex cursor-pointer select-none items-center justify-between text-primary">
@@ -328,9 +338,24 @@ export const AssetBinPanel: React.FC = () => {
                   <History className="h-3 w-3 text-secondary" strokeWidth={1.5} />
                   <span>历史快照</span>
                 </span>
-                {snapshots.length > 0 && (
-                  <span className="font-mono text-[10px] text-muted">{snapshots.length}</span>
-                )}
+                <span className="flex items-center gap-1.5">
+                  {snapshots.length > 0 && (
+                    <span className="font-mono text-[10px] text-muted">{snapshots.length}</span>
+                  )}
+                  {historyOpen && backendStatus === "online" && (
+                    <button
+                      type="button"
+                      disabled={historyLoading}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void loadHistory();
+                      }}
+                      className="rounded-[3px] px-1 text-[10px] text-secondary hover:bg-[#333333] hover:text-primary disabled:opacity-40"
+                    >
+                      刷新
+                    </button>
+                  )}
+                </span>
               </summary>
               <div className="mt-2 space-y-1.5">
                 {backendStatus !== "online" ? (

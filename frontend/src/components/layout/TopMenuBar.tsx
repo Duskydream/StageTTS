@@ -142,18 +142,21 @@ export const TopMenuBar: React.FC = () => {
   });
 
   // 当后端启动探测时 gpuBusy 为 true，自动轮询 /api/health 直到 GPU 锁释放，避免永久卡死
-  const { data: healthBusyData } = useQuery({
+  useQuery({
     queryKey: ["health-busy-watch"],
-    queryFn: () => checkHealth(),
+    queryFn: async () => {
+      const res = await checkHealth();
+      if (!res.busy && useProjectStore.getState().gpuBusy) {
+        setGpuBusy(false);
+      }
+      return res;
+    },
     enabled: backendStatus === "online" && gpuBusy,
     refetchInterval: 3000,
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
   });
-  useEffect(() => {
-    if (healthBusyData && healthBusyData.busy !== gpuBusy) {
-      setGpuBusy(healthBusyData.busy);
-    }
-  }, [gpuBusy, healthBusyData, setGpuBusy]);
 
   const gpus = gpuData?.devices ?? [];
   const primaryGpu = gpus[0];
@@ -180,7 +183,7 @@ export const TopMenuBar: React.FC = () => {
     : 0;
 
   const handleBatchSynthesize = async () => {
-    if (!script || isSynthesizing) {
+    if (!script || isSynthesizing || isExporting) {
       return;
     }
     showToast("配音中...", 60_000);
@@ -226,7 +229,7 @@ export const TopMenuBar: React.FC = () => {
             </span>
             <button
               type="button"
-              disabled={isLoading || isSynthesizing || isPipelineRunning}
+              disabled={isLoading || isSynthesizing || isExporting || isPipelineRunning}
               onClick={() => void saveProjectScript()}
               title="保存 (Ctrl+S)"
               aria-label="保存"
@@ -240,7 +243,9 @@ export const TopMenuBar: React.FC = () => {
             <div className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5">
               <button
                 type="button"
-                disabled={!canUndo || isLoading || isSynthesizing || isPipelineRunning}
+                disabled={
+                  !canUndo || isLoading || isSynthesizing || isExporting || isPipelineRunning
+                }
                 onClick={() => undo()}
                 title="撤销 (Ctrl+Z)"
                 aria-label="撤销"
@@ -250,7 +255,9 @@ export const TopMenuBar: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={!canRedo || isLoading || isSynthesizing || isPipelineRunning}
+                disabled={
+                  !canRedo || isLoading || isSynthesizing || isExporting || isPipelineRunning
+                }
                 onClick={() => redo()}
                 title="重做 (Ctrl+Shift+Z)"
                 aria-label="重做"
@@ -296,7 +303,11 @@ export const TopMenuBar: React.FC = () => {
             }
             setPreviewMode(previewMode === "stage" ? "video" : "stage");
           }}
-          title={previewMode === "stage" ? "切换回视频预览" : "切换到虚拟舞台"}
+          title={
+            workspacePreset === "editing" && previewMode === "stage"
+              ? "切换回视频预览"
+              : "切换到虚拟舞台"
+          }
           className={`flex h-6 items-center gap-1.5 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors ${
             workspacePreset === "editing" && previewMode === "stage"
               ? "bg-[#333333] text-[#FFFFFF]"
@@ -387,7 +398,7 @@ export const TopMenuBar: React.FC = () => {
         {workspacePreset === "workflow" ? (
           <button
             type="button"
-            disabled={isPipelineRunning || !startStep}
+            disabled={isPipelineRunning || isExporting || !startStep}
             title={startStep ? `从「${selectedTitle}」运行` : pipelineNodeHint(selectedNodeId)}
             onClick={() => void runPipeline({ parseOnly: false })}
             className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[4px] bg-[#3A6EA5] px-3 text-[12px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#467DB8] disabled:opacity-50"
@@ -401,7 +412,7 @@ export const TopMenuBar: React.FC = () => {
               {script.segments.length > 0 && (
                 <button
                   type="button"
-                  disabled={isSynthesizing || isLoading || isPipelineRunning}
+                  disabled={isSynthesizing || isExporting || isLoading || isPipelineRunning}
                   onClick={() => void handleBatchSynthesize()}
                   title="批量合成待配音片段"
                   className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[4px] border border-white/[0.1] bg-[#2C2C2C] px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-[#363636] disabled:opacity-50"

@@ -66,12 +66,11 @@ export const ShortcutsModal: React.FC = () => {
 
   useEffect(() => {
     const el = dialogRef.current;
-    if (!el) return;
-    if (open) {
-      if (!el.open) el.showModal();
-    } else if (el.open) {
-      el.close();
-    }
+    if (!el || !open) return;
+    if (!el.open) el.showModal();
+    return () => {
+      if (el.open) el.close();
+    };
   }, [open]);
 
   if (!open) return null;
@@ -91,6 +90,7 @@ export const ShortcutsModal: React.FC = () => {
         e.preventDefault();
         setOpen(false);
       }}
+      onClose={() => setOpen(false)}
       aria-labelledby="shortcuts-modal-title"
       className="m-auto w-[min(560px,calc(100vw-32px))] max-h-[calc(100vh-32px)] overflow-y-auto rounded-[4px] border border-white/[0.1] bg-[#222222] p-0 text-[12px] text-primary shadow-2xl backdrop:bg-black/65"
     >

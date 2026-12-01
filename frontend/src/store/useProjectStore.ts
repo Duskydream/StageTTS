@@ -37,7 +37,7 @@ export function getCacheBustedUrl(
   if (!rawUrl) {
     return null;
   }
-  if (!versionToken) {
+  if (!versionToken || /^(blob|data):/i.test(rawUrl)) {
     return rawUrl;
   }
   const separator = rawUrl.includes("?") ? "&" : "?";
@@ -491,6 +491,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   closeProject: () => {
+    loadProjectToken += 1;
     revokeAllLocalBlobUrls();
     set({
       script: null,
@@ -517,6 +518,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       await apiDeleteProject(projectId);
       if (get().script?.project_id === projectId) {
+        loadProjectToken += 1;
         revokeAllLocalBlobUrls();
       }
       set((state) => {
@@ -554,6 +556,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   importMediaFile: async (file) => {
+    const token = ++loadProjectToken;
     set({ isLoading: true, error: null });
     const isAudio = file.type.startsWith("audio/");
     const targetMode: ProjectMode = isAudio ? "virtual_stage" : "video_dubbing";
@@ -562,6 +565,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const uploaded = await uploadProjectMedia(file, targetMode);
       const created = await fetchProjectScript(uploaded.project_id);
       const projects = await fetchProjects().catch(() => [uploaded.project_id]);
+      if (token !== loadProjectToken) {
+        set({ projectList: projects });
+        return;
+      }
       revokeAllLocalBlobUrls();
       const firstId = created.segments[0]?.id ?? null;
       set({
@@ -588,10 +595,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       return;
     } catch {
+      if (token !== loadProjectToken) {
+        return;
+      }
       // 后端离线时构建前端临时本地可预览项目（释放旧的本地 Blob URL 防止内存泄漏）
-      revokeAllLocalBlobUrls();
-      const objectUrl = registerLocalBlobUrl(URL.createObjectURL(file));
+      const objectUrl = URL.createObjectURL(file);
       const duration = await probeBrowserMediaDuration(objectUrl, isAudio);
+      if (token !== loadProjectToken) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      revokeAllLocalBlobUrls();
+      registerLocalBlobUrl(objectUrl);
       const cleanName =
         file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") || `local_${Date.now()}`;
       const localScript: ProjectScript = {
@@ -679,19 +698,26 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         state.script?.media.vocals_wav !== script.media.vocals_wav ||
         state.script?.media.output_video !== script.media.output_video ||
         state.script?.media.duration !== script.media.duration;
-      const nextSelected = keepSelection
-        ? state.selectedSegmentId
-        : (script.segments[0]?.id ?? null);
       const validIds = new Set(script.segments.map((seg) => seg.id));
       const keptMulti = isDifferentProject
         ? []
         : state.selectedSegmentIds.filter((id) => validIds.has(id));
+      const nextSelected = keepSelection
+        ? state.selectedSegmentId
+        : (keptMulti[keptMulti.length - 1] ?? script.segments[0]?.id ?? null);
+      const nextSelectedIds =
+        keptMulti.length > 0
+          ? nextSelected != null && !keptMulti.includes(nextSelected)
+            ? [...keptMulti, nextSelected]
+            : keptMulti
+          : nextSelected != null
+            ? [nextSelected]
+            : [];
       return {
         script,
         mode: script.mode,
         selectedSegmentId: nextSelected,
-        selectedSegmentIds:
-          keptMulti.length > 0 ? keptMulti : nextSelected != null ? [nextSelected] : [],
+        selectedSegmentIds: nextSelectedIds,
         error: null,
         isDirty: false,
         ...(mediaChanged ? { mediaVersion: Date.now() } : {}),
@@ -1551,9 +1577,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     ),
 
   retranslate: async () => {
-    const { script, isDirty, backendStatus, isLoading, isSynthesizing } = get();
+    const { script, isDirty, backendStatus, isLoading, isSynthesizing, isExporting } = get();
     if (!script || backendStatus !== "online") return "请连接后端后重译";
-    if (isLoading || isSynthesizing) return "请等待当前操作完成";
+    if (isLoading || isSynthesizing || isExporting) return "请等待当前操作完成";
     set({ isLoading: true, error: null });
     try {
       if (isDirty) await apiSaveProjectScript(script);
@@ -1685,6 +1711,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     if (!script) {
       return { simulated: true, message: "请先打开项目" };
     }
+    if (state.isSynthesizing || state.isExporting) {
+      return { simulated: false, message: "当前有合成或导出任务正在进行" };
+    }
 
     const targetIds =
       segmentIds && segmentIds.length > 0
@@ -1768,16 +1797,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const keepSelection =
           curr.selectedSegmentId != null &&
           res.script.segments.some((seg) => seg.id === curr.selectedSegmentId);
-        const nextSelected = keepSelection
-          ? curr.selectedSegmentId
-          : (res.script.segments[0]?.id ?? null);
         const validIds = new Set(res.script.segments.map((seg) => seg.id));
         const keptMulti = curr.selectedSegmentIds.filter((id) => validIds.has(id));
+        const nextSelected = keepSelection
+          ? curr.selectedSegmentId
+          : (keptMulti[keptMulti.length - 1] ?? res.script.segments[0]?.id ?? null);
+        const nextSelectedIds =
+          keptMulti.length > 0
+            ? nextSelected != null && !keptMulti.includes(nextSelected)
+              ? [...keptMulti, nextSelected]
+              : keptMulti
+            : nextSelected != null
+              ? [nextSelected]
+              : [];
         return {
           script: res.script,
           selectedSegmentId: nextSelected,
-          selectedSegmentIds:
-            keptMulti.length > 0 ? keptMulti : nextSelected != null ? [nextSelected] : [],
+          selectedSegmentIds: nextSelectedIds,
           isSynthesizing: false,
           isDirty: false,
           backendStatus: "online",

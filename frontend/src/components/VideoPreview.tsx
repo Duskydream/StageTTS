@@ -100,7 +100,10 @@ export const VideoPreview: React.FC = () => {
   const { replacesSource, upcomingClips } = useDubClips(currentTime);
   const rawBgm = script?.media.bgm_wav;
   const rawStems = script?.media.cinematic_stems;
-  const rawVocals = rawBgm || !videoSrc || videoSrc !== source ? script?.media.vocals_wav : null;
+  const rawVocals =
+    rawBgm || rawStems || !videoSrc || videoSrc !== source
+      ? (script?.media.vocals_wav ?? rawStems?.dialogue ?? null)
+      : null;
   const bgm = getCacheBustedUrl(rawBgm, mediaVersion);
   const vocals = getCacheBustedUrl(rawVocals, mediaVersion);
   const stems = useMemo(() => {

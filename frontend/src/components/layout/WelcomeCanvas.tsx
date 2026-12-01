@@ -21,6 +21,7 @@ export const WelcomeCanvas: React.FC = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleFiles = (files: FileList | null) => {
+    if (isLoading) return;
     const file = files?.[0];
     if (file) {
       void importMediaFile(file);

@@ -28,6 +28,7 @@ const PipelineGraphInner: React.FC = () => {
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
   const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const hasSegments = useProjectStore((s) => Boolean(s.script && s.script.segments.length > 0));
   const startStep = pipelineStartForNode(selectedNodeId);
   const selectedTitle = nodes.find((node) => node.id === selectedNodeId)?.data.title;
@@ -67,7 +68,7 @@ const PipelineGraphInner: React.FC = () => {
           <button
             type="button"
             onClick={() => void runPipeline({ parseOnly: true })}
-            disabled={isPipelineRunning}
+            disabled={isPipelineRunning || isExporting}
             title={startStep === "translate" ? "仅翻译并保存剧本" : "仅解析并生成剧本"}
             className="flex h-7 items-center gap-1.5 rounded-[4px] border border-white/[0.08] bg-[#282828] px-2.5 font-medium text-primary transition-colors hover:bg-[#333333] disabled:opacity-45"
           >
@@ -79,7 +80,7 @@ const PipelineGraphInner: React.FC = () => {
         <button
           type="button"
           onClick={() => void runPipeline({ parseOnly: false })}
-          disabled={isPipelineRunning || !startStep}
+          disabled={isPipelineRunning || isExporting || !startStep}
           title={
             startStep ? `从「${selectedTitle}」运行后续流程` : pipelineNodeHint(selectedNodeId)
           }
