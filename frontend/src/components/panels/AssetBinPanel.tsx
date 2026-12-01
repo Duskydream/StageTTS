@@ -5,6 +5,7 @@ import { getSubtitlesUrl } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleLayout } from "../../types/script";
+import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../../utils/segmentReview";
 import { isSegmentOverflow, isSegmentTooShort } from "../../utils/synthesisIssues";
 import { CharacterPanel } from "./CharacterPanel";
 import { QualityPanel } from "./QualityPanel";
@@ -62,8 +63,9 @@ export const AssetBinPanel: React.FC = () => {
     link.remove();
   };
 
-  const reviewPendingCount = script.segments.filter(
-    (seg) => seg.alignment_needs_review || seg.speaker_needs_review,
+  const reviewPendingCount = script.segments.filter((seg) => isSegmentNeedsReview(seg)).length;
+  const confirmableReviewCount = script.segments.filter((seg) =>
+    isSegmentConfirmableReview(seg),
   ).length;
   const pendingSynthCount = script.segments.filter(
     (seg) => !seg.keep_original && seg.status !== "ready",
@@ -74,7 +76,7 @@ export const AssetBinPanel: React.FC = () => {
   const filteredSegments = script.segments.filter((seg) => {
     if (segmentFilter === "all") return true;
     if (segmentFilter === "review") {
-      return Boolean(seg.alignment_needs_review || seg.speaker_needs_review);
+      return isSegmentNeedsReview(seg);
     }
     if (segmentFilter === "pending") {
       return !seg.keep_original && seg.status !== "ready";
@@ -231,11 +233,11 @@ export const AssetBinPanel: React.FC = () => {
             <details className="p-3.5" open>
               <summary className="mb-2 flex cursor-pointer select-none items-center justify-between gap-2 text-[11px] font-medium text-primary">
                 <span>台词 ({script.segments.length})</span>
-                {reviewPendingCount > 0 && (
+                {confirmableReviewCount > 0 && (
                   <button
                     type="button"
                     disabled={editsDisabled}
-                    title={`一键确认全部 ${reviewPendingCount} 条待校对`}
+                    title={`一键确认全部 ${confirmableReviewCount} 条待校对`}
                     onClick={(e) => {
                       e.preventDefault();
                       confirmAllPendingReviews();
@@ -243,7 +245,7 @@ export const AssetBinPanel: React.FC = () => {
                     className="flex items-center gap-1 rounded-[3px] border border-white/[0.08] bg-[#2C2C2C] px-1.5 py-0.5 font-mono text-[10px] text-primary hover:bg-[#363636] disabled:opacity-40"
                   >
                     <Check className="h-3 w-3 text-status-ready" strokeWidth={1.6} />
-                    <span>{reviewPendingCount}</span>
+                    <span>{confirmableReviewCount}</span>
                   </button>
                 )}
               </summary>
@@ -277,9 +279,7 @@ export const AssetBinPanel: React.FC = () => {
                   <div className="py-3 text-center text-[11px] text-muted">无匹配</div>
                 ) : (
                   filteredSegments.map((seg) => {
-                    const needsReview = Boolean(
-                      seg.alignment_needs_review || seg.speaker_needs_review,
-                    );
+                    const needsReview = isSegmentNeedsReview(seg);
                     const overflow = isSegmentOverflow(seg);
                     const tooShort = isSegmentTooShort(seg);
                     return (

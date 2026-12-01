@@ -15,6 +15,7 @@ import {
 } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
+import { isSegmentConfirmableReview } from "../../utils/segmentReview";
 import type {
   CharacterConfig,
   EmotionRef,
@@ -508,12 +509,7 @@ function SpeakerEditor({
   const configuredRefCount = Object.values(character.emotion_refs).filter(
     (ref) => ref?.wav && ref.text?.trim() && ref.lang?.trim(),
   ).length;
-  const pendingReviewCount = segments.filter(
-    (seg) =>
-      seg.segment_timing_needs_review !== false ||
-      seg.alignment_needs_review !== false ||
-      (seg.speaker_needs_review !== false && seg.speaker !== "UNKNOWN"),
-  ).length;
+  const pendingReviewCount = segments.filter((seg) => isSegmentConfirmableReview(seg)).length;
 
   return (
     <div className="space-y-2 text-[11px]">

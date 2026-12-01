@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCacheBustedUrl, useProjectStore } from "../store/useProjectStore";
 import { useWorkflowStore } from "../store/useWorkflowStore";
 import type { EmotionType } from "../types/script";
+import { isSegmentNeedsReview } from "../utils/segmentReview";
 import { isSegmentOverflow, isSegmentTooShort } from "../utils/synthesisIssues";
 import { SourceEvidencePanel } from "./SourceEvidencePanel";
 
@@ -197,10 +198,7 @@ export const Inspector: React.FC = () => {
     }
   };
 
-  const hasPendingReview =
-    segment.segment_timing_needs_review !== false ||
-    segment.alignment_needs_review !== false ||
-    segment.speaker_needs_review !== false;
+  const hasPendingReview = isSegmentNeedsReview(segment);
 
   return (
     <div className="flex h-full flex-col justify-between overflow-hidden bg-[#222222] text-[12px]">

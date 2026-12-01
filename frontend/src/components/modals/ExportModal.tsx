@@ -199,6 +199,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
                 ...state.script,
                 media: { ...state.script.media, output_video: res.output_video },
               },
+              mediaVersion: Date.now(),
             }
           : state,
       );
@@ -245,7 +246,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 text-[12px]">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isExporting) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 text-[12px]"
+    >
       <div
         role="dialog"
         aria-modal="true"

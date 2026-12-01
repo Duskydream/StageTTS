@@ -1,7 +1,7 @@
 import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
-import { useProjectStore } from "../store/useProjectStore";
+import { getCacheBustedUrl, useProjectStore } from "../store/useProjectStore";
 import type { EmotionType } from "../types/script";
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { TimelineAudio, useDubClips, useSyncedMedia } from "./TimelineAudio";
@@ -31,6 +31,7 @@ export const VideoPreview: React.FC = () => {
   const isPlaying = useProjectStore((s) => s.isPlaying);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const trackStates = useProjectStore((s) => s.trackStates);
+  const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const stepSegment = useProjectStore((s) => s.stepSegment);
@@ -47,18 +48,23 @@ export const VideoPreview: React.FC = () => {
     if (!script) {
       return null;
     }
-    return (
-      script.segments.find((seg) => currentTime >= seg.start && currentTime <= seg.end) ??
-      script.segments.find((seg) => seg.id === selectedSegmentId) ??
-      null
+    const atPlayhead = script.segments.find(
+      (seg) => currentTime >= seg.start && currentTime <= seg.end,
     );
-  }, [currentTime, script, selectedSegmentId]);
+    if (atPlayhead) {
+      return atPlayhead;
+    }
+    return isPlaying
+      ? null
+      : (script.segments.find((seg) => seg.id === selectedSegmentId) ?? null);
+  }, [currentTime, isPlaying, script, selectedSegmentId]);
 
   const activeSpeaker = activeSegment ? script?.characters[activeSegment.speaker] : undefined;
   const speakerColor = normalizeSpeakerColor(activeSpeaker?.color);
 
   const source = script?.media.source_video ?? null;
   const output = script?.media.output_video ?? null;
+  const outputPreviewUrl = getCacheBustedUrl(output, mediaVersion) ?? output;
   const mediaKey = `${script?.project_id ?? ""}\0${source ?? ""}\0${output ?? ""}`;
   const failedUrls = failedState.key === mediaKey ? failedState.urls : [];
   const videoSrc = [source, output].find((url) => url && !failedUrls.includes(url)) ?? null;
@@ -67,12 +73,9 @@ export const VideoPreview: React.FC = () => {
   const bgm = script?.media.bgm_wav;
   const stems = script?.media.cinematic_stems;
   const vocals = bgm || !videoSrc || videoSrc !== source ? script?.media.vocals_wav : null;
+  const hasSeparatedAudio = Boolean(vocals || bgm || stems);
   const muteSource = trackStates.dubSolo || replacesSource;
-  const muteVideo =
-    trackStates.videoMuted ||
-    muteSource ||
-    Boolean(vocals || bgm || stems) ||
-    trackStates.vocalsMuted;
+  const muteVideo = trackStates.videoMuted || muteSource || hasSeparatedAudio;
 
   return (
     <div className="flex h-full flex-col bg-[#222222] text-[12px]">
@@ -80,9 +83,9 @@ export const VideoPreview: React.FC = () => {
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#222222] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-[13px] font-medium text-primary">视频预览</span>
-          {output && (
+          {outputPreviewUrl && (
             <a
-              href={output}
+              href={outputPreviewUrl}
               target="_blank"
               rel="noreferrer"
               className="text-secondary hover:text-primary"
@@ -105,9 +108,13 @@ export const VideoPreview: React.FC = () => {
         )}
       </div>
 
-      {/* 16:9 监视器视口（#161616 深灰槽底，无边框） */}
+      {/* 16:9 监视器视口（#161616 深灰槽底，无边框；点击画布切换播放/暂停） */}
       <div className="flex min-h-0 flex-1 items-center justify-center bg-[#161616] p-2.5">
-        <div className="relative aspect-video max-h-full w-full max-w-full overflow-hidden rounded-[2px] bg-[#111111]">
+        <div
+          onClick={() => setIsPlaying(!isPlaying)}
+          title="点击画面播放 / 暂停 (Space)"
+          className="relative aspect-video max-h-full w-full max-w-full cursor-pointer overflow-hidden rounded-[2px] bg-[#111111]"
+        >
           {videoSrc && (
             <video
               {...video}

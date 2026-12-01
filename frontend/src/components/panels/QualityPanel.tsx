@@ -43,7 +43,7 @@ const Row: React.FC<{ label: string; value: string; tone?: "ok" | "warn" | "bad"
           : tone === "warn"
             ? "text-status-warning"
             : tone === "ok"
-              ? "text-status-success"
+              ? "text-status-ready"
               : "text-primary"
       }`}
     >
@@ -67,6 +67,7 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const setScript = useProjectStore((s) => s.setScript);
+  const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
   const [metrics, setMetrics] = useState<ProjectMetricsResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [qaRunning, setQaRunning] = useState(false);
@@ -100,14 +101,21 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
     setQaRunning(true);
     setNote(null);
     try {
-      const res = await runAutoQa(script.project_id, { maxRounds: 2, autoSynthesize: true });
+      const targetProjectId = script.project_id;
+      const res = await runAutoQa(targetProjectId, { maxRounds: 2, autoSynthesize: true });
+      if (useProjectStore.getState().script?.project_id !== targetProjectId) {
+        return;
+      }
       const summary =
         res.reply ||
         (res.synthesized_ids.length
           ? `质检完成，重合成 ${res.synthesized_ids.length} 句`
           : "质检完成，无需修改");
       setNote(summary.length > 160 ? `${summary.slice(0, 160)}…` : summary);
-      // 质检响应自带最新剧本（可能已改写/重合成），直接落到 store 再刷新指标
+      // 质检响应自带最新剧本（可能已改写/重合成），刷新音频缓存版本并落到 store 再刷新指标
+      if (res.synthesized_ids.length > 0) {
+        bumpAudioVersion(res.synthesized_ids);
+      }
       setScript(res.script as unknown as ProjectScript);
       await load();
     } catch (err) {
@@ -299,7 +307,7 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
                 <span className="ml-1 text-muted">({num(ref as Bag, "segments") ?? 0}句)</span>
               </span>
               <span
-                className={`shrink-0 font-mono text-[10px] ${finetuned ? "text-status-success" : "text-status-warning"}`}
+                className={`shrink-0 font-mono text-[10px] ${finetuned ? "text-status-ready" : "text-status-warning"}`}
                 title={`参考情绪：${emotions.join("、") || "无"}`}
               >
                 {finetuned ? "已微调" : "零样本"}

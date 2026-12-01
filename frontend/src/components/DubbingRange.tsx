@@ -20,12 +20,14 @@ export const DubbingRange: React.FC = () => {
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const gpuBusy = useProjectStore((s) => s.gpuBusy);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
 
   const setDubbingRange = useProjectStore((s) => s.setDubbingRange);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const synthesizeRange = useProjectStore((s) => s.synthesizeRange);
 
-  const disabled = isLoading || isSynthesizing || gpuBusy || pipelineRunning;
+  const disabled =
+    isLoading || isSynthesizing || gpuBusy || pipelineRunning || Boolean(activityRunningStage);
 
   const duration = useMemo(() => {
     if (!script) return 30;

@@ -9,21 +9,43 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import { reRefineProject } from "../services/api";
-import { useProjectStore } from "../store/useProjectStore";
+import { getCacheBustedUrl, useProjectStore } from "../store/useProjectStore";
 import { useWorkflowStore } from "../store/useWorkflowStore";
 import type { EmotionType } from "../types/script";
+import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../utils/segmentReview";
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { isSegmentOverflow, isSegmentTooShort } from "../utils/synthesisIssues";
 import { DubbingRange } from "./DubbingRange";
 
 type TimelineFilter = "all" | "review" | "pending" | "issue";
 
+type DragHUD =
+  | {
+      kind: "clip";
+      segmentId: number;
+      edge: "start" | "end" | "move";
+      time: number;
+      endTime?: number;
+      duration: number;
+      overlaps?: boolean;
+    }
+  | {
+      kind: "scrub";
+      time: number;
+    }
+  | {
+      kind: "range";
+      start: number;
+      end: number;
+    };
+
 function formatShortTime(sec: number): string {
-  const mins = Math.floor(sec / 60);
-  const secs = (sec % 60).toFixed(1).padStart(4, "0");
+  const safe = Math.max(0, sec);
+  const mins = Math.floor(safe / 60);
+  const secs = (safe % 60).toFixed(1).padStart(4, "0");
   return `${String(mins).padStart(2, "0")}:${secs}`;
 }
 
@@ -35,8 +57,13 @@ const EMOTION_LABELS: Record<EmotionType, string> = {
   whisper: "低语",
 };
 
+const CANVAS_PADDING_LEFT_PX = 10; // matches pl-2.5
+const AUTO_SCROLL_EDGE_PX = 40;
+
 /**
  * 3 轨 Premiere 风格单色时间轴（5px 短刻度 + 极淡垂直虚线网格 + 纯色块片段）。
+ * 支持：标尺/播放头拖拽 Scrubbing、中键拖拽与滚轮横向滚动、Ctrl/Alt+滚轮缩放、
+ * 片段平移/修边（含磁吸与边缘自动滚动）以及配音选区边界直接拖拽。
  */
 export const TimelinePR: React.FC = () => {
   const script = useProjectStore((s) => s.script);
@@ -46,6 +73,7 @@ export const TimelinePR: React.FC = () => {
   const isPlaying = useProjectStore((s) => s.isPlaying);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
   const trackStates = useProjectStore((s) => s.trackStates);
+  const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
@@ -53,7 +81,9 @@ export const TimelinePR: React.FC = () => {
 
   const selectSegment = useProjectStore((s) => s.selectSegment);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
+  const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const setTimelineZoom = useProjectStore((s) => s.setTimelineZoom);
+  const setDubbingRange = useProjectStore((s) => s.setDubbingRange);
   const toggleTrackState = useProjectStore((s) => s.toggleTrackState);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
   const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
@@ -64,35 +94,43 @@ export const TimelinePR: React.FC = () => {
   const deleteSegment = useProjectStore((s) => s.deleteSegment);
   const confirmAllPendingReviews = useProjectStore((s) => s.confirmAllPendingReviews);
 
+  const outerBodyRef = useRef<HTMLDivElement>(null);
   const waveContainerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const trackCanvasRef = useRef<HTMLDivElement>(null);
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const justDraggedRef = useRef(false);
   const [waveReady, setWaveReady] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
   const [segmentFilter, setSegmentFilter] = useState<TimelineFilter>("all");
   const [reRefining, setReRefining] = useState(false);
   const [reRefineNote, setReRefineNote] = useState("");
-  const [dragInfo, setDragInfo] = useState<{
-    segmentId: number;
-    edge: "start" | "end" | "move";
-    time: number;
-    endTime?: number;
-    duration: number;
-  } | null>(null);
+  const [dragInfo, setDragInfo] = useState<DragHUD | null>(null);
 
   const maxSegmentEnd = useMemo(() => {
     if (!script?.segments.length) return 0;
     return Math.max(...script.segments.map((seg) => seg.end));
   }, [script?.segments]);
 
-  const duration = Math.max(10, script?.media.duration ?? 18.5, maxSegmentEnd);
-  const trackWidthPx = Math.max(760, Math.ceil(duration * timelineZoom) + 80);
+  const mediaDuration = useMemo(() => {
+    const raw = script?.media.duration;
+    if (raw && Number.isFinite(raw) && raw > 0) return raw;
+    return Math.max(10, maxSegmentEnd || 18.5);
+  }, [script?.media.duration, maxSegmentEnd]);
+
+  const timelineDuration = Math.max(10, mediaDuration, maxSegmentEnd);
+  const maxEditableTime = Math.max(mediaDuration, maxSegmentEnd);
+  const trackWidthPx = Math.max(760, Math.ceil(timelineDuration * timelineZoom) + 80);
+
+  const vocalsSrc = useMemo(
+    () => getCacheBustedUrl(script?.media.vocals_wav, mediaVersion),
+    [script?.media.vocals_wav, mediaVersion],
+  );
 
   useEffect(() => {
     const container = waveContainerRef.current;
-    const vocalsUrl = script?.media.vocals_wav;
     setWaveReady(false);
-    if (!container || !vocalsUrl) {
+    if (!container || !vocalsSrc) {
       return;
     }
     let destroyed = false;
@@ -117,7 +155,7 @@ export const TimelinePR: React.FC = () => {
           setWaveReady(false);
         }
       });
-      void ws.load(vocalsUrl).catch(() => {
+      void ws.load(vocalsSrc).catch(() => {
         if (!destroyed) {
           setWaveReady(false);
         }
@@ -131,33 +169,46 @@ export const TimelinePR: React.FC = () => {
         ws.destroy();
       }
     };
-  }, [script?.media.vocals_wav]);
+  }, [vocalsSrc]);
 
-  // Ctrl/Cmd/Alt + 滚轮：以指针位置为中心缩放时间轴
+  // 滚轮交互：Ctrl/Cmd/Alt + 滚轮缩放；Shift+滚轮或无纵向溢出时普通滚轮横向滚动时间轴
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) {
       return;
     }
     const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey || e.altKey)) {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        e.preventDefault();
+        const state = useProjectStore.getState();
+        const oldZoom = state.timelineZoom;
+        const delta = e.deltaY < 0 ? 12 : -12;
+        const nextZoom = Math.max(30, Math.min(180, Math.round(oldZoom + delta)));
+        if (nextZoom === oldZoom) {
+          return;
+        }
+        const canvasRect = trackCanvasRef.current?.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const pointerOffsetInViewport = Math.max(0, e.clientX - elRect.left - CANVAS_PADDING_LEFT_PX);
+        const timeAtPointer = canvasRect
+          ? Math.max(0, (e.clientX - canvasRect.left) / oldZoom)
+          : Math.max(0, (el.scrollLeft + pointerOffsetInViewport) / oldZoom);
+        state.setTimelineZoom(nextZoom);
+        requestAnimationFrame(() => {
+          el.scrollLeft = Math.max(0, timeAtPointer * nextZoom - pointerOffsetInViewport);
+        });
         return;
       }
-      e.preventDefault();
-      const state = useProjectStore.getState();
-      const oldZoom = state.timelineZoom;
-      const delta = e.deltaY < 0 ? 12 : -12;
-      const nextZoom = Math.max(30, Math.min(180, Math.round(oldZoom + delta)));
-      if (nextZoom === oldZoom) {
-        return;
+
+      const outer = outerBodyRef.current;
+      const outerNeedsVerticalScroll = outer ? outer.scrollHeight > outer.clientHeight + 2 : false;
+      const canHorizontalScroll = el.scrollWidth > el.clientWidth + 1;
+      if (canHorizontalScroll && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        if (e.shiftKey || !outerNeedsVerticalScroll) {
+          e.preventDefault();
+          el.scrollLeft += e.deltaY;
+        }
       }
-      const rect = el.getBoundingClientRect();
-      const offsetInView = Math.max(0, e.clientX - rect.left);
-      const timeAtPointer = (el.scrollLeft + offsetInView) / oldZoom;
-      state.setTimelineZoom(nextZoom);
-      requestAnimationFrame(() => {
-        el.scrollLeft = Math.max(0, timeAtPointer * nextZoom - offsetInView);
-      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -187,18 +238,18 @@ export const TimelinePR: React.FC = () => {
   }, [currentTime, isPlaying, timelineZoom]);
 
   const tickMarks = useMemo(() => {
-    const step = timelineZoom >= 90 ? 1 : 2;
+    const step = timelineZoom >= 90 ? 1 : timelineZoom >= 54 ? 2 : 5;
     const marks: number[] = [];
-    for (let t = 0; t <= Math.ceil(duration); t += step) {
+    for (let t = 0; t <= Math.ceil(timelineDuration); t += step) {
       marks.push(t);
     }
     return marks;
-  }, [duration, timelineZoom]);
+  }, [timelineDuration, timelineZoom]);
 
   const fallbackWaveBars = useMemo(() => {
-    const barCount = 120;
+    const barCount = Math.min(240, Math.max(80, Math.round(mediaDuration * 4)));
     return Array.from({ length: barCount }).map((_, idx) => {
-      const t = (idx / barCount) * duration;
+      const t = (idx / barCount) * mediaDuration;
       const inSeg = script?.segments.some((seg) => t >= seg.start && t <= seg.end);
       const amp = inSeg
         ? 0.35 + 0.6 * Math.abs(Math.sin(idx * 1.37) * Math.cos(idx * 0.43))
@@ -208,32 +259,138 @@ export const TimelinePR: React.FC = () => {
         active: Boolean(inSeg),
       };
     });
-  }, [duration, script?.segments]);
+  }, [mediaDuration, script?.segments]);
+
+  const clientXToTime = useCallback(
+    (clientX: number, maxBound = maxEditableTime): number => {
+      const canvas = trackCanvasRef.current;
+      if (!canvas) return 0;
+      const rect = canvas.getBoundingClientRect();
+      const zoom = useProjectStore.getState().timelineZoom;
+      const offsetX = Math.max(0, clientX - rect.left);
+      return Math.max(0, Math.min(maxBound, offsetX / zoom));
+    },
+    [maxEditableTime],
+  );
+
+  /**
+   * 统一拖拽驱动器：管理全局 pointermove/up/cancel、userSelect、自定义光标，
+   * 以及指针靠近时间轴视口左右边缘时的连续自动滚动。
+   */
+  const startTimelineDrag = useCallback(
+    (options: {
+      initialClientX: number;
+      cursor?: string;
+      autoScroll?: boolean;
+      onMove: (clientX: number, moveEvent?: PointerEvent) => void;
+      onEnd?: () => void;
+    }) => {
+      activeDragCleanupRef.current?.();
+      let lastClientX = options.initialClientX;
+      let rafId = 0;
+      let ended = false;
+
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = "none";
+      if (options.cursor) {
+        document.body.style.cursor = options.cursor;
+      }
+
+      const stepAutoScroll = () => {
+        if (ended) return;
+        const el = scrollContainerRef.current;
+        if (el && options.autoScroll !== false) {
+          const rect = el.getBoundingClientRect();
+          let delta = 0;
+          if (lastClientX < rect.left + AUTO_SCROLL_EDGE_PX) {
+            const ratio = Math.min(
+              1,
+              (rect.left + AUTO_SCROLL_EDGE_PX - lastClientX) / AUTO_SCROLL_EDGE_PX,
+            );
+            delta = -Math.ceil(6 + ratio * 16);
+          } else if (lastClientX > rect.right - AUTO_SCROLL_EDGE_PX) {
+            const ratio = Math.min(
+              1,
+              (lastClientX - (rect.right - AUTO_SCROLL_EDGE_PX)) / AUTO_SCROLL_EDGE_PX,
+            );
+            delta = Math.ceil(6 + ratio * 16);
+          }
+          if (delta !== 0) {
+            const prevLeft = el.scrollLeft;
+            el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, prevLeft + delta));
+            if (el.scrollLeft !== prevLeft) {
+              options.onMove(lastClientX);
+            }
+          }
+        }
+        rafId = requestAnimationFrame(stepAutoScroll);
+      };
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        lastClientX = moveEvent.clientX;
+        options.onMove(moveEvent.clientX, moveEvent);
+      };
+
+      const cleanup = () => {
+        if (ended) return;
+        ended = true;
+        cancelAnimationFrame(rafId);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+        if (activeDragCleanupRef.current === cleanup) {
+          activeDragCleanupRef.current = null;
+        }
+        setDragInfo(null);
+      };
+
+      const onPointerUp = () => {
+        options.onEnd?.();
+        cleanup();
+      };
+
+      activeDragCleanupRef.current = cleanup;
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+      if (options.autoScroll !== false) {
+        rafId = requestAnimationFrame(stepAutoScroll);
+      }
+    },
+    [],
+  );
+
+  const sortedSegments = useMemo(
+    () => (script ? [...script.segments].sort((a, b) => a.start - b.start || a.id - b.id) : []),
+    [script],
+  );
+
+  const pendingCount = useMemo(
+    () =>
+      script
+        ? script.segments.filter((seg) => !seg.keep_original && seg.status !== "ready").length
+        : 0,
+    [script],
+  );
+
+  const pendingReviewCount = useMemo(
+    () => (script ? script.segments.filter((seg) => isSegmentConfirmableReview(seg)).length : 0),
+    [script],
+  );
 
   if (!script) {
     return null;
   }
 
-  const pendingCount = script.segments.filter(
-    (seg) => !seg.keep_original && seg.status !== "ready",
-  ).length;
-  const pendingReviewCount = script.segments.filter(
-    (seg) =>
-      seg.segment_timing_needs_review !== false ||
-      seg.alignment_needs_review !== false ||
-      (seg.speaker_needs_review !== false && seg.speaker !== "UNKNOWN"),
-  ).length;
-  const sortedSegments = [...script.segments].sort((a, b) => a.start - b.start || a.id - b.id);
   const selectedSegment = script.segments.find((seg) => seg.id === selectedSegmentId) ?? null;
 
   const matchesFilter = (seg: (typeof script.segments)[number]) => {
     if (segmentFilter === "all") return true;
     if (segmentFilter === "review") {
-      return (
-        seg.segment_timing_needs_review !== false ||
-        seg.alignment_needs_review !== false ||
-        seg.speaker_needs_review !== false
-      );
+      return isSegmentNeedsReview(seg);
     }
     if (segmentFilter === "pending") {
       return !seg.keep_original && seg.status !== "ready";
@@ -241,10 +398,50 @@ export const TimelinePR: React.FC = () => {
     return seg.status === "error" || isSegmentOverflow(seg) || isSegmentTooShort(seg);
   };
 
-  const handleRulerSeek = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const offsetX = Math.max(0, e.clientX - rect.left);
-    setCurrentTime(offsetX / timelineZoom);
+  /** 中键或 Alt+左键拖动横向平移时间轴画布 */
+  const beginCanvasPan = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (e.button !== 1 && !(e.button === 0 && e.altKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const originX = e.clientX;
+    const originScrollLeft = el.scrollLeft;
+    setIsPanning(true);
+    startTimelineDrag({
+      initialClientX: e.clientX,
+      cursor: "grabbing",
+      autoScroll: false,
+      onMove: (clientX) => {
+        el.scrollLeft = Math.max(0, originScrollLeft - (clientX - originX));
+      },
+      onEnd: () => {
+        setIsPanning(false);
+      },
+    });
+  };
+
+  /** 标尺 / 播放头 / 轨道空白处按住拖动 Scrubbing */
+  const beginPlayheadScrub = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (useProjectStore.getState().isPlaying) {
+      setIsPlaying(false);
+    }
+    const seekAt = (clientX: number) => {
+      const t = clientXToTime(clientX, maxEditableTime);
+      setCurrentTime(t);
+      setDragInfo({ kind: "scrub", time: t });
+    };
+    seekAt(e.clientX);
+    startTimelineDrag({
+      initialClientX: e.clientX,
+      cursor: "ew-resize",
+      onMove: (clientX) => seekAt(clientX),
+    });
   };
 
   const snapToTimelineTargets = (
@@ -252,11 +449,16 @@ export const TimelinePR: React.FC = () => {
     minAllowed: number,
     maxAllowed: number,
     snapTargets: number[],
+    bypassSnap = false,
   ): number => {
     const quantized = Math.round(raw / 0.05) * 0.05;
     const clamped = Math.max(minAllowed, Math.min(maxAllowed, quantized));
+    if (bypassSnap) {
+      return Number(clamped.toFixed(2));
+    }
+    const zoom = useProjectStore.getState().timelineZoom;
     let best = clamped;
-    let bestDist = 0.08;
+    let bestDist = Math.min(0.12, 6 / Math.max(30, zoom));
     for (const target of snapTargets) {
       if (target < minAllowed || target > maxAllowed) continue;
       const dist = Math.abs(target - clamped);
@@ -268,168 +470,187 @@ export const TimelinePR: React.FC = () => {
     return Number(best.toFixed(2));
   };
 
+  const hasOverlapWithOthers = (segId: number, start: number, end: number): boolean => {
+    const latest = useProjectStore.getState().script?.segments ?? [];
+    return latest.some((other) => other.id !== segId && other.start < end - 0.01 && other.end > start + 0.01);
+  };
+
   const beginEdgeResize = (
     e: React.PointerEvent<HTMLDivElement>,
     seg: (typeof script.segments)[number],
     edge: "start" | "end",
   ) => {
+    if (e.button !== 0 || e.altKey) return;
     e.stopPropagation();
     e.preventDefault();
     if (editsDisabled) {
       return;
     }
-    activeDragCleanupRef.current?.();
     const idx = sortedSegments.findIndex((item) => item.id === seg.id);
     const prevEnd = idx > 0 ? sortedSegments[idx - 1].end : 0;
     const nextStart =
-      idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : duration + 30;
+      idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : maxEditableTime;
     const minDuration = 0.2;
-    const originX = e.clientX;
     const initialEdgeTime = edge === "start" ? seg.start : seg.end;
-    const minAllowed =
-      edge === "start"
-        ? Math.min(seg.start, Math.max(0, seg.end - minDuration), Math.max(0, prevEnd))
-        : seg.start + minDuration;
-    const maxAllowed =
-      edge === "start"
-        ? Math.max(minAllowed, seg.end - minDuration)
-        : Math.max(seg.start + minDuration, seg.end, nextStart);
+    const minAllowed = edge === "start" ? 0 : seg.start + minDuration;
+    const maxAllowed = edge === "start" ? Math.max(0, seg.end - minDuration) : Math.max(seg.end, maxEditableTime);
+    const grabOffset = clientXToTime(e.clientX, maxEditableTime) - initialEdgeTime;
+    const snapPlayhead = useProjectStore.getState().currentTime;
 
     selectSegment(seg.id);
     let committed = false;
     setDragInfo({
+      kind: "clip",
       segmentId: seg.id,
       edge,
       time: initialEdgeTime,
       duration: Number((seg.end - seg.start).toFixed(2)),
     });
 
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      const dx = moveEvent.clientX - originX;
-      const rawTime = initialEdgeTime + dx / timelineZoom;
-      const snapped = snapToTimelineTargets(rawTime, minAllowed, maxAllowed, [
-        currentTime,
-        Math.round(rawTime),
-        prevEnd,
-        nextStart,
-      ]);
-      if (!committed && snapped !== Number(initialEdgeTime.toFixed(2))) {
-        commitHistoryCheckpoint();
-        committed = true;
-      }
-      const nextDuration =
-        edge === "start"
-          ? Number((seg.end - snapped).toFixed(2))
-          : Number((snapped - seg.start).toFixed(2));
-      setDragInfo({
-        segmentId: seg.id,
-        edge,
-        time: snapped,
-        duration: nextDuration,
-      });
-      updateSegmentLocal(
-        edge === "start" ? { id: seg.id, start: snapped } : { id: seg.id, end: snapped },
-        { skipHistory: true },
-      );
-    };
-
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-      if (activeDragCleanupRef.current === cleanup) {
-        activeDragCleanupRef.current = null;
-      }
-      setDragInfo(null);
-    };
-
-    const onPointerUp = () => {
-      if (committed) {
-        justDraggedRef.current = true;
-        window.setTimeout(() => {
-          justDraggedRef.current = false;
-        }, 0);
-      }
-      cleanup();
-    };
-
-    activeDragCleanupRef.current = cleanup;
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    startTimelineDrag({
+      initialClientX: e.clientX,
+      cursor: "ew-resize",
+      onMove: (clientX, moveEvent) => {
+        const rawTime = clientXToTime(clientX, maxAllowed) - grabOffset;
+        const snapped = snapToTimelineTargets(
+          rawTime,
+          minAllowed,
+          maxAllowed,
+          [0, snapPlayhead, prevEnd, nextStart, Math.round(rawTime)],
+          Boolean(moveEvent?.shiftKey),
+        );
+        if (!committed && snapped !== Number(initialEdgeTime.toFixed(2))) {
+          commitHistoryCheckpoint();
+          committed = true;
+        }
+        const nextStartTime = edge === "start" ? snapped : seg.start;
+        const nextEndTime = edge === "end" ? snapped : seg.end;
+        const nextDuration = Number((nextEndTime - nextStartTime).toFixed(2));
+        setDragInfo({
+          kind: "clip",
+          segmentId: seg.id,
+          edge,
+          time: snapped,
+          duration: nextDuration,
+          overlaps: hasOverlapWithOthers(seg.id, nextStartTime, nextEndTime),
+        });
+        updateSegmentLocal(
+          edge === "start" ? { id: seg.id, start: snapped } : { id: seg.id, end: snapped },
+          { skipHistory: true },
+        );
+      },
+      onEnd: () => {
+        if (committed) {
+          justDraggedRef.current = true;
+          window.setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 0);
+        }
+      },
+    });
   };
 
   const beginClipMove = (
     e: React.PointerEvent<HTMLDivElement>,
     seg: (typeof script.segments)[number],
   ) => {
-    if (editsDisabled || e.button !== 0) {
+    if (e.button !== 0 || e.altKey) {
       return;
     }
-    activeDragCleanupRef.current?.();
+    e.stopPropagation();
+    if (editsDisabled) {
+      return;
+    }
     const idx = sortedSegments.findIndex((item) => item.id === seg.id);
     const prevEnd = idx > 0 ? sortedSegments[idx - 1].end : 0;
     const nextStartBound =
-      idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : duration + 30;
+      idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : maxEditableTime;
     const clipDuration = Number(Math.max(0.2, seg.end - seg.start).toFixed(2));
-    const rawMaxStart = nextStartBound - clipDuration;
-    const minStart = Math.max(0, Math.min(seg.start, prevEnd));
-    const maxStart = Math.max(minStart, seg.start, rawMaxStart);
+    const maxStart = Math.max(seg.start, maxEditableTime - clipDuration);
+    const rawFlushNextStart = Math.max(0, nextStartBound - clipDuration);
     const originX = e.clientX;
+    const grabOffset = clientXToTime(e.clientX, maxEditableTime) - seg.start;
+    const snapPlayhead = useProjectStore.getState().currentTime;
     let committed = false;
 
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      const dx = moveEvent.clientX - originX;
-      if (!committed && Math.abs(dx) < 4) {
-        return;
-      }
-      const rawStart = seg.start + dx / timelineZoom;
-      const nextStart = snapToTimelineTargets(rawStart, minStart, maxStart, [
-        currentTime,
-        Math.round(rawStart),
-        prevEnd,
-        rawMaxStart,
-      ]);
-      const nextEnd = Number((nextStart + clipDuration).toFixed(2));
-      if (!committed) {
-        selectSegment(seg.id);
-        commitHistoryCheckpoint();
-        committed = true;
-      }
-      setDragInfo({
-        segmentId: seg.id,
-        edge: "move",
-        time: nextStart,
-        endTime: nextEnd,
-        duration: clipDuration,
-      });
-      updateSegmentLocal({ id: seg.id, start: nextStart, end: nextEnd }, { skipHistory: true });
-    };
+    startTimelineDrag({
+      initialClientX: e.clientX,
+      cursor: "grabbing",
+      onMove: (clientX, moveEvent) => {
+        if (!committed && Math.abs(clientX - originX) < 4) {
+          return;
+        }
+        const rawStart = clientXToTime(clientX, maxEditableTime) - grabOffset;
+        const nextStart = snapToTimelineTargets(
+          rawStart,
+          0,
+          maxStart,
+          [0, snapPlayhead, prevEnd, rawFlushNextStart, Math.round(rawStart)],
+          Boolean(moveEvent?.shiftKey),
+        );
+        const nextEnd = Number((nextStart + clipDuration).toFixed(2));
+        if (!committed) {
+          selectSegment(seg.id);
+          commitHistoryCheckpoint();
+          committed = true;
+        }
+        setDragInfo({
+          kind: "clip",
+          segmentId: seg.id,
+          edge: "move",
+          time: nextStart,
+          endTime: nextEnd,
+          duration: clipDuration,
+          overlaps: hasOverlapWithOthers(seg.id, nextStart, nextEnd),
+        });
+        updateSegmentLocal({ id: seg.id, start: nextStart, end: nextEnd }, { skipHistory: true });
+      },
+      onEnd: () => {
+        if (committed) {
+          justDraggedRef.current = true;
+          window.setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 0);
+        }
+      },
+    });
+  };
 
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-      if (activeDragCleanupRef.current === cleanup) {
-        activeDragCleanupRef.current = null;
-      }
-      setDragInfo(null);
-    };
+  /** 在时间轴上直接拖拽配音选区起止点或整体平移 */
+  const beginDubbingRangeDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    mode: "start" | "end" | "move",
+  ) => {
+    if (!dubbingRange || editsDisabled || e.button !== 0 || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const initial = { ...dubbingRange };
+    const span = Math.max(0.2, initial.end - initial.start);
+    const grabOffset = clientXToTime(e.clientX, maxEditableTime) - initial.start;
 
-    const onPointerUp = () => {
-      if (committed) {
-        justDraggedRef.current = true;
-        window.setTimeout(() => {
-          justDraggedRef.current = false;
-        }, 0);
-      }
-      cleanup();
-    };
-
-    activeDragCleanupRef.current = cleanup;
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    startTimelineDrag({
+      initialClientX: e.clientX,
+      cursor: mode === "move" ? "grabbing" : "ew-resize",
+      onMove: (clientX) => {
+        const pointerTime = clientXToTime(clientX, maxEditableTime);
+        let nextStart = initial.start;
+        let nextEnd = initial.end;
+        if (mode === "start") {
+          nextStart = Math.max(0, Math.min(initial.end - 0.2, pointerTime));
+        } else if (mode === "end") {
+          nextEnd = Math.min(maxEditableTime, Math.max(initial.start + 0.2, pointerTime));
+        } else {
+          nextStart = Math.max(0, Math.min(maxEditableTime - span, pointerTime - grabOffset));
+          nextEnd = Math.min(maxEditableTime, nextStart + span);
+        }
+        const rounded = {
+          start: Number(nextStart.toFixed(2)),
+          end: Number(nextEnd.toFixed(2)),
+        };
+        setDubbingRange(rounded);
+        setDragInfo({ kind: "range", start: rounded.start, end: rounded.end });
+      },
+    });
   };
 
   return (
@@ -440,21 +661,30 @@ export const TimelinePR: React.FC = () => {
           <span className="shrink-0 text-[13px] font-medium text-primary">时间轴</span>
           <span className="truncate font-mono tabular-nums text-[11px] text-secondary">
             <span className="text-primary">{formatShortTime(currentTime)}</span> /{" "}
-            {formatShortTime(duration)}
+            {formatShortTime(mediaDuration)}
           </span>
           {dragInfo && (
             <span className="shrink-0 rounded-[3px] bg-[#181818] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-primary">
-              #{dragInfo.segmentId}{" "}
-              {dragInfo.edge === "move"
-                ? `移动 ${dragInfo.time.toFixed(2)}s–${(dragInfo.endTime ?? dragInfo.time).toFixed(2)}s`
-                : `${dragInfo.edge === "start" ? "入点" : "出点"} ${dragInfo.time.toFixed(2)}s`}{" "}
-              · {dragInfo.duration.toFixed(2)}s
+              {dragInfo.kind === "scrub" ? (
+                `定位 ${formatShortTime(dragInfo.time)}`
+              ) : dragInfo.kind === "range" ? (
+                `选区 ${dragInfo.start.toFixed(2)}s–${dragInfo.end.toFixed(2)}s · ${(dragInfo.end - dragInfo.start).toFixed(2)}s`
+              ) : (
+                <>
+                  #{dragInfo.segmentId}{" "}
+                  {dragInfo.edge === "move"
+                    ? `移动 ${dragInfo.time.toFixed(2)}s–${(dragInfo.endTime ?? dragInfo.time).toFixed(2)}s`
+                    : `${dragInfo.edge === "start" ? "入点" : "出点"} ${dragInfo.time.toFixed(2)}s`}{" "}
+                  · {dragInfo.duration.toFixed(2)}s
+                  {dragInfo.overlaps && <span className="ml-1 text-status-warning">· 重叠</span>}
+                </>
+              )}
             </span>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5 text-[10px] lg:flex">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5 text-[10px]">
             {(
               [
                 { id: "all", label: "全部" },
@@ -497,13 +727,17 @@ export const TimelinePR: React.FC = () => {
             title="按最新声学切分算法重切本项目（保留原文与可复用译文，不重新解析媒体）"
             onClick={async () => {
               if (!script) return;
+              const targetProjectId = script.project_id;
               if (!window.confirm("按最新算法重新切分？边界变化的片段将标记待重合成。")) return;
               setReRefining(true);
               setReRefineNote("");
               try {
                 const state = useProjectStore.getState();
                 if (state.isDirty) await state.saveProjectScript();
-                const res = await reRefineProject(script.project_id);
+                const res = await reRefineProject(targetProjectId);
+                if (useProjectStore.getState().script?.project_id !== targetProjectId) {
+                  return;
+                }
                 useProjectStore.getState().setScript(res.script);
                 setReRefineNote(
                   `重切 ${res.before_count}→${res.after_count} 句，${res.invalidated_ids?.length ?? 0} 句待重合成${res.chained_timestamps ? "（已修正链式时间戳）" : ""}`,
@@ -523,7 +757,7 @@ export const TimelinePR: React.FC = () => {
             <span className="hidden sm:inline">{reRefining ? "重切中…" : "重新切分"}</span>
           </button>
           {reRefineNote && (
-            <span className="max-w-56 truncate text-[10px] text-secondary" title={reRefineNote}>
+            <span className="max-w-44 truncate text-[10px] text-secondary" title={reRefineNote}>
               {reRefineNote}
             </span>
           )}
@@ -578,7 +812,7 @@ export const TimelinePR: React.FC = () => {
           <button
             type="button"
             onClick={() => void synthesizeSegment()}
-            disabled={isSynthesizing}
+            disabled={editsDisabled}
             className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] px-2.5 py-1 text-[11px] text-primary transition-colors hover:bg-[#363636] disabled:opacity-50"
           >
             <span
@@ -628,7 +862,10 @@ export const TimelinePR: React.FC = () => {
       </div>
 
       {/* 3 轨主体 */}
-      <div className="flex min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#161616]">
+      <div
+        ref={outerBodyRef}
+        className="flex min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#161616]"
+      >
         {/* 左侧固定轨道头 (104px)，#222222 哑光灰，轨道间极弱 5% 分隔线 */}
         <div className="w-[104px] shrink-0 border-r border-white/[0.06] bg-[#222222]">
           {/* 标尺占位 (24px) */}
@@ -641,6 +878,7 @@ export const TimelinePR: React.FC = () => {
             </span>
             <button
               type="button"
+              title="静音原视频音轨"
               onClick={() => toggleTrackState("videoMuted")}
               className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
                 trackStates.videoMuted
@@ -660,6 +898,7 @@ export const TimelinePR: React.FC = () => {
             <div className="flex gap-1">
               <button
                 type="button"
+                title="静音配音轨"
                 onClick={() => toggleTrackState("dubMuted")}
                 className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
                   trackStates.dubMuted
@@ -671,6 +910,7 @@ export const TimelinePR: React.FC = () => {
               </button>
               <button
                 type="button"
+                title="独奏配音轨"
                 onClick={() => toggleTrackState("dubSolo")}
                 className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
                   trackStates.dubSolo
@@ -684,45 +924,57 @@ export const TimelinePR: React.FC = () => {
           </div>
 
           {/* 波形 / BGM A2 (56px) */}
-          <div className="flex h-14 items-center justify-between px-2.5">
-            <span className="truncate whitespace-nowrap text-[11px] font-medium text-secondary">
-              原声/BGM
-            </span>
-            <div className="flex shrink-0 gap-1">
-              <button
-                type="button"
-                title="静音原声"
-                onClick={() => toggleTrackState("vocalsMuted")}
-                className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
-                  trackStates.vocalsMuted
-                    ? "bg-[#2C2C2C] text-status-error"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                M
-              </button>
-              <button
-                type="button"
-                title="静音伴奏 (BGM)"
-                onClick={() => toggleTrackState("bgmMuted")}
-                className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
-                  trackStates.bgmMuted
-                    ? "bg-[#2C2C2C] text-status-error"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                B
-              </button>
+          <div className="flex h-14 flex-col justify-center gap-0.5 px-2.5">
+            <div className="flex items-center justify-between">
+              <span className="truncate whitespace-nowrap text-[11px] font-medium text-secondary">
+                原声/BGM
+              </span>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  title="静音原声"
+                  onClick={() => toggleTrackState("vocalsMuted")}
+                  className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
+                    trackStates.vocalsMuted
+                      ? "bg-[#2C2C2C] text-status-error"
+                      : "text-muted hover:text-primary"
+                  }`}
+                >
+                  M
+                </button>
+                <button
+                  type="button"
+                  title="静音伴奏 (BGM)"
+                  onClick={() => toggleTrackState("bgmMuted")}
+                  className={`rounded-[3px] px-1 font-mono text-[10px] font-medium transition-colors ${
+                    trackStates.bgmMuted
+                      ? "bg-[#2C2C2C] text-status-error"
+                      : "text-muted hover:text-primary"
+                  }`}
+                >
+                  B
+                </button>
+              </div>
             </div>
+            <span className="font-mono tabular-nums text-[10px] text-muted">
+              伴奏 {Math.round(script.media.bgm_volume * 100)}%
+            </span>
           </div>
         </div>
 
         {/* 右侧可滚动轨道画布（#161616 深灰井） */}
         <div
           ref={scrollContainerRef}
-          className="relative flex-1 overflow-x-auto overflow-y-hidden bg-[#161616] pl-2.5"
+          onPointerDown={beginCanvasPan}
+          className={`relative flex-1 overflow-x-auto overflow-y-hidden bg-[#161616] pl-2.5 ${
+            isPanning ? "cursor-grabbing" : ""
+          }`}
         >
-          <div className="relative min-h-full" style={{ width: `${trackWidthPx}px` }}>
+          <div
+            ref={trackCanvasRef}
+            className="relative min-h-full"
+            style={{ width: `${trackWidthPx}px` }}
+          >
             {/* 贯穿所有轨道的极淡垂直虚线时间网格（rgba(255,255,255,0.05)） */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 top-6 z-0">
               {tickMarks.map((sec) => (
@@ -734,26 +986,44 @@ export const TimelinePR: React.FC = () => {
               ))}
             </div>
 
+            {/* 配音选区遮罩（支持直接拖拽左右边界和顶部平移） */}
             {dubbingRange && (
               <div
                 style={{
                   left: `${dubbingRange.start * timelineZoom}px`,
-                  width: `${Math.max(2, (dubbingRange.end - dubbingRange.start) * timelineZoom)}px`,
+                  width: `${Math.max(4, (dubbingRange.end - dubbingRange.start) * timelineZoom)}px`,
                 }}
-                className="pointer-events-none absolute bottom-0 top-6 z-[5] border-x border-[#4FA882]/45 bg-[#4FA882]/[0.07]"
-              />
+                className="pointer-events-none absolute bottom-0 top-6 z-[15] border-x border-[#4FA882]/60 bg-[#4FA882]/[0.07]"
+              >
+                <div
+                  onPointerDown={(e) => beginDubbingRangeDrag(e, "move")}
+                  title="拖动平移配音选区"
+                  className="pointer-events-auto absolute inset-x-1.5 top-0 h-2 cursor-grab bg-[#4FA882]/35 transition-colors hover:bg-[#4FA882]/60 active:cursor-grabbing"
+                />
+                <div
+                  onPointerDown={(e) => beginDubbingRangeDrag(e, "start")}
+                  title="拖拽调整配音选区起点"
+                  className="pointer-events-auto absolute inset-y-0 -left-1.5 w-3 cursor-ew-resize"
+                />
+                <div
+                  onPointerDown={(e) => beginDubbingRangeDrag(e, "end")}
+                  title="拖拽调整配音选区终点"
+                  className="pointer-events-auto absolute inset-y-0 -right-1.5 w-3 cursor-ew-resize"
+                />
+              </div>
             )}
 
-            {/* 时间标尺 (24px)：底部 5px 小短刻度，彻底去掉亮色方框 */}
+            {/* 时间标尺 (24px)：支持点击与按住拖动 Scrubbing */}
             <div
-              onClick={handleRulerSeek}
-              className="relative z-10 h-6 cursor-pointer border-b border-white/[0.05] bg-[#1C1C1C]"
+              onPointerDown={beginPlayheadScrub}
+              title="点击或按住拖动时间标尺定位播放头（中键/Alt+拖拽平移时间轴，滚轮横向滚动，Ctrl+滚轮缩放）"
+              className="relative z-10 h-6 cursor-ew-resize touch-none border-b border-white/[0.05] bg-[#1C1C1C]"
             >
               {tickMarks.map((sec) => (
                 <div
                   key={sec}
                   style={{ left: `${sec * timelineZoom}px` }}
-                  className="absolute bottom-0 top-0"
+                  className="pointer-events-none absolute bottom-0 top-0"
                 >
                   <span className="block pl-1 pt-0.5 font-mono tabular-nums text-[10px] leading-none text-muted">
                     {sec}s
@@ -763,22 +1033,26 @@ export const TimelinePR: React.FC = () => {
               ))}
             </div>
 
-            {/* V1 (32px)：纯色块 #2A2A2A，无外框 */}
-            <div className="relative z-10 h-8 border-b border-white/[0.05] py-1">
+            {/* V1 (32px)：纯色块 #2A2A2A，无外框；点击/拖动可定位播放头 */}
+            <div
+              onPointerDown={beginPlayheadScrub}
+              className="relative z-10 h-8 cursor-pointer border-b border-white/[0.05] py-1"
+            >
               <div
-                style={{ width: `${duration * timelineZoom}px` }}
+                style={{ width: `${mediaDuration * timelineZoom}px` }}
                 className={`flex h-full items-center rounded-[4px] bg-[#2A2A2A] px-2.5 text-[11px] text-secondary ${
                   trackStates.videoMuted ? "opacity-40" : ""
                 }`}
               >
                 <span className="truncate font-mono tabular-nums">
-                  源画面轨 · {duration.toFixed(1)}s
+                  源画面轨 · {mediaDuration.toFixed(1)}s
                 </span>
               </div>
             </div>
 
-            {/* A1 配音块轨 (72px)：纯色块 #2A2A2A + 仅左侧 3px 角色色条；选中才显示 1px 低饱和角色色外框 */}
+            {/* A1 配音块轨 (72px)：空白处按住拖动定位播放头；片段支持平移与边缘修剪 */}
             <div
+              onPointerDown={beginPlayheadScrub}
               className={`relative z-10 h-[72px] border-b border-white/[0.05] ${
                 trackStates.dubMuted ? "opacity-40" : ""
               }`}
@@ -792,6 +1066,8 @@ export const TimelinePR: React.FC = () => {
                 const isSelected = seg.id === selectedSegmentId;
                 const isOverflow = isSegmentOverflow(seg);
                 const isDimmed = !matchesFilter(seg);
+                const showResizeHandles = width >= 22 || isSelected;
+                const handleWidthClass = width >= 40 ? "w-2" : "w-1";
                 const tooltip = `#${seg.id} ${character?.display_name ?? seg.speaker} (${seg.start.toFixed(2)}s - ${seg.end.toFixed(2)}s)\n${seg.target_text}`;
 
                 return (
@@ -800,9 +1076,10 @@ export const TimelinePR: React.FC = () => {
                     role="button"
                     tabIndex={0}
                     draggable={false}
-                    title={`${tooltip}\n提示：左右拖动块体平移片段，拖动左右边缘调整入/出点`}
+                    title={`${tooltip}\n提示：左右拖动平移片段，拖动左右边缘调整入/出点（按住 Shift 关闭磁吸）`}
                     onPointerDown={(e) => beginClipMove(e, seg)}
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       if (justDraggedRef.current) {
                         return;
                       }
@@ -810,7 +1087,7 @@ export const TimelinePR: React.FC = () => {
                       setCurrentTime(seg.start);
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                      if (e.key === "Enter") {
                         e.preventDefault();
                         selectSegment(seg.id);
                         setCurrentTime(seg.start);
@@ -828,16 +1105,20 @@ export const TimelinePR: React.FC = () => {
                       isSelected ? "z-10 bg-[#333333]" : "bg-[#2A2A2A] hover:bg-[#303030]"
                     } ${isDimmed ? "opacity-25" : ""}`}
                   >
-                    <div
-                      onPointerDown={(e) => beginEdgeResize(e, seg, "start")}
-                      title="拖拽调整入点"
-                      className="absolute inset-y-0 left-0 z-20 w-2 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12]"
-                    />
-                    <div
-                      onPointerDown={(e) => beginEdgeResize(e, seg, "end")}
-                      title="拖拽调整出点"
-                      className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12]"
-                    />
+                    {showResizeHandles && (
+                      <>
+                        <div
+                          onPointerDown={(e) => beginEdgeResize(e, seg, "start")}
+                          title="拖拽调整入点（按住 Shift 关闭磁吸）"
+                          className={`absolute inset-y-0 left-0 z-20 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12] ${handleWidthClass}`}
+                        />
+                        <div
+                          onPointerDown={(e) => beginEdgeResize(e, seg, "end")}
+                          title="拖拽调整出点（按住 Shift 关闭磁吸）"
+                          className={`absolute inset-y-0 right-0 z-20 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12] ${handleWidthClass}`}
+                        />
+                      </>
+                    )}
 
                     {width < 32 ? (
                       <div className="flex h-full items-center justify-center">
@@ -916,20 +1197,21 @@ export const TimelinePR: React.FC = () => {
               })}
             </div>
 
-            {/* A2 中性波形与 BGM 包络轨 (56px) */}
+            {/* A2 中性波形与 BGM 包络轨 (56px)：宽度严格对应 mediaDuration */}
             <div
-              className={`relative z-10 flex h-14 items-center ${
+              onPointerDown={beginPlayheadScrub}
+              className={`relative z-10 flex h-14 cursor-pointer items-center ${
                 trackStates.vocalsMuted ? "opacity-35" : ""
               }`}
             >
               <div
                 ref={waveContainerRef}
-                className="pointer-events-none absolute inset-0 opacity-85"
-                style={{ width: `${duration * timelineZoom}px` }}
+                className="pointer-events-none absolute inset-y-0 left-0 opacity-85"
+                style={{ width: `${mediaDuration * timelineZoom}px` }}
               />
               {!waveReady && (
                 <div
-                  style={{ width: `${duration * timelineZoom}px` }}
+                  style={{ width: `${mediaDuration * timelineZoom}px` }}
                   className="pointer-events-none flex h-full items-center justify-between px-1"
                 >
                   {fallbackWaveBars.map((bar, i) => (
@@ -947,21 +1229,24 @@ export const TimelinePR: React.FC = () => {
               <div
                 className="pointer-events-none absolute left-0 border-t border-dashed border-white/[0.14]"
                 style={{
-                  width: `${duration * timelineZoom}px`,
+                  width: `${mediaDuration * timelineZoom}px`,
                   bottom: `${Math.min(88, Math.max(12, script.media.bgm_volume * 45))}%`,
                 }}
               />
-              <span className="pointer-events-none absolute right-2 top-1 rounded-[4px] bg-black/60 px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary">
-                伴奏 {Math.round(script.media.bgm_volume * 100)}%
-              </span>
             </div>
 
-            {/* 1.5px 珊瑚红播放头竖线（贯穿时间标尺与所有轨道） */}
+            {/* 1.5px 珊瑚红播放头竖线（顶部抓手可直接按住拖动） */}
             <div
               style={{ left: `${currentTime * timelineZoom}px` }}
               className="pointer-events-none absolute bottom-0 top-0 z-20 w-[1.5px] bg-[#D94A4A]"
             >
-              <div className="-ml-[3.75px] h-2 w-[9px] rounded-b-[1px] bg-[#D94A4A]" />
+              <div
+                onPointerDown={beginPlayheadScrub}
+                title="拖动播放头"
+                className="pointer-events-auto -ml-[6px] flex h-3.5 w-[13px] cursor-ew-resize touch-none items-start justify-center"
+              >
+                <div className="h-2 w-[9px] rounded-b-[1px] bg-[#D94A4A]" />
+              </div>
             </div>
           </div>
         </div>

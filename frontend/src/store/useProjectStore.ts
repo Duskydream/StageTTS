@@ -20,6 +20,7 @@ import type {
   StemVolumes,
   VoicePreset,
 } from "../types/script";
+import { isSegmentConfirmableReview } from "../utils/segmentReview";
 import { synthesisIssues } from "../utils/synthesisIssues";
 
 /**
@@ -74,11 +75,17 @@ interface ProjectState {
   dubbingRange: DubbingRange | null;
   /** 记录每个片段最后一次重合成的时间戳，用于音频防缓存 */
   audioVersionMap: Record<number, number>;
+  /** 媒体文件（分离人声/导出成片）版本戳，用于波形图与导出预览防缓存 */
+  mediaVersion: number;
   pastScripts: ProjectScript[];
   futureScripts: ProjectScript[];
   lastUndoMergeKey: { key: string; ts: number } | null;
 
   initWorkspace: () => Promise<void>;
+  clearError: () => void;
+  clearSyncMessage: () => void;
+  setGpuBusy: (busy: boolean) => void;
+  bumpMediaVersion: () => void;
   closeProject: () => void;
   deleteProject: (projectId: string) => Promise<boolean>;
   importMediaFile: (file: File) => Promise<void>;
@@ -333,9 +340,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   timelineZoom: 72,
   dubbingRange: null,
   audioVersionMap: {},
+  mediaVersion: 0,
   pastScripts: [],
   futureScripts: [],
   lastUndoMergeKey: null,
+
+  clearError: () => set({ error: null }),
+
+  clearSyncMessage: () => set({ lastSyncMessage: null }),
+
+  setGpuBusy: (busy) => set({ gpuBusy: busy }),
+
+  bumpMediaVersion: () => set({ mediaVersion: Date.now() }),
 
   initWorkspace: async () => {
     set({ backendStatus: "connecting", error: null });
@@ -511,6 +527,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         state.selectedSegmentId != null &&
         script.segments.some((seg) => seg.id === state.selectedSegmentId);
       const isDifferentProject = state.script?.project_id !== script.project_id;
+      const mediaChanged =
+        isDifferentProject ||
+        state.script?.media.vocals_wav !== script.media.vocals_wav ||
+        state.script?.media.output_video !== script.media.output_video ||
+        state.script?.media.duration !== script.media.duration;
       return {
         script,
         mode: script.mode,
@@ -519,6 +540,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           : (script.segments[0]?.id ?? null),
         error: null,
         isDirty: false,
+        ...(mediaChanged ? { mediaVersion: Date.now() } : {}),
         ...(isDifferentProject
           ? { pastScripts: [], futureScripts: [], lastUndoMergeKey: null }
           : { futureScripts: [], lastUndoMergeKey: null }),
@@ -559,7 +581,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setCurrentTime: (time) =>
     set((state) => {
-      const maxDuration = state.script?.media.duration ?? 30;
+      const segMaxEnd = state.script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0;
+      const maxDuration = Math.max(state.script?.media.duration ?? 30, segMaxEnd);
       const clamped = Math.max(0, Math.min(maxDuration, time));
       return { currentTime: clamped };
     }),
@@ -952,10 +975,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (speakerKey && seg.speaker !== speakerKey) {
         return seg;
       }
-      const needsTiming = seg.segment_timing_needs_review !== false;
-      const needsAlign = seg.alignment_needs_review !== false;
-      const needsSpeaker = seg.speaker_needs_review !== false && seg.speaker !== "UNKNOWN";
-      if (needsTiming || needsAlign || needsSpeaker) {
+      if (isSegmentConfirmableReview(seg)) {
         confirmed += 1;
         return {
           ...seg,

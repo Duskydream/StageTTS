@@ -880,6 +880,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         // 将解析出的真实剧本写回全局项目状态（仅当当前未切换项目时更新视图）
         if (isSameProject()) {
           useProjectStore.getState().setScript(activeScript);
+          useProjectStore.getState().bumpMediaVersion?.();
         }
         setNodeStatus("media_input", "done");
         setNodeStatus("banquet", "done");
@@ -1032,6 +1033,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       };
       if (isSameProject()) {
         useProjectStore.getState().setScript(activeScript);
+        useProjectStore.getState().bumpMediaVersion?.();
       }
       setNodeStatus("ffmpeg_mixer", "done");
       get().appendLog(
