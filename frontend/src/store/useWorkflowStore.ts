@@ -22,7 +22,6 @@ import {
 } from "../services/api";
 import type { ProjectScript } from "../types/script";
 import type {
-  CenterViewTab,
   LeftDrawerTab,
   NodeRunStatus,
   PipelineConfig,
@@ -320,7 +319,6 @@ function renderPreflight(script: ProjectScript): string | null {
 
 interface WorkflowState {
   workspacePreset: WorkspacePreset;
-  centerTab: CenterViewTab;
   rightTab: RightPanelTab;
   leftDrawer: LeftDrawerTab;
   selectedNodeId: string | null;
@@ -343,10 +341,7 @@ interface WorkflowState {
   syncActivityFromBackend: (projectId: string) => Promise<() => void>;
 
   setWorkspacePreset: (preset: WorkspacePreset) => void;
-  setCenterTab: (tab: CenterViewTab) => void;
   setRightTab: (tab: RightPanelTab) => void;
-  showWorkflowLogs: boolean;
-  toggleWorkflowLogs: (open?: boolean) => void;
   toggleLeftDrawer: (tab: Exclude<LeftDrawerTab, "none">) => void;
   selectNode: (nodeId: string | null) => void;
   onNodesChange: (changes: NodeChange<StageFlowNode>[]) => void;
@@ -359,10 +354,7 @@ interface WorkflowState {
     level?: PipelineLogEntry["level"],
   ) => void;
   runPipeline: (options?: { parseOnly?: boolean }) => Promise<void>;
-  runPipelineSimulation: () => Promise<void>;
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 后端活动日志条目上限：覆盖一次完整长流程（解析+翻译+逐句合成）。 */
 const MAX_LOG_ENTRIES = 400;
@@ -411,10 +403,8 @@ let releasePipelinePause: (() => void) | null = null;
 
 export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   workspacePreset: "editing",
-  centerTab: "video",
   rightTab: "inspector",
   leftDrawer: "none",
-  showWorkflowLogs: false,
   selectedNodeId: null,
   nodes: createInitialNodes(DEFAULT_PIPELINE_CONFIG),
   edges: INITIAL_EDGES,
@@ -453,31 +443,53 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     );
     releasePipelinePause?.();
   },
-  pipelineLogs: [makeLog("system", "RTX 5060 8GB 串行显存接力策略已就绪", "info")],
+  pipelineLogs: [makeLog("system", "串行显存接力策略已就绪", "info")],
 
   setWorkspacePreset: (preset) => {
     if (preset === "workflow") {
-      set({
-        workspacePreset: preset,
-        centerTab: "graph",
+      set((state) => {
+        if (state.selectedNodeId !== null) {
+          return {
+            workspacePreset: preset,
+          };
+        }
+        const script = useProjectStore.getState().script;
+        let suggestedNodeId = "media_input";
+        if (script && script.segments.length > 0) {
+          const hasUntranslated = script.segments.some(
+            (seg) =>
+              !seg.keep_original &&
+              (!seg.target_text.trim() ||
+                (seg.target_text.trim() === seg.orig_text.trim() &&
+                  (!script.source_lang || seg.target_lang !== script.source_lang))),
+          );
+          const hasPendingSynth = script.segments.some(
+            (seg) => !seg.keep_original && (seg.status !== "ready" || !seg.tts_wav),
+          );
+          suggestedNodeId = hasUntranslated
+            ? "llm_tagger"
+            : hasPendingSynth
+              ? "agent_tts"
+              : "ffmpeg_mixer";
+        }
+        return {
+          workspacePreset: preset,
+          selectedNodeId: suggestedNodeId,
+          nodes: state.nodes.map((node) => ({
+            ...node,
+            selected: node.id === suggestedNodeId,
+          })),
+        };
       });
       return;
     }
     set((state) => ({
       workspacePreset: "editing",
-      centerTab: "video",
       rightTab: state.rightTab === "logs" ? "inspector" : state.rightTab,
     }));
   },
 
-  setCenterTab: (centerTab) => set({ centerTab }),
-
   setRightTab: (rightTab) => set({ rightTab }),
-
-  toggleWorkflowLogs: (open) =>
-    set((state) => ({
-      showWorkflowLogs: open === undefined ? !state.showWorkflowLogs : open,
-    })),
 
   toggleLeftDrawer: (tab) =>
     set((state) => ({
@@ -668,30 +680,26 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     const projectState = useProjectStore.getState();
     const currentScript = projectState.script;
     if (!currentScript) {
-      set({ showWorkflowLogs: true });
       get().appendLog("system", "请先导入音视频或打开一个项目后再运行管线", "warn");
       return;
     }
 
     if (projectState.backendStatus !== "online") {
-      set({ showWorkflowLogs: true });
       get().appendLog("system", "后端未连接，真实管线已阻止；请连接后端后重试。", "error");
       return;
     }
-    if (projectState.isLoading || projectState.isSynthesizing) {
-      get().appendLog("system", "项目正在加载、保存或合成，请等待当前操作完成。", "warn");
+    if (projectState.isLoading || projectState.isSynthesizing || projectState.isExporting) {
+      get().appendLog("system", "项目正在加载、保存、合成或导出，请等待当前操作完成。", "warn");
       return;
     }
     const startStep = pipelineStartForNode(get().selectedNodeId);
     if (!startStep) {
-      set({ showWorkflowLogs: true });
       get().appendLog("system", pipelineNodeHint(get().selectedNodeId), "warn");
       return;
     }
     const cfg = { ...get().pipelineConfig, startStep };
     const preflight = workflowPreflight(currentScript, cfg, parseOnly);
     if (preflight) {
-      set({ showWorkflowLogs: true });
       get().appendLog("system", `管线已阻止：${preflight}`, "error");
       return;
     }
@@ -880,6 +888,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         // 将解析出的真实剧本写回全局项目状态（仅当当前未切换项目时更新视图）
         if (isSameProject()) {
           useProjectStore.getState().setScript(activeScript);
+          useProjectStore.getState().bumpMediaVersion?.();
         }
         setNodeStatus("media_input", "done");
         setNodeStatus("banquet", "done");
@@ -975,7 +984,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         if (pendingIds.length > 0) {
           get().appendLog(
             "env_tts",
-            `开始调用 GPT-SoVITS 合成 ${pendingIds.length} 条待合成片段...`,
+            `开始调用配音引擎合成 ${pendingIds.length} 条待合成片段...`,
             "info",
           );
           const synthRes = await synthesizeSegments(activeScript.project_id, pendingIds, {
@@ -1032,6 +1041,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       };
       if (isSameProject()) {
         useProjectStore.getState().setScript(activeScript);
+        useProjectStore.getState().bumpMediaVersion?.();
       }
       setNodeStatus("ffmpeg_mixer", "done");
       get().appendLog(
@@ -1067,82 +1077,5 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         }),
       }));
     }
-  },
-
-  runPipelineSimulation: async () => {
-    if (get().isPipelineRunning) {
-      return;
-    }
-
-    const setNodeStatus = (nodeId: string, status: NodeRunStatus) => {
-      set((state) => ({
-        nodes: state.nodes.map((node) =>
-          node.id === nodeId ? { ...node, data: { ...node.data, status } } : node,
-        ),
-      }));
-    };
-
-    const setActiveEdges = (activeEdgeIds: string[]) => {
-      const activeSet = new Set(activeEdgeIds);
-      set((state) => ({
-        edges: state.edges.map((edge) => ({
-          ...edge,
-          animated: activeSet.has(edge.id),
-        })),
-      }));
-    };
-
-    set((state) => ({
-      isPipelineRunning: true,
-      nodes: state.nodes.map((n) => ({
-        ...n,
-        data: { ...n.data, status: "queued" },
-      })),
-    }));
-    get().appendLog("system", "开始执行全链路管线调度", "info");
-
-    setNodeStatus("media_input", "running");
-    setActiveEdges(["e-input-banquet"]);
-    await sleep(350);
-    setNodeStatus("media_input", "done");
-
-    setNodeStatus("banquet", "running");
-    setActiveEdges(["e-banquet-whisper", "e-banquet-hub-bgm"]);
-    get().appendLog("env_parse", "Banquet 分离对白、歌声、伴奏和音效", "info");
-    await sleep(500);
-    setNodeStatus("banquet", "done");
-
-    setNodeStatus("whisperx", "running");
-    setActiveEdges(["e-whisper-llm"]);
-    get().appendLog("env_parse", "MOSS BF16/SDPA 语音识别与窗口内匿名说话人分类", "info");
-    await sleep(600);
-    setNodeStatus("whisperx", "done");
-
-    setNodeStatus("llm_tagger", "running");
-    setActiveEdges(["e-llm-hub"]);
-    get().appendLog("env_parse", "口语化翻译与情绪动作标注", "info");
-    await sleep(450);
-    setNodeStatus("llm_tagger", "done");
-
-    get().appendLog("env_parse", "解析子进程退出，显存已释放归零", "success");
-    await sleep(350);
-
-    setNodeStatus("script_hub", "running");
-    setActiveEdges(["e-hub-tts", "e-hub-mixer-bgm"]);
-    await sleep(350);
-    setNodeStatus("script_hub", "done");
-
-    setNodeStatus("agent_tts", "running");
-    setActiveEdges(["e-tts-mixer"]);
-    get().appendLog("env_tts", "按角色分组合成并检查时长约束 (4.2 GB)", "info");
-    await sleep(700);
-    setNodeStatus("agent_tts", "done");
-
-    setNodeStatus("ffmpeg_mixer", "running");
-    get().appendLog("env_backend", "混音封装完成", "success");
-    await sleep(450);
-    setNodeStatus("ffmpeg_mixer", "done");
-    setActiveEdges([]);
-    set({ isPipelineRunning: false });
   },
 }));

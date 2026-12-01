@@ -22,6 +22,8 @@ import type {
   SubtitleBurnMode,
   VoicePreset,
 } from "../types/script";
+import { isSegmentConfirmableReview } from "../utils/segmentReview";
+import { pickNextSpeakerColor } from "../utils/speakerColor";
 import { synthesisIssues } from "../utils/synthesisIssues";
 
 /**
@@ -35,7 +37,7 @@ export function getCacheBustedUrl(
   if (!rawUrl) {
     return null;
   }
-  if (!versionToken) {
+  if (!versionToken || /^(blob|data):/i.test(rawUrl)) {
     return rawUrl;
   }
   const separator = rawUrl.includes("?") ? "&" : "?";
@@ -43,6 +45,10 @@ export function getCacheBustedUrl(
 }
 
 export type BackendStatus = "connecting" | "online" | "offline";
+
+export type SegmentFilterMode = "all" | "review" | "pending" | "issue";
+
+export type SubtitlePreviewMode = "bilingual" | "target" | "none";
 
 export interface DubbingRange {
   start: number;
@@ -83,6 +89,7 @@ interface ProjectState {
   script: ProjectScript | null;
   mode: ProjectMode;
   selectedSegmentId: number | null;
+  selectedSegmentIds: number[];
   currentTime: number;
   isPlaying: boolean;
   previewMode: "video" | "stage";
@@ -97,26 +104,47 @@ interface ProjectState {
   projectList: string[];
   trackStates: TrackStates;
   timelineZoom: number;
+  segmentFilter: SegmentFilterMode;
+  previewOriginal: boolean;
+  loopSegment: boolean;
+  subtitlePreviewMode: SubtitlePreviewMode;
+  /** 递增信号：触发时间轴将当前选中片段平滑滚入可视区域 */
+  focusRequestVersion: number;
   dubbingRange: DubbingRange | null;
   exportRange: TimeRange | null;
   /** 记录每个片段最后一次重合成的时间戳，用于音频防缓存 */
   audioVersionMap: Record<number, number>;
+  /** 媒体文件（分离人声/导出成片）版本戳，用于波形图与导出预览防缓存 */
+  mediaVersion: number;
   pastScripts: ProjectScript[];
   futureScripts: ProjectScript[];
   lastUndoMergeKey: { key: string; ts: number } | null;
 
   initWorkspace: () => Promise<void>;
+  clearError: () => void;
+  clearSyncMessage: () => void;
+  setGpuBusy: (busy: boolean) => void;
+  bumpMediaVersion: () => void;
   closeProject: () => void;
   deleteProject: (projectId: string) => Promise<boolean>;
   importMediaFile: (file: File) => Promise<void>;
   setScript: (script: ProjectScript) => void;
   setMode: (mode: ProjectMode) => void;
   selectSegment: (segmentId: number | null) => void;
+  toggleSelectSegment: (segmentId: number, mode: "toggle" | "range") => void;
+  clearMultiSelection: () => void;
+  focusSegment: (segmentId: number, options?: { jumpPlayhead?: boolean }) => void;
   stepSegment: (delta: -1 | 1) => void;
   setCurrentTime: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setPreviewMode: (mode: "video" | "stage") => void;
   setTimelineZoom: (zoom: number) => void;
+  setSegmentFilter: (filter: SegmentFilterMode) => void;
+  setPreviewOriginal: (original: boolean) => void;
+  togglePreviewOriginal: () => void;
+  setLoopSegment: (loop: boolean) => void;
+  toggleLoopSegment: () => void;
+  cycleSubtitlePreviewMode: () => void;
   setDubbingRange: (range: DubbingRange | null) => void;
   setExportRange: (range: TimeRange | null) => void;
   toggleTrackState: (key: keyof TrackStates) => void;
@@ -125,11 +153,15 @@ interface ProjectState {
   undo: () => boolean;
   redo: () => boolean;
   updateSegmentLocal: (patch: SegmentPatch, options?: { skipHistory?: boolean }) => void;
-  batchUpdateSegmentsLocal: (patches: SegmentPatch[]) => number[];
+  batchUpdateSegmentsLocal: (
+    patches: SegmentPatch[],
+    options?: { skipHistory?: boolean },
+  ) => number[];
   splitSegment: (segmentId: number, splitTime?: number) => number | null;
   mergeSegmentWithNext: (segmentId: number) => boolean;
   addSegment: (options?: { start?: number; end?: number; speaker?: string }) => number | null;
   deleteSegment: (segmentId: number) => boolean;
+  deleteSegments: (segmentIds: number[]) => number;
   confirmAllPendingReviews: (speakerKey?: string) => number;
   applyVoicePresetToCharacter: (speakerKey: string, preset: VoicePreset) => void;
   restoreSnapshot: (snapshotId: string) => Promise<boolean>;
@@ -340,6 +372,25 @@ function applyPatchToSegments(
   };
 }
 
+const activeLocalBlobUrls = new Set<string>();
+let loadProjectToken = 0;
+
+function registerLocalBlobUrl(url: string): string {
+  activeLocalBlobUrls.add(url);
+  return url;
+}
+
+function revokeAllLocalBlobUrls() {
+  for (const url of activeLocalBlobUrls) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+  activeLocalBlobUrls.clear();
+}
+
 function probeBrowserMediaDuration(objectUrl: string, isAudioOnly: boolean): Promise<number> {
   return new Promise((resolve) => {
     const el = document.createElement(isAudioOnly ? "audio" : "video");
@@ -353,10 +404,35 @@ function probeBrowserMediaDuration(objectUrl: string, isAudioOnly: boolean): Pro
   });
 }
 
+function readInitialTimelineZoom(): number {
+  try {
+    const raw =
+      typeof window !== "undefined" ? window.localStorage.getItem("stagetts:timelineZoom") : null;
+    const parsed = raw ? Number(raw) : Number.NaN;
+    if (Number.isFinite(parsed)) {
+      return Math.max(6, Math.min(180, Math.round(parsed)));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 72;
+}
+
+function writeTimelineZoom(zoom: number) {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("stagetts:timelineZoom", String(zoom));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   script: null,
   mode: "video_dubbing",
   selectedSegmentId: null,
+  selectedSegmentIds: [],
   currentTime: 0,
   isPlaying: false,
   previewMode: "video",
@@ -370,13 +446,27 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   gpuBusy: false,
   projectList: [],
   trackStates: { ...DEFAULT_TRACK_STATES },
-  timelineZoom: 72,
+  timelineZoom: readInitialTimelineZoom(),
+  segmentFilter: "all",
+  previewOriginal: false,
+  loopSegment: false,
+  subtitlePreviewMode: "bilingual",
+  focusRequestVersion: 0,
   dubbingRange: null,
   exportRange: null,
   audioVersionMap: {},
+  mediaVersion: 0,
   pastScripts: [],
   futureScripts: [],
   lastUndoMergeKey: null,
+
+  clearError: () => set({ error: null }),
+
+  clearSyncMessage: () => set({ lastSyncMessage: null }),
+
+  setGpuBusy: (busy) => set({ gpuBusy: busy }),
+
+  bumpMediaVersion: () => set({ mediaVersion: Date.now() }),
 
   initWorkspace: async () => {
     set({ backendStatus: "connecting", error: null });
@@ -400,12 +490,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  closeProject: () =>
+  closeProject: () => {
+    loadProjectToken += 1;
+    revokeAllLocalBlobUrls();
     set({
       script: null,
       selectedSegmentId: null,
+      selectedSegmentIds: [],
       currentTime: 0,
       isPlaying: false,
+      segmentFilter: "all",
+      previewOriginal: false,
+      loopSegment: false,
       dubbingRange: null,
       exportRange: null,
       isDirty: false,
@@ -414,12 +510,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       lastUndoMergeKey: null,
       error: null,
       lastSyncMessage: null,
-    }),
+    });
+  },
 
   deleteProject: async (projectId) => {
     set({ isLoading: true, error: null });
     try {
       await apiDeleteProject(projectId);
+      if (get().script?.project_id === projectId) {
+        loadProjectToken += 1;
+        revokeAllLocalBlobUrls();
+      }
       set((state) => {
         const closingActive = state.script?.project_id === projectId;
         return {
@@ -428,8 +529,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             ? {
                 script: null,
                 selectedSegmentId: null,
+                selectedSegmentIds: [],
                 currentTime: 0,
                 isPlaying: false,
+                segmentFilter: "all" as SegmentFilterMode,
+                previewOriginal: false,
+                loopSegment: false,
+                dubbingRange: null,
+                exportRange: null,
                 isDirty: false,
                 pastScripts: [],
                 futureScripts: [],
@@ -449,6 +556,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   importMediaFile: async (file) => {
+    const token = ++loadProjectToken;
     set({ isLoading: true, error: null });
     const isAudio = file.type.startsWith("audio/");
     const targetMode: ProjectMode = isAudio ? "virtual_stage" : "video_dubbing";
@@ -457,14 +565,25 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const uploaded = await uploadProjectMedia(file, targetMode);
       const created = await fetchProjectScript(uploaded.project_id);
       const projects = await fetchProjects().catch(() => [uploaded.project_id]);
+      if (token !== loadProjectToken) {
+        set({ projectList: projects });
+        return;
+      }
+      revokeAllLocalBlobUrls();
+      const firstId = created.segments[0]?.id ?? null;
       set({
         script: created,
         mode: created.mode,
-        selectedSegmentId: created.segments[0]?.id ?? null,
+        selectedSegmentId: firstId,
+        selectedSegmentIds: firstId === null ? [] : [firstId],
         currentTime: 0,
         isPlaying: false,
+        segmentFilter: "all",
+        previewOriginal: false,
+        loopSegment: false,
         dubbingRange: null,
         exportRange: null,
+        mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
         pastScripts: [],
@@ -476,9 +595,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       return;
     } catch {
-      // 后端离线时构建前端临时本地可预览项目
+      if (token !== loadProjectToken) {
+        return;
+      }
+      // 后端离线时构建前端临时本地可预览项目（释放旧的本地 Blob URL 防止内存泄漏）
       const objectUrl = URL.createObjectURL(file);
       const duration = await probeBrowserMediaDuration(objectUrl, isAudio);
+      if (token !== loadProjectToken) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      revokeAllLocalBlobUrls();
+      registerLocalBlobUrl(objectUrl);
       const cleanName =
         file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") || `local_${Date.now()}`;
       const localScript: ProjectScript = {
@@ -535,8 +667,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         script: localScript,
         mode: targetMode,
         selectedSegmentId: 0,
+        selectedSegmentIds: [0],
         currentTime: 0,
         isPlaying: false,
+        segmentFilter: "all",
+        previewOriginal: false,
+        loopSegment: false,
+        dubbingRange: null,
+        exportRange: null,
+        mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
         pastScripts: [],
@@ -554,16 +693,42 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         state.selectedSegmentId != null &&
         script.segments.some((seg) => seg.id === state.selectedSegmentId);
       const isDifferentProject = state.script?.project_id !== script.project_id;
+      const mediaChanged =
+        isDifferentProject ||
+        state.script?.media.vocals_wav !== script.media.vocals_wav ||
+        state.script?.media.output_video !== script.media.output_video ||
+        state.script?.media.duration !== script.media.duration;
+      const validIds = new Set(script.segments.map((seg) => seg.id));
+      const keptMulti = isDifferentProject
+        ? []
+        : state.selectedSegmentIds.filter((id) => validIds.has(id));
+      const nextSelected = keepSelection
+        ? state.selectedSegmentId
+        : (keptMulti[keptMulti.length - 1] ?? script.segments[0]?.id ?? null);
+      const nextSelectedIds =
+        keptMulti.length > 0
+          ? nextSelected != null && !keptMulti.includes(nextSelected)
+            ? [...keptMulti, nextSelected]
+            : keptMulti
+          : nextSelected != null
+            ? [nextSelected]
+            : [];
       return {
         script,
         mode: script.mode,
-        selectedSegmentId: keepSelection
-          ? state.selectedSegmentId
-          : (script.segments[0]?.id ?? null),
+        selectedSegmentId: nextSelected,
+        selectedSegmentIds: nextSelectedIds,
         error: null,
         isDirty: false,
+        ...(mediaChanged ? { mediaVersion: Date.now() } : {}),
         ...(isDifferentProject
-          ? { pastScripts: [], futureScripts: [], lastUndoMergeKey: null }
+          ? {
+              dubbingRange: null,
+              exportRange: null,
+              pastScripts: [],
+              futureScripts: [],
+              lastUndoMergeKey: null,
+            }
           : { futureScripts: [], lastUndoMergeKey: null }),
       };
     }),
@@ -582,7 +747,55 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         : {}),
     })),
 
-  selectSegment: (segmentId) => set({ selectedSegmentId: segmentId }),
+  selectSegment: (segmentId) =>
+    set({
+      selectedSegmentId: segmentId,
+      selectedSegmentIds: segmentId === null ? [] : [segmentId],
+    }),
+
+  toggleSelectSegment: (segmentId, mode) =>
+    set((state) => {
+      const script = state.script;
+      if (!script) return state;
+      if (mode === "range" && state.selectedSegmentId !== null) {
+        const sorted = [...script.segments].sort((a, b) => a.start - b.start || a.id - b.id);
+        const anchorIdx = sorted.findIndex((seg) => seg.id === state.selectedSegmentId);
+        const targetIdx = sorted.findIndex((seg) => seg.id === segmentId);
+        if (anchorIdx !== -1 && targetIdx !== -1) {
+          const [lo, hi] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
+          const rangeIds = sorted.slice(lo, hi + 1).map((seg) => seg.id);
+          return {
+            selectedSegmentId: segmentId,
+            selectedSegmentIds: rangeIds,
+          };
+        }
+      }
+      const exists = state.selectedSegmentIds.includes(segmentId);
+      const nextIds = exists
+        ? state.selectedSegmentIds.filter((id) => id !== segmentId)
+        : [...state.selectedSegmentIds, segmentId];
+      return {
+        selectedSegmentId: exists ? (nextIds[nextIds.length - 1] ?? null) : segmentId,
+        selectedSegmentIds: nextIds,
+      };
+    }),
+
+  clearMultiSelection: () =>
+    set((state) => ({
+      selectedSegmentIds: state.selectedSegmentId === null ? [] : [state.selectedSegmentId],
+    })),
+
+  focusSegment: (segmentId, options) =>
+    set((state) => {
+      const seg = state.script?.segments.find((item) => item.id === segmentId);
+      if (!seg) return state;
+      return {
+        selectedSegmentId: seg.id,
+        selectedSegmentIds: [seg.id],
+        ...(options?.jumpPlayhead !== false ? { currentTime: seg.start } : {}),
+        focusRequestVersion: state.focusRequestVersion + 1,
+      };
+    }),
 
   stepSegment: (delta) =>
     set((state) => {
@@ -596,13 +809,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const target = segments[nextIdx];
       return {
         selectedSegmentId: target.id,
+        selectedSegmentIds: [target.id],
         currentTime: target.start,
+        focusRequestVersion: state.focusRequestVersion + 1,
       };
     }),
 
   setCurrentTime: (time) =>
     set((state) => {
-      const maxDuration = state.script?.media.duration ?? 30;
+      const segMaxEnd = state.script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0;
+      const maxDuration = Math.max(state.script?.media.duration ?? 30, segMaxEnd);
       const clamped = Math.max(0, Math.min(maxDuration, time));
       return { currentTime: clamped };
     }),
@@ -611,7 +827,36 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setPreviewMode: (mode) => set({ previewMode: mode }),
 
-  setTimelineZoom: (zoom) => set({ timelineZoom: Math.max(30, Math.min(180, Math.round(zoom))) }),
+  setTimelineZoom: (zoom) => {
+    const next = Math.max(6, Math.min(180, Math.round(zoom)));
+    writeTimelineZoom(next);
+    set({ timelineZoom: next });
+  },
+
+  setSegmentFilter: (segmentFilter) => set({ segmentFilter }),
+
+  setPreviewOriginal: (previewOriginal) => set({ previewOriginal }),
+
+  togglePreviewOriginal: () =>
+    set((state) => ({
+      previewOriginal: !state.previewOriginal,
+      lastSyncMessage: !state.previewOriginal ? "已切换至原声对比预览" : "已切回配音预览",
+    })),
+
+  setLoopSegment: (loopSegment) => set({ loopSegment }),
+
+  toggleLoopSegment: () =>
+    set((state) => ({
+      loopSegment: !state.loopSegment,
+      lastSyncMessage: !state.loopSegment ? "已开启单句循环播放" : "已关闭单句循环播放",
+    })),
+
+  cycleSubtitlePreviewMode: () =>
+    set((state) => {
+      const order: SubtitlePreviewMode[] = ["bilingual", "target", "none"];
+      const next = order[(order.indexOf(state.subtitlePreviewMode) + 1) % order.length];
+      return { subtitlePreviewMode: next };
+    }),
 
   setDubbingRange: (range) =>
     set((state) => ({ dubbingRange: clampTimelineRange(state.script, range) })),
@@ -659,10 +904,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const keepSelection =
       state.selectedSegmentId != null &&
       prev.segments.some((seg) => seg.id === state.selectedSegmentId);
+    const nextSelected = keepSelection ? state.selectedSegmentId : (prev.segments[0]?.id ?? null);
     set({
       script: prev,
       mode: prev.mode,
-      selectedSegmentId: keepSelection ? state.selectedSegmentId : (prev.segments[0]?.id ?? null),
+      selectedSegmentId: nextSelected,
+      selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
       pastScripts: nextPast,
       futureScripts: [state.script, ...state.futureScripts].slice(0, MAX_HISTORY_STEPS),
       lastUndoMergeKey: null,
@@ -682,10 +929,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const keepSelection =
       state.selectedSegmentId != null &&
       next.segments.some((seg) => seg.id === state.selectedSegmentId);
+    const nextSelected = keepSelection ? state.selectedSegmentId : (next.segments[0]?.id ?? null);
     set({
       script: next,
       mode: next.mode,
-      selectedSegmentId: keepSelection ? state.selectedSegmentId : (next.segments[0]?.id ?? null),
+      selectedSegmentId: nextSelected,
+      selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
       pastScripts: pushPastScript(state.pastScripts, state.script),
       futureScripts: remainingFuture,
       lastUndoMergeKey: null,
@@ -728,12 +977,19 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       };
     }),
 
-  batchUpdateSegmentsLocal: (patches) => {
+  batchUpdateSegmentsLocal: (patches, options) => {
     const state = get();
     if (!state.script || patches.length === 0) {
       return [];
     }
     const { nextScript, markedPendingIds } = applyPatchToSegments(state.script, patches);
+    if (options?.skipHistory) {
+      set({
+        script: nextScript,
+        isDirty: true,
+      });
+      return markedPendingIds;
+    }
     set({
       script: nextScript,
       isDirty: true,
@@ -810,6 +1066,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       script: { ...script, segments },
       selectedSegmentId: newId,
+      selectedSegmentIds: [newId],
       pastScripts: pushPastScript(state.pastScripts, script),
       futureScripts: [],
       lastUndoMergeKey: null,
@@ -852,6 +1109,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       script: { ...script, segments },
       selectedSegmentId: curr.id,
+      selectedSegmentIds: [curr.id],
       pastScripts: pushPastScript(state.pastScripts, script),
       futureScripts: [],
       lastUndoMergeKey: null,
@@ -938,6 +1196,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         segments,
       },
       selectedSegmentId: newId,
+      selectedSegmentIds: [newId],
       currentTime: start,
       pastScripts: pushPastScript(state.pastScripts, script),
       futureScripts: [],
@@ -963,6 +1222,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       script: { ...script, segments },
       selectedSegmentId: nextSelected,
+      selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
       pastScripts: pushPastScript(state.pastScripts, script),
       futureScripts: [],
       lastUndoMergeKey: null,
@@ -970,6 +1230,34 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       lastSyncMessage: `已删除片段 #${segmentId}`,
     });
     return true;
+  },
+
+  deleteSegments: (segmentIds) => {
+    const state = get();
+    const script = state.script;
+    if (!script || segmentIds.length === 0) {
+      return 0;
+    }
+    const idSet = new Set(segmentIds);
+    const firstRemovedIdx = script.segments.findIndex((item) => idSet.has(item.id));
+    if (firstRemovedIdx === -1) {
+      return 0;
+    }
+    const segments = script.segments.filter((item) => !idSet.has(item.id));
+    const removedCount = script.segments.length - segments.length;
+    const nextSelected =
+      segments[firstRemovedIdx]?.id ?? segments[firstRemovedIdx - 1]?.id ?? segments[0]?.id ?? null;
+    set({
+      script: { ...script, segments },
+      selectedSegmentId: nextSelected,
+      selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
+      pastScripts: pushPastScript(state.pastScripts, script),
+      futureScripts: [],
+      lastUndoMergeKey: null,
+      isDirty: true,
+      lastSyncMessage: `已删除 ${removedCount} 条片段`,
+    });
+    return removedCount;
   },
 
   confirmAllPendingReviews: (speakerKey?: string) => {
@@ -983,10 +1271,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (speakerKey && seg.speaker !== speakerKey) {
         return seg;
       }
-      const needsTiming = seg.segment_timing_needs_review !== false;
-      const needsAlign = seg.alignment_needs_review !== false;
-      const needsSpeaker = seg.speaker_needs_review !== false && seg.speaker !== "UNKNOWN";
-      if (needsTiming || needsAlign || needsSpeaker) {
+      if (isSegmentConfirmableReview(seg)) {
         confirmed += 1;
         return {
           ...seg,
@@ -1066,11 +1351,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         return false;
       }
       const prevScript = current.script;
+      const firstId = restored.segments[0]?.id ?? null;
       current.bumpAudioVersion(restored.segments.map((seg) => seg.id));
       set({
         script: restored,
         mode: restored.mode,
-        selectedSegmentId: restored.segments[0]?.id ?? null,
+        selectedSegmentId: firstId,
+        selectedSegmentIds: firstId === null ? [] : [firstId],
+        dubbingRange: null,
+        exportRange: null,
         pastScripts: prevScript
           ? pushPastScript(current.pastScripts, prevScript)
           : current.pastScripts,
@@ -1223,6 +1512,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     let index = Object.keys(script.characters).length + 1;
     while (script.characters[`character_${index}`]) index += 1;
     const speaker = `character_${index}`;
+    const nextColor = pickNextSpeakerColor(
+      Object.values(script.characters).map((char) => char.color),
+    );
     set({
       isDirty: true,
       script: {
@@ -1232,7 +1524,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           [speaker]: {
             display_name: displayName,
             speaking_style: "",
-            color: "#3b82f6",
+            color: nextColor,
             gpt_weights: null,
             sovits_weights: null,
             emotion_refs: {},
@@ -1285,9 +1577,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     ),
 
   retranslate: async () => {
-    const { script, isDirty, backendStatus, isLoading, isSynthesizing } = get();
+    const { script, isDirty, backendStatus, isLoading, isSynthesizing, isExporting } = get();
     if (!script || backendStatus !== "online") return "请连接后端后重译";
-    if (isLoading || isSynthesizing) return "请等待当前操作完成";
+    if (isLoading || isSynthesizing || isExporting) return "请等待当前操作完成";
     set({ isLoading: true, error: null });
     try {
       if (isDirty) await apiSaveProjectScript(script);
@@ -1305,17 +1597,28 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   loadProjectScript: async (projectId) => {
+    const token = ++loadProjectToken;
     set({ isLoading: true, error: null });
     try {
       const data = await fetchProjectScript(projectId);
+      if (token !== loadProjectToken) {
+        return;
+      }
+      revokeAllLocalBlobUrls();
+      const firstId = data.segments[0]?.id ?? null;
       set({
         script: data,
         mode: data.mode,
-        selectedSegmentId: data.segments[0]?.id ?? null,
+        selectedSegmentId: firstId,
+        selectedSegmentIds: firstId === null ? [] : [firstId],
         currentTime: 0,
         isPlaying: false,
+        segmentFilter: "all",
+        previewOriginal: false,
+        loopSegment: false,
         dubbingRange: null,
         exportRange: null,
+        mediaVersion: Date.now(),
         isLoading: false,
         isDirty: false,
         pastScripts: [],
@@ -1325,6 +1628,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         lastSyncMessage: `已加载项目 ${projectId}`,
       });
     } catch (err) {
+      if (token !== loadProjectToken) {
+        return;
+      }
       set({
         isLoading: false,
         error: err instanceof Error ? err.message : "加载剧本失败",
@@ -1405,10 +1711,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     if (!script) {
       return { simulated: true, message: "请先打开项目" };
     }
+    if (state.isSynthesizing || state.isExporting) {
+      return { simulated: false, message: "当前有合成或导出任务正在进行" };
+    }
 
     const targetIds =
       segmentIds && segmentIds.length > 0
-        ? segmentIds
+        ? Array.from(
+            new Set(
+              segmentIds.filter((id) => {
+                const seg = script.segments.find((item) => item.id === id);
+                return Boolean(seg && !seg.keep_original);
+              }),
+            ),
+          )
         : script.segments
             .filter((seg) => !seg.keep_original && seg.status !== "ready")
             .map((seg) => seg.id);
@@ -1481,11 +1797,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const keepSelection =
           curr.selectedSegmentId != null &&
           res.script.segments.some((seg) => seg.id === curr.selectedSegmentId);
+        const validIds = new Set(res.script.segments.map((seg) => seg.id));
+        const keptMulti = curr.selectedSegmentIds.filter((id) => validIds.has(id));
+        const nextSelected = keepSelection
+          ? curr.selectedSegmentId
+          : (keptMulti[keptMulti.length - 1] ?? res.script.segments[0]?.id ?? null);
+        const nextSelectedIds =
+          keptMulti.length > 0
+            ? nextSelected != null && !keptMulti.includes(nextSelected)
+              ? [...keptMulti, nextSelected]
+              : keptMulti
+            : nextSelected != null
+              ? [nextSelected]
+              : [];
         return {
           script: res.script,
-          selectedSegmentId: keepSelection
-            ? curr.selectedSegmentId
-            : (res.script.segments[0]?.id ?? null),
+          selectedSegmentId: nextSelected,
+          selectedSegmentIds: nextSelectedIds,
           isSynthesizing: false,
           isDirty: false,
           backendStatus: "online",
@@ -1549,6 +1877,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 ...curr.script,
                 media: { ...curr.script.media, output_video: res.output_video },
               },
+              mediaVersion: Date.now(),
               isExporting: false,
               lastSyncMessage: activeRange
                 ? `已导出选区 (${res.duration.toFixed(1)}s)`

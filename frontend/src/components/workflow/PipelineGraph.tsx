@@ -10,7 +10,8 @@ import {
 import type React from "react";
 import { useMemo } from "react";
 import "@xyflow/react/dist/style.css";
-import { Maximize2, Play, RotateCcw } from "lucide-react";
+import { Film, Maximize2, Play, RotateCcw } from "lucide-react";
+import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import { pipelineNodeHint, pipelineStartForNode } from "../../types/workflow";
 import { PipelineRunControls } from "./PipelineRunControls";
@@ -25,7 +26,10 @@ const PipelineGraphInner: React.FC = () => {
   const resetGraphLayout = useWorkflowStore((s) => s.resetGraphLayout);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
+  const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
+  const isExporting = useProjectStore((s) => s.isExporting);
+  const hasSegments = useProjectStore((s) => Boolean(s.script && s.script.segments.length > 0));
   const startStep = pipelineStartForNode(selectedNodeId);
   const selectedTitle = nodes.find((node) => node.id === selectedNodeId)?.data.title;
   const canGenerateScript = startStep === "parse" || startStep === "translate";
@@ -64,7 +68,7 @@ const PipelineGraphInner: React.FC = () => {
           <button
             type="button"
             onClick={() => void runPipeline({ parseOnly: true })}
-            disabled={isPipelineRunning}
+            disabled={isPipelineRunning || isExporting}
             title={startStep === "translate" ? "仅翻译并保存剧本" : "仅解析并生成剧本"}
             className="flex h-7 items-center gap-1.5 rounded-[4px] border border-white/[0.08] bg-[#282828] px-2.5 font-medium text-primary transition-colors hover:bg-[#333333] disabled:opacity-45"
           >
@@ -76,8 +80,10 @@ const PipelineGraphInner: React.FC = () => {
         <button
           type="button"
           onClick={() => void runPipeline({ parseOnly: false })}
-          disabled={isPipelineRunning || !startStep}
-          title={startStep ? `从「${selectedTitle}」运行后续流程` : pipelineNodeHint(selectedNodeId)}
+          disabled={isPipelineRunning || isExporting || !startStep}
+          title={
+            startStep ? `从「${selectedTitle}」运行后续流程` : pipelineNodeHint(selectedNodeId)
+          }
           className="flex h-7 items-center gap-1.5 rounded-[4px] bg-[#3A6EA5] px-2.5 font-medium text-white transition-colors hover:bg-[#467DB8] disabled:opacity-45"
         >
           <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -85,6 +91,18 @@ const PipelineGraphInner: React.FC = () => {
         </button>
 
         <PipelineRunControls />
+
+        {!isPipelineRunning && hasSegments && (
+          <button
+            type="button"
+            onClick={() => setWorkspacePreset("editing")}
+            title="前往剪辑工作台精修台词与时间轴"
+            className="flex h-7 items-center gap-1.5 rounded-[4px] border border-status-ready/35 bg-status-ready/15 px-2.5 text-[11px] font-medium text-status-ready transition-colors hover:bg-status-ready/25"
+          >
+            <Film className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <span>去剪辑</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -106,8 +124,6 @@ const PipelineGraphInner: React.FC = () => {
         >
           <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
         </button>
-
-
       </div>
 
       <ReactFlow<StageFlowNode>

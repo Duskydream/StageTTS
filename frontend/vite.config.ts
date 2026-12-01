@@ -25,6 +25,23 @@ export default defineConfig({
     // pixi 只能有一份，否则插件和应用的 Ticker 不是同一个，模型不会更新
     dedupe: ["pixi.js"],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          // pixi-live2d-display 依赖运行时动态注入的 window.Live2DCubismCore，必须保持异步独立分包，绝不可与 pixi.js 静态合并
+          if (id.includes("pixi-live2d-display")) return "vendor-live2d";
+          if (id.includes("pixi.js") || id.includes("@pixi/")) return "vendor-pixi";
+          if (id.includes("pinyin-pro")) return "vendor-pinyin";
+          if (id.includes("@xyflow") || id.includes("d3-")) return "vendor-flow";
+          if (id.includes("wavesurfer")) return "vendor-audio";
+          if (id.includes("lucide-react")) return "vendor-icons";
+          return "vendor";
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

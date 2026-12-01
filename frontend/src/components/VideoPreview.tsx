@@ -1,10 +1,29 @@
-import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import {
+  Pause,
+  Play,
+  Repeat,
+  SkipBack,
+  SkipForward,
+  Subtitles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
-import { useProjectStore } from "../store/useProjectStore";
+import {
+  type SubtitlePreviewMode,
+  getCacheBustedUrl,
+  useProjectStore,
+} from "../store/useProjectStore";
 import type { EmotionType } from "../types/script";
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { TimelineAudio, useDubClips, useSyncedMedia } from "./TimelineAudio";
+
+const SUBTITLE_MODE_LABEL: Record<SubtitlePreviewMode, string> = {
+  bilingual: "双语",
+  target: "译文",
+  none: "关",
+};
 
 function formatSmpte(seconds: number, fps = 30): string {
   const safe = Math.max(0, seconds);
@@ -31,48 +50,82 @@ export const VideoPreview: React.FC = () => {
   const isPlaying = useProjectStore((s) => s.isPlaying);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const trackStates = useProjectStore((s) => s.trackStates);
+  const mediaVersion = useProjectStore((s) => s.mediaVersion);
+  const previewOriginal = useProjectStore((s) => s.previewOriginal);
+  const loopSegment = useProjectStore((s) => s.loopSegment);
+  const subtitlePreviewMode = useProjectStore((s) => s.subtitlePreviewMode);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const stepSegment = useProjectStore((s) => s.stepSegment);
   const toggleTrackState = useProjectStore((s) => s.toggleTrackState);
   const updateBgmVolume = useProjectStore((s) => s.updateBgmVolume);
+  const setPreviewOriginal = useProjectStore((s) => s.setPreviewOriginal);
+  const toggleLoopSegment = useProjectStore((s) => s.toggleLoopSegment);
+  const cycleSubtitlePreviewMode = useProjectStore((s) => s.cycleSubtitlePreviewMode);
 
   const [failedState, setFailedState] = useState<{ key: string; urls: string[] }>({
     key: "",
     urls: [],
   });
 
-  const duration = script?.media.duration ?? 18.5;
+  const maxSegmentEnd = useMemo(
+    () => script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0,
+    [script?.segments],
+  );
+  const duration = Math.max(script?.media.duration ?? 18.5, maxSegmentEnd);
   const activeSegment = useMemo(() => {
     if (!script) {
       return null;
     }
-    return (
-      script.segments.find((seg) => currentTime >= seg.start && currentTime <= seg.end) ??
-      script.segments.find((seg) => seg.id === selectedSegmentId) ??
-      null
+    const atPlayhead = script.segments.find(
+      (seg) => currentTime >= seg.start && currentTime <= seg.end,
     );
-  }, [currentTime, script, selectedSegmentId]);
+    if (atPlayhead) {
+      return atPlayhead;
+    }
+    return isPlaying ? null : (script.segments.find((seg) => seg.id === selectedSegmentId) ?? null);
+  }, [currentTime, isPlaying, script, selectedSegmentId]);
 
   const activeSpeaker = activeSegment ? script?.characters[activeSegment.speaker] : undefined;
   const speakerColor = normalizeSpeakerColor(activeSpeaker?.color);
 
   const source = script?.media.source_video ?? null;
   const output = script?.media.output_video ?? null;
-  const mediaKey = `${script?.project_id ?? ""}\0${source ?? ""}\0${output ?? ""}`;
+  const outputPreviewUrl = getCacheBustedUrl(output, mediaVersion) ?? output;
+  const mediaKey = `${script?.project_id ?? ""}\0${source ?? ""}\0${outputPreviewUrl ?? ""}`;
   const failedUrls = failedState.key === mediaKey ? failedState.urls : [];
-  const videoSrc = [source, output].find((url) => url && !failedUrls.includes(url)) ?? null;
+  const videoSrc =
+    [source, outputPreviewUrl].find((url) => url && !failedUrls.includes(url)) ?? null;
   const video = useSyncedMedia<HTMLVideoElement>(videoSrc, currentTime, isPlaying);
   const { replacesSource, upcomingClips } = useDubClips(currentTime);
-  const bgm = script?.media.bgm_wav;
-  const stems = script?.media.cinematic_stems;
-  const vocals = bgm || !videoSrc || videoSrc !== source ? script?.media.vocals_wav : null;
-  const muteSource = trackStates.dubSolo || replacesSource;
-  const muteVideo =
-    trackStates.videoMuted ||
-    muteSource ||
-    Boolean(vocals || bgm || stems) ||
-    trackStates.vocalsMuted;
+  const rawBgm = script?.media.bgm_wav;
+  const rawStems = script?.media.cinematic_stems;
+  const rawVocals =
+    rawBgm || rawStems || !videoSrc || videoSrc !== source
+      ? (script?.media.vocals_wav ?? rawStems?.dialogue ?? null)
+      : null;
+  const bgm = getCacheBustedUrl(rawBgm, mediaVersion);
+  const vocals = getCacheBustedUrl(rawVocals, mediaVersion);
+  const stems = useMemo(() => {
+    if (!rawStems) return null;
+    return {
+      dialogue: getCacheBustedUrl(rawStems.dialogue, mediaVersion) ?? rawStems.dialogue,
+      singing: getCacheBustedUrl(rawStems.singing, mediaVersion) ?? rawStems.singing,
+      music: getCacheBustedUrl(rawStems.music, mediaVersion) ?? rawStems.music,
+      effects: getCacheBustedUrl(rawStems.effects, mediaVersion) ?? rawStems.effects,
+    };
+  }, [rawStems, mediaVersion]);
+  const hasSeparatedAudio = Boolean(vocals || bgm || stems);
+  const effectiveReplacesSource = previewOriginal ? false : replacesSource;
+  const muteSource = previewOriginal ? false : trackStates.dubSolo || effectiveReplacesSource;
+  const muteVideo = previewOriginal
+    ? trackStates.videoMuted || hasSeparatedAudio
+    : trackStates.videoMuted || muteSource || hasSeparatedAudio;
+  const effectiveDubMuted = previewOriginal ? true : trackStates.dubMuted;
+  const effectiveMuteVocals = previewOriginal ? false : muteSource || trackStates.vocalsMuted;
+  const effectiveMuteBgm = previewOriginal
+    ? trackStates.bgmMuted
+    : trackStates.dubSolo || trackStates.bgmMuted;
 
   return (
     <div className="flex h-full flex-col bg-[#222222] text-[12px]">
@@ -80,9 +133,9 @@ export const VideoPreview: React.FC = () => {
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#222222] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-[13px] font-medium text-primary">视频预览</span>
-          {output && (
+          {outputPreviewUrl && (
             <a
-              href={output}
+              href={outputPreviewUrl}
               target="_blank"
               rel="noreferrer"
               className="text-secondary hover:text-primary"
@@ -91,23 +144,38 @@ export const VideoPreview: React.FC = () => {
             </a>
           )}
         </div>
-        {activeSegment && (
-          <span className="flex items-center gap-1.5 rounded-[4px] bg-white/[0.04] px-2 py-0.5 text-[11px] text-primary">
-            <span
-              className="h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: speakerColor }}
-            />
-            <span>
-              {activeSpeaker?.display_name ?? activeSegment.speaker} ·{" "}
-              {EMOTION_LABELS[activeSegment.emotion]}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={cycleSubtitlePreviewMode}
+            title="切换预览字幕（双语 / 仅译文 / 关闭）"
+            className="flex h-6 items-center gap-1 rounded-[4px] bg-white/[0.04] px-2 text-[11px] text-secondary transition-colors hover:bg-[#333333] hover:text-primary"
+          >
+            <Subtitles className="h-3 w-3" strokeWidth={1.5} />
+            <span>{SUBTITLE_MODE_LABEL[subtitlePreviewMode]}</span>
+          </button>
+          {activeSegment && (
+            <span className="flex items-center gap-1.5 rounded-[4px] bg-white/[0.04] px-2 py-0.5 text-[11px] text-primary">
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: speakerColor }}
+              />
+              <span>
+                {activeSpeaker?.display_name ?? activeSegment.speaker} ·{" "}
+                {EMOTION_LABELS[activeSegment.emotion]}
+              </span>
             </span>
-          </span>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* 16:9 监视器视口（#161616 深灰槽底，无边框） */}
+      {/* 16:9 监视器视口（#161616 深灰槽底，无边框；点击画布切换播放/暂停） */}
       <div className="flex min-h-0 flex-1 items-center justify-center bg-[#161616] p-2.5">
-        <div className="relative aspect-video max-h-full w-full max-w-full overflow-hidden rounded-[2px] bg-[#111111]">
+        <div
+          onClick={() => setIsPlaying(!isPlaying)}
+          title="点击画面播放 / 暂停 (Space)"
+          className="relative aspect-video max-h-full w-full max-w-full cursor-pointer overflow-hidden rounded-[2px] bg-[#111111]"
+        >
           {videoSrc && (
             <video
               {...video}
@@ -148,13 +216,13 @@ export const VideoPreview: React.FC = () => {
             {formatSmpte(currentTime)}
           </div>
 
-          {/* 无边框字幕条 */}
-          {activeSegment && (
+          {/* 无边框字幕条（支持双语 / 译文 / 关切换） */}
+          {activeSegment && subtitlePreviewMode !== "none" && (
             <div className="pointer-events-none absolute inset-x-8 bottom-3 flex flex-col items-center gap-1 text-center">
               <div className="rounded-[4px] bg-black/65 px-3 py-1 text-[13px] font-medium text-[#FFFFFF]">
                 {activeSegment.target_text}
               </div>
-              {activeSegment.orig_text && (
+              {subtitlePreviewMode === "bilingual" && activeSegment.orig_text && (
                 <div className="rounded-[4px] bg-black/50 px-2 py-0.5 text-[11px] text-secondary">
                   {activeSegment.orig_text}
                 </div>
@@ -167,15 +235,15 @@ export const VideoPreview: React.FC = () => {
         clips={upcomingClips}
         time={currentTime}
         playing={isPlaying}
-        dubMuted={trackStates.dubMuted}
+        dubMuted={effectiveDubMuted}
         vocals={vocals}
-        muteVocals={muteSource || trackStates.vocalsMuted}
+        muteVocals={effectiveMuteVocals}
         bgm={bgm}
-        stems={script?.media.cinematic_stems}
+        stems={stems}
         stemVolumes={script?.media.stem_volumes}
         autoDucking={script?.media.auto_ducking ?? true}
-        replacesSource={replacesSource}
-        muteBgm={trackStates.dubSolo || trackStates.bgmMuted}
+        replacesSource={effectiveReplacesSource}
+        muteBgm={effectiveMuteBgm}
         bgmVolume={script?.media.bgm_volume}
       />
 
@@ -230,6 +298,46 @@ export const VideoPreview: React.FC = () => {
           >
             <SkipForward className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
+          <button
+            type="button"
+            disabled={selectedSegmentId === null}
+            title={loopSegment ? "关闭单句循环 (L)" : "循环播放当前选中片段 (L)"}
+            onClick={toggleLoopSegment}
+            className={`flex h-7 w-7 items-center justify-center rounded-[4px] transition-colors disabled:opacity-35 ${
+              loopSegment
+                ? "bg-[#333333] text-status-ready"
+                : "text-secondary hover:bg-[#363636] hover:text-primary"
+            }`}
+          >
+            <Repeat className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+          <div
+            className="ml-1 flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5 text-[10px]"
+            title="快速 A/B 切换配音与原声对比 (A)"
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewOriginal(false)}
+              className={`rounded-[3px] px-1.5 py-0.5 transition-colors ${
+                !previewOriginal
+                  ? "bg-[#333333] font-medium text-[#FFFFFF]"
+                  : "text-secondary hover:text-primary"
+              }`}
+            >
+              配音
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewOriginal(true)}
+              className={`rounded-[3px] px-1.5 py-0.5 transition-colors ${
+                previewOriginal
+                  ? "bg-[#333333] font-medium text-status-warning"
+                  : "text-secondary hover:text-primary"
+              }`}
+            >
+              原声
+            </button>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

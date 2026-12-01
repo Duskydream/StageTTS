@@ -1,6 +1,6 @@
 import { CheckCircle2, Download, ExternalLink, FolderOpen, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   type ExportDirsResponse,
@@ -48,6 +48,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const script = useProjectStore((s) => s.script);
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const exportRange = useProjectStore((s) => s.exportRange);
+  const storeExporting = useProjectStore((s) => s.isExporting);
   const isDirty = useProjectStore((s) => s.isDirty);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
@@ -66,11 +67,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const [outputDir, setOutputDir] = useState("");
   const [sidecar, setSidecar] = useState<SidecarOption>("none");
   const [dirOptions, setDirOptions] = useState<ExportDirsResponse | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  const [localExporting, setLocalExporting] = useState(false);
+  const isExporting = localExporting || storeExporting;
   const [useExportRange, setUseExportRange] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<RenderResponse | null>(null);
   const [exportStamp, setExportStamp] = useState<number>(0);
+  const backdropDownRef = useRef(false);
 
   useEffect(() => {
     if (!open || !projectId) {
@@ -112,7 +115,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const stems = script.media.cinematic_stems;
   const stemVolumes = script.media.stem_volumes ?? { singing: 1, music: 1, effects: 1 };
   const autoDucking = script.media.auto_ducking ?? true;
-  const needsReencode = pipelineConfig.burnSubtitles !== "none" || pipelineConfig.burnWatermark;
+  const isRanged = Boolean(useExportRange && exportRange);
+  const needsReencode =
+    pipelineConfig.burnSubtitles !== "none" || pipelineConfig.burnWatermark || isRanged;
 
   const handleSaveAs = async (url: string, suggestedName: string) => {
     const picker = (window as unknown as SaveFilePickerWindow).showSaveFilePicker;
@@ -168,20 +173,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   };
 
   const handleConfirmExport = async () => {
-    if (isExporting) {
+    if (localExporting || useProjectStore.getState().isExporting) {
       return;
     }
     if (backendStatus === "offline") {
       setErrorMsg("当前处于离线预览模式，请连接后端后再导出成片。");
       return;
     }
-    setIsExporting(true);
+    setLocalExporting(true);
+    useProjectStore.setState({ isExporting: true });
     setErrorMsg(null);
     setResult(null);
     try {
       if (isDirty) {
         await saveProjectScript();
         const afterSave = useProjectStore.getState();
+        if (afterSave.backendStatus === "offline") {
+          setErrorMsg("后端暂不可达，已切换至离线模式，无法导出成片。");
+          return;
+        }
         if (afterSave.error || afterSave.isDirty) {
           setErrorMsg(afterSave.error ?? "请先保存当前修改后再导出");
           return;
@@ -194,8 +204,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
         auto_ducking: autoDucking,
         output_filename: filename.trim() || null,
         output_dir: outputDir.trim() || null,
-        range_start: useExportRange && exportRange ? exportRange.start : null,
-        range_end: useExportRange && exportRange ? exportRange.end : null,
+        range_start: isRanged && exportRange ? exportRange.start : null,
+        range_end: isRanged && exportRange ? exportRange.end : null,
       });
       useProjectStore.setState((state) =>
         state.script?.project_id === res.project_id
@@ -204,6 +214,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
                 ...state.script,
                 media: { ...state.script.media, output_video: res.output_video },
               },
+              mediaVersion: Date.now(),
             }
           : state,
       );
@@ -214,7 +225,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
         `导出成功: ${res.saved_path || res.output_video}${res.subtitle_saved_path ? ` + ${res.subtitle_saved_path}` : ""}`,
         "success",
       );
-      onExportSuccess?.("已导出成片");
+      onExportSuccess?.(isRanged ? "已导出选区" : "已导出成片");
     } catch (err) {
       const msg =
         err instanceof ApiError
@@ -225,7 +236,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
       setErrorMsg(msg);
       appendLog("env_backend", msg, "error");
     } finally {
-      setIsExporting(false);
+      setLocalExporting(false);
+      useProjectStore.setState({ isExporting: false });
     }
   };
 
@@ -250,7 +262,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 text-[12px]">
+    <div
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        const shouldClose = backdropDownRef.current && e.target === e.currentTarget;
+        backdropDownRef.current = false;
+        if (shouldClose && !isExporting) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 text-[12px]"
+    >
       <div
         role="dialog"
         aria-modal="true"

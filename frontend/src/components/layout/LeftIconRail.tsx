@@ -2,15 +2,19 @@ import { Activity, Film, Home, Users } from "lucide-react";
 import type React from "react";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 /**
  * 左侧 40px 停靠竖向图标栏（#222222 哑光面板，无边框）。
  */
 export const LeftIconRail: React.FC = () => {
   const script = useProjectStore((s) => s.script);
+  const isDirty = useProjectStore((s) => s.isDirty);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const closeProject = useProjectStore((s) => s.closeProject);
 
   const leftDrawer = useWorkflowStore((s) => s.leftDrawer);
+  const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const toggleLeftDrawer = useWorkflowStore((s) => s.toggleLeftDrawer);
 
   if (!script) {
@@ -63,7 +67,28 @@ export const LeftIconRail: React.FC = () => {
       <button
         type="button"
         title="返回首页（关闭当前项目）"
-        onClick={closeProject}
+        onClick={async () => {
+          if (isExporting || isPipelineRunning) {
+            const ok = await confirmAction({
+              title: "当前有后台任务正在运行",
+              message: isExporting
+                ? "正在导出成片，现在返回首页可能会中断当前视图反馈。确定要返回首页吗？"
+                : "管线任务正在运行中，返回首页不会中止后端任务。确定要关闭当前项目视图吗？",
+              confirmLabel: "返回首页",
+              tone: "danger",
+            });
+            if (!ok) return;
+          } else if (isDirty) {
+            const ok = await confirmAction({
+              title: "放弃未保存更改？",
+              message: "当前项目有未保存的编辑记录，返回首页将丢弃本次未保存更改。",
+              confirmLabel: "返回首页",
+              tone: "danger",
+            });
+            if (!ok) return;
+          }
+          closeProject();
+        }}
         className="flex h-7 w-7 items-center justify-center rounded-[4px] text-secondary transition-colors hover:bg-[#2C2C2C] hover:text-primary"
       >
         <Home className="h-4 w-4" strokeWidth={1.5} />

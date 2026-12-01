@@ -6,8 +6,6 @@ import type { SubtitleBurnMode } from "./script";
 
 export type WorkspacePreset = "editing" | "workflow";
 
-export type CenterViewTab = "video" | "graph";
-
 export type RightPanelTab = "inspector" | "agent" | "logs";
 
 export type LeftDrawerTab = "none" | "characters" | "media" | "quality";

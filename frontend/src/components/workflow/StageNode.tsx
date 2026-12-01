@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { Upload } from "lucide-react";
 import type React from "react";
 import { memo, useRef } from "react";
+import { fetchTrainingSettings, fetchTtsSettings } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleBurnMode } from "../../types/script";
 import type { NodeRunStatus } from "../../types/workflow";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 const STATUS_DOT: Record<NodeRunStatus, string> = {
   idle: "bg-[#666666]",
@@ -26,8 +29,11 @@ function formatDurationShort(sec: number | undefined): string {
 
 const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const script = useProjectStore((s) => s.script);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
+  const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const isExporting = useProjectStore((s) => s.isExporting);
   const importMediaFile = useProjectStore((s) => s.importMediaFile);
   const updateTranslationSettings = useProjectStore((s) => s.updateTranslationSettings);
   const updateBgmVolume = useProjectStore((s) => s.updateBgmVolume);
@@ -38,9 +44,26 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const updatePipelineConfig = useWorkflowStore((s) => s.updatePipelineConfig);
 
+  const isTtsNode = nodeId === "agent_tts";
+  const { data: ttsSettings } = useQuery({
+    queryKey: ["tts-settings"],
+    queryFn: fetchTtsSettings,
+    enabled: isTtsNode && backendStatus === "online",
+    staleTime: 30_000,
+    retry: false,
+  });
+  const { data: trainingSettings } = useQuery({
+    queryKey: ["training-settings"],
+    queryFn: fetchTrainingSettings,
+    enabled: isTtsNode && backendStatus === "online",
+    staleTime: 30_000,
+    retry: false,
+  });
+
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const disabled = isPipelineRunning || isLoading || isSynthesizing;
-  const chip = "rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary";
+  const disabled = isPipelineRunning || isLoading || isSynthesizing || isExporting;
+  const chip =
+    "rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-secondary";
   const selectCls =
     "h-6 min-w-0 flex-1 rounded-[3px] border border-white/[0.08] bg-[#121212] px-1.5 text-[11px] text-primary outline-none disabled:opacity-50";
 
@@ -52,14 +75,30 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           type="file"
           accept="video/*,audio/*"
           className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void importMediaFile(file);
-            e.target.value = "";
+          onChange={async (e) => {
+            const inputEl = e.currentTarget;
+            const file = inputEl.files?.[0];
+            inputEl.value = "";
+            if (!file) return;
+            if (isDirty) {
+              const ok = await confirmAction({
+                title: "切换导入新媒体？",
+                message: "当前项目有未保存的修改，导入新媒体将切换到新项目并放弃当前未保存更改。",
+                confirmLabel: "继续导入",
+                tone: "danger",
+              });
+              if (!ok) return;
+            }
+            void importMediaFile(file);
           }}
         />
-        <span className="min-w-0 truncate font-mono tabular-nums text-secondary" title={script?.project_id}>
-          {script ? `${script.project_id} · ${formatDurationShort(script.media.duration)}` : "未导入"}
+        <span
+          className="min-w-0 truncate font-mono tabular-nums text-secondary"
+          title={script?.project_id}
+        >
+          {script
+            ? `${script.project_id} · ${formatDurationShort(script.media.duration)}`
+            : "未导入"}
         </span>
         <button
           type="button"
@@ -202,12 +241,19 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
     const pending = script
       ? script.segments.filter((seg) => !seg.keep_original && seg.status !== "ready").length
       : 0;
+    const isCosyVoice = ttsSettings?.engine === "cosyvoice3";
+    const engineLabel = isCosyVoice ? "CosyVoice 3" : "GPT-SoVITS";
+    const versionBadge = isCosyVoice ? "Cosy3" : (trainingSettings?.inference_version ?? "v2Pro");
     return (
       <div className="nodrag nopan flex items-center justify-between border-t border-white/[0.06] px-2.5 py-1.5 text-[10px]">
-        <span className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}>
-          {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : "GPT-SoVITS"}
+        <span
+          className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}
+        >
+          {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : engineLabel}
         </span>
-        <span className={chip}>v2Pro</span>
+        <span className={chip} title={`当前配音引擎：${engineLabel}`}>
+          {versionBadge}
+        </span>
       </div>
     );
   }
@@ -269,7 +315,10 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             />
             <span>闪避</span>
           </label>
-          <label className="flex cursor-pointer items-center gap-1" title="导出时烧录“AI 合成语音”水印（重编码）">
+          <label
+            className="flex cursor-pointer items-center gap-1"
+            title="导出时烧录“AI 合成语音”水印（重编码）"
+          >
             <input
               type="checkbox"
               disabled={isPipelineRunning}
@@ -299,7 +348,9 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                         onChange={(e) => updateStemVolume(item.key, Number(e.target.value))}
                         className="w-24"
                       />
-                      <span className="w-7 text-right font-mono tabular-nums">{Math.round(val * 100)}%</span>
+                      <span className="w-7 text-right font-mono tabular-nums">
+                        {Math.round(val * 100)}%
+                      </span>
                     </div>
                   );
                 })}

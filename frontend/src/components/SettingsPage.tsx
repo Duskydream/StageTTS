@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Settings, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   type LLMSettings,
@@ -11,6 +11,7 @@ import { TrainingSettingsPanel } from "./TrainingSettings";
 
 export function SettingsPage({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdropDownRef = useRef(false);
   const [settings, setSettings] = useState<LLMSettings | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
@@ -33,7 +34,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     return () => dialog.current?.close();
   }, []);
 
-  function syncFromResponse(result: LLMSettings) {
+  const syncFromResponse = useCallback((result: LLMSettings) => {
     setSettings(result);
     setBaseUrl(result.base_url);
     setModel(result.model);
@@ -47,9 +48,10 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     ) {
       setShowDirectorSection(true);
     }
-  }
+  }, []);
 
   useEffect(() => {
+    if (reload < 0) return;
     let active = true;
     setLoading(true);
     setError("");
@@ -67,11 +69,11 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, syncFromResponse]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (saving || loading || !settings) return;
+    if (saving || testing !== null || loading || !settings) return;
     setSaving(true);
     setError("");
     setMessage("");
@@ -92,8 +94,8 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
       setDirectorApiKey("");
       setClearDirectorKey(false);
       setMessage(result.configured ? "已保存" : "已保存（请补充 API Key）");
-    } catch {
-      setError("保存失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -122,6 +124,16 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   return createPortal(
     <dialog
       ref={dialog}
+      onPointerDown={(event) => {
+        backdropDownRef.current = event.target === dialog.current;
+      }}
+      onClick={(event) => {
+        const shouldClose = backdropDownRef.current && event.target === dialog.current;
+        backdropDownRef.current = false;
+        if (shouldClose && !saving) {
+          onClose();
+        }
+      }}
       onCancel={(event) => {
         if (saving) event.preventDefault();
         else onClose();
@@ -378,26 +390,33 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
           </p>
         )}
 
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={
+              loading || saving || testing !== null || !settings || !model.trim() || !baseUrl.trim()
+            }
+            className="h-8 rounded bg-[#3A6EA5] px-4 text-white hover:bg-[#467DB8] disabled:opacity-50"
+          >
+            {saving ? "保存中…" : "保存 LLM 配置"}
+          </button>
+        </div>
+      </form>
+
+      <div className="px-5 pb-5">
         <TrainingSettingsPanel />
 
-        <div className="flex justify-end gap-2 border-t border-white/10 pt-3">
+        <div className="mt-4 flex justify-end border-t border-white/10 pt-3">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="h-8 rounded bg-white/5 px-4 hover:bg-white/10 disabled:opacity-50"
+            className="h-8 rounded bg-white/5 px-4 text-[12px] hover:bg-white/10 disabled:opacity-50"
           >
             关闭
           </button>
-          <button
-            type="submit"
-            disabled={loading || saving || !settings || !model.trim() || !baseUrl.trim()}
-            className="h-8 rounded bg-[#3A6EA5] px-4 text-white hover:bg-[#467DB8] disabled:opacity-50"
-          >
-            {saving ? "保存中…" : "保存"}
-          </button>
         </div>
-      </form>
+      </div>
     </dialog>,
     document.body,
   );

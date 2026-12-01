@@ -1,13 +1,12 @@
-import { SlidersHorizontal, Terminal } from "lucide-react";
+import { SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
 import type React from "react";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
 import { Inspector } from "../Inspector";
 import { PipelineLogsPanel } from "../panels/NodeInspectorPanel";
+import { AgentAssistantPanel } from "./AgentAssistantPanel";
 
 /**
- * 剪辑视图右侧面板：在「检查器」与「运行日志」之间切换。
- * 解决痛点——日志面板此前只在节点流视图可见，剪辑视图里跑流程看不到进度；
- * 且打开项目会自动从后端恢复历史时间线，关前端/退出项目再回来仍能续上。
+ * 剪辑视图右侧面板：在「检查器」「AI 助手」与「运行日志」之间切换。
  */
 export const EditingRightPanel: React.FC = () => {
   const rightTab = useWorkflowStore((s) => s.rightTab);
@@ -16,6 +15,7 @@ export const EditingRightPanel: React.FC = () => {
 
   const tabs = [
     { id: "inspector" as const, label: "检查器", icon: SlidersHorizontal },
+    { id: "agent" as const, label: "助手", icon: Sparkles },
     { id: "logs" as const, label: "日志", icon: Terminal },
   ];
 
@@ -49,7 +49,13 @@ export const EditingRightPanel: React.FC = () => {
         })}
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        {rightTab === "logs" ? <PipelineLogsPanel /> : <Inspector />}
+        {rightTab === "logs" ? (
+          <PipelineLogsPanel />
+        ) : rightTab === "agent" ? (
+          <AgentAssistantPanel />
+        ) : (
+          <Inspector />
+        )}
       </div>
     </div>
   );

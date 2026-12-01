@@ -15,7 +15,6 @@ function formatClock(sec: number): string {
 
 export const DubbingRange: React.FC = () => {
   const script = useProjectStore((s) => s.script);
-  const currentTime = useProjectStore((s) => s.currentTime);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
   const exportRange = useProjectStore((s) => s.exportRange);
@@ -24,6 +23,7 @@ export const DubbingRange: React.FC = () => {
   const isExporting = useProjectStore((s) => s.isExporting);
   const gpuBusy = useProjectStore((s) => s.gpuBusy);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
   const pipelineConfig = useWorkflowStore((s) => s.pipelineConfig);
   const appendLog = useWorkflowStore((s) => s.appendLog);
 
@@ -34,7 +34,13 @@ export const DubbingRange: React.FC = () => {
   const exportProjectVideo = useProjectStore((s) => s.exportProjectVideo);
 
   const [mode, setMode] = useState<RangeMode>("dubbing");
-  const disabled = isLoading || isSynthesizing || isExporting || gpuBusy || pipelineRunning;
+  const disabled =
+    isLoading ||
+    isSynthesizing ||
+    isExporting ||
+    gpuBusy ||
+    pipelineRunning ||
+    Boolean(activityRunningStage);
 
   const duration = useMemo(() => {
     if (!script) return 30;
@@ -143,7 +149,10 @@ export const DubbingRange: React.FC = () => {
             <button
               type="button"
               disabled={disabled}
-              onClick={() => applyPreset(currentTime, Math.min(duration, currentTime + 20))}
+              onClick={() => {
+                const nowTime = useProjectStore.getState().currentTime;
+                applyPreset(nowTime, Math.min(duration, nowTime + 20));
+              }}
               className="rounded-[3px] bg-[#2C2C2C] px-2 py-0.5 text-secondary transition-colors hover:bg-[#363636] hover:text-primary disabled:opacity-40"
             >
               从播放头 +20s
