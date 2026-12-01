@@ -73,6 +73,7 @@ export const Inspector: React.FC = () => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const sourceAudioRef = useRef<HTMLAudioElement>(null);
   const noteTimerRef = useRef<number | null>(null);
+  const sourcePlayReqRef = useRef(0);
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
   const [auditionTime, setAuditionTime] = useState(0);
   const [auditionDuration, setAuditionDuration] = useState(0);
@@ -90,6 +91,7 @@ export const Inspector: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      sourcePlayReqRef.current += 1;
       if (noteTimerRef.current !== null) {
         window.clearTimeout(noteTimerRef.current);
       }
@@ -139,6 +141,7 @@ export const Inspector: React.FC = () => {
   // 主时间轴开始播放时自动暂停单句试听与原声试听，防止叠音
   useEffect(() => {
     if (!isPlaying) return;
+    sourcePlayReqRef.current += 1;
     if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
       setIsAuditionPlaying(false);
@@ -151,6 +154,7 @@ export const Inspector: React.FC = () => {
 
   useEffect(() => {
     if (activeSegmentId !== null) {
+      sourcePlayReqRef.current += 1;
       sourceAudioRef.current?.pause();
       setSourcePlaying(false);
     }
@@ -308,6 +312,7 @@ export const Inspector: React.FC = () => {
   const toggleSourcePlay = async () => {
     const audio = sourceAudioRef.current;
     if (!audio) return;
+    const reqId = ++sourcePlayReqRef.current;
     if (!audio.paused) {
       audio.pause();
       setSourcePlaying(false);
@@ -318,6 +323,8 @@ export const Inspector: React.FC = () => {
       audioRef.current.pause();
       setIsAuditionPlaying(false);
     }
+    const targetSegId = segment.id;
+    const targetStart = segment.start;
     try {
       if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
         await new Promise<void>((resolve, reject) => {
@@ -334,11 +341,27 @@ export const Inspector: React.FC = () => {
           audio.load();
         });
       }
-      audio.currentTime = segment.start;
+      if (
+        sourcePlayReqRef.current !== reqId ||
+        sourceAudioRef.current !== audio ||
+        useProjectStore.getState().selectedSegmentId !== targetSegId
+      ) {
+        return;
+      }
+      audio.currentTime = targetStart;
       await audio.play();
-      setSourcePlaying(true);
-    } catch {
-      showNote("原声试听失败");
+      if (sourcePlayReqRef.current === reqId && !audio.paused) {
+        setSourcePlaying(true);
+      } else {
+        audio.pause();
+      }
+    } catch (error) {
+      if (
+        sourcePlayReqRef.current === reqId &&
+        !(error instanceof DOMException && error.name === "AbortError")
+      ) {
+        showNote("原声试听失败");
+      }
     }
   };
 
@@ -708,6 +731,7 @@ export const Inspector: React.FC = () => {
                     preload="metadata"
                     className="hidden"
                     onLoadedMetadata={(e) => {
+                      e.currentTarget.playbackRate = auditionPlaybackRate;
                       const dur = e.currentTarget.duration;
                       if (Number.isFinite(dur) && dur > 0) setAuditionDuration(dur);
                     }}

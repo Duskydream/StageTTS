@@ -120,14 +120,14 @@ export const TopMenuBar: React.FC = () => {
     };
   }, []);
 
-  // 自动将 store 的操作提示（保存、撤销/重做、分割拦截等）以轻量 toast 呈现并自动消退
+  // 自动将 store 的操作提示（保存、撤销/重做、删除、重连等）以轻量 toast 呈现并自动消退
   useEffect(() => {
-    if (!lastSyncMessage || !script) {
+    if (!lastSyncMessage) {
       return;
     }
     showToast(lastSyncMessage, 3200);
     clearSyncMessage();
-  }, [clearSyncMessage, lastSyncMessage, script, showToast]);
+  }, [clearSyncMessage, lastSyncMessage, showToast]);
 
   const { data: gpuData } = useQuery({
     queryKey: ["gpu-status"],

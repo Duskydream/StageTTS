@@ -1,6 +1,6 @@
 import { Check, History, RotateCcw, Search, Volume2, X } from "lucide-react";
 import type React from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchProjectHistory, getSubtitlesUrl } from "../../services/api";
 import { getCacheBustedUrl, useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
@@ -40,19 +40,43 @@ export const AssetBinPanel: React.FC = () => {
   const [snapshots, setSnapshots] = useState<ScriptSnapshotMeta[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyNote, setHistoryNote] = useState<string | null>(null);
+  const historyReqRef = useRef(0);
 
   const projectId = script?.project_id ?? "";
+  // 切换项目时清空上一个项目的快照列表、搜索词与提示，防止跨项目误恢复
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 仅在项目切换时重置抽屉局部状态
+  useEffect(() => {
+    historyReqRef.current += 1;
+    setSnapshots([]);
+    setHistoryLoading(false);
+    setHistoryNote(null);
+    setSubNote(null);
+    setSearchQuery("");
+  }, [projectId]);
+
   const loadHistory = useCallback(async () => {
     if (!projectId || backendStatus !== "online") return;
+    const reqId = ++historyReqRef.current;
+    const targetProjectId = projectId;
     setHistoryLoading(true);
     setHistoryNote(null);
     try {
-      const res = await fetchProjectHistory(projectId);
+      const res = await fetchProjectHistory(targetProjectId);
+      if (
+        historyReqRef.current !== reqId ||
+        useProjectStore.getState().script?.project_id !== targetProjectId
+      ) {
+        return;
+      }
       setSnapshots(res.snapshots);
     } catch (err) {
-      setHistoryNote(err instanceof Error ? err.message : "加载历史失败");
+      if (historyReqRef.current === reqId) {
+        setHistoryNote(err instanceof Error ? err.message : "加载历史失败");
+      }
     } finally {
-      setHistoryLoading(false);
+      if (historyReqRef.current === reqId) {
+        setHistoryLoading(false);
+      }
     }
   }, [backendStatus, projectId]);
 
@@ -134,13 +158,25 @@ export const AssetBinPanel: React.FC = () => {
             ready: Boolean(stems.dialogue),
             url: getCacheBustedUrl(stems.dialogue, mediaVersion) ?? stems.dialogue,
           },
-          { label: "歌声", ready: Boolean(stems.singing), url: stems.singing },
-          { label: "音乐", ready: Boolean(stems.music), url: stems.music },
-          { label: "音效", ready: Boolean(stems.effects), url: stems.effects },
+          {
+            label: "歌声",
+            ready: Boolean(stems.singing),
+            url: getCacheBustedUrl(stems.singing, mediaVersion) ?? stems.singing,
+          },
+          {
+            label: "音乐",
+            ready: Boolean(stems.music),
+            url: getCacheBustedUrl(stems.music, mediaVersion) ?? stems.music,
+          },
+          {
+            label: "音效",
+            ready: Boolean(stems.effects),
+            url: getCacheBustedUrl(stems.effects, mediaVersion) ?? stems.effects,
+          },
           {
             label: "背景",
             ready: Boolean(script.media.bgm_wav),
-            url: script.media.bgm_wav ?? undefined,
+            url: getCacheBustedUrl(script.media.bgm_wav, mediaVersion) ?? undefined,
           },
         ]
       : [
@@ -152,7 +188,7 @@ export const AssetBinPanel: React.FC = () => {
           {
             label: "背景",
             ready: Boolean(script.media.bgm_wav),
-            url: script.media.bgm_wav ?? undefined,
+            url: getCacheBustedUrl(script.media.bgm_wav, mediaVersion) ?? undefined,
           },
         ]),
     {

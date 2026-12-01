@@ -30,8 +30,17 @@ export const PipelineLogsPanel: React.FC = () => {
   const runningStage = useWorkflowStore((s) => s.activityRunningStage);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
+  const copiedTimerRef = useRef<number | null>(null);
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const displayedLogs = useMemo(
     () =>
@@ -67,7 +76,13 @@ export const PipelineLogsPanel: React.FC = () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 1800);
     } catch {
       // clipboard unavailable
     }

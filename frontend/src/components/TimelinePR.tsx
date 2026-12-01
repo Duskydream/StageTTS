@@ -320,7 +320,7 @@ export const TimelinePR: React.FC = () => {
   const projectId = script?.project_id ?? null;
 
   // 追踪水平视口窗口，仅渲染可视区域（含前后 overscan）内的标尺刻度与片段
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 切换项目时重新同步滚动视口位置
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 切换项目或缩放改变轨道宽度时重新同步视口窗口
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) {
@@ -361,7 +361,7 @@ export const TimelinePR: React.FC = () => {
       el.removeEventListener("scroll", scheduleSync);
       ro?.disconnect();
     };
-  }, [projectId]);
+  }, [projectId, timelineZoom, trackWidthPx]);
 
   const visibleTimeRange = useMemo(() => {
     const startPx = Math.max(0, viewportWindow.left - VIRTUAL_OVERSCAN_PX);
@@ -436,6 +436,7 @@ export const TimelinePR: React.FC = () => {
     }) => {
       activeDragCleanupRef.current?.();
       let lastClientX = options.initialClientX;
+      let lastMoveEvent: PointerEvent | undefined;
       let rafId = 0;
       let ended = false;
 
@@ -472,7 +473,7 @@ export const TimelinePR: React.FC = () => {
               Math.min(el.scrollWidth - el.clientWidth, prevLeft + delta),
             );
             if (el.scrollLeft !== prevLeft) {
-              options.onMove(lastClientX);
+              options.onMove(lastClientX, lastMoveEvent);
             }
           }
         }
@@ -481,6 +482,7 @@ export const TimelinePR: React.FC = () => {
 
       const onPointerMove = (moveEvent: PointerEvent) => {
         lastClientX = moveEvent.clientX;
+        lastMoveEvent = moveEvent;
         options.onMove(moveEvent.clientX, moveEvent);
       };
 
@@ -533,25 +535,32 @@ export const TimelinePR: React.FC = () => {
     [script],
   );
 
-  // 外部触发聚焦选中片段时（快捷键 ←/→、抽屉点击、质量看板跳转、筛选步进），自动将该片段滚入可视区域
+  // 仅在 focusRequestVersion 递增时将目标片段滚入可视区域，避免拖拽片段或滚轮缩放时反向抢夺视口
+  const lastHandledFocusVersionRef = useRef(0);
   useEffect(() => {
-    if (focusRequestVersion === 0 || selectedSegmentId === null || !script) {
+    if (focusRequestVersion === 0 || focusRequestVersion === lastHandledFocusVersionRef.current) {
+      return;
+    }
+    lastHandledFocusVersionRef.current = focusRequestVersion;
+    const state = useProjectStore.getState();
+    if (state.selectedSegmentId === null || !state.script) {
       return;
     }
     const el = scrollContainerRef.current;
     if (!el) return;
-    const seg = script.segments.find((item) => item.id === selectedSegmentId);
+    const seg = state.script.segments.find((item) => item.id === state.selectedSegmentId);
     if (!seg) return;
-    const clipStartPx = seg.start * timelineZoom;
-    const clipEndPx = seg.end * timelineZoom;
+    const zoom = state.timelineZoom;
+    const clipStartPx = seg.start * zoom;
+    const clipEndPx = seg.end * zoom;
     const viewStart = el.scrollLeft;
     const viewEnd = el.scrollLeft + el.clientWidth;
     if (clipStartPx < viewStart + 24 || clipEndPx > viewEnd - 36) {
-      const clipCenterPx = ((seg.start + seg.end) / 2) * timelineZoom;
+      const clipCenterPx = ((seg.start + seg.end) / 2) * zoom;
       const targetLeft = Math.max(0, clipCenterPx - el.clientWidth * 0.4);
       el.scrollTo({ left: targetLeft, behavior: "smooth" });
     }
-  }, [focusRequestVersion, script, selectedSegmentId, timelineZoom]);
+  }, [focusRequestVersion]);
 
   const matchesFilterFn = useCallback(
     (seg: NonNullable<typeof script>["segments"][number], filter: SegmentFilterMode) => {
@@ -796,7 +805,11 @@ export const TimelinePR: React.FC = () => {
     e: React.PointerEvent<HTMLDivElement>,
     seg: (typeof script.segments)[number],
   ) => {
-    if (e.button !== 0 || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) {
+    if (e.button === 0 && !e.altKey && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      e.stopPropagation();
+      return;
+    }
+    if (e.button !== 0 || e.altKey) {
       return;
     }
     e.stopPropagation();
@@ -1384,7 +1397,7 @@ export const TimelinePR: React.FC = () => {
               {script.segments.length === 0 && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="sticky left-3 top-3 inline-flex items-center gap-2 rounded-[4px] border border-white/[0.08] bg-[#222222]/95 px-3 py-2 text-[11px] text-secondary"
+                  className="sticky left-3 mt-4 inline-flex items-center gap-2 rounded-[4px] border border-white/[0.08] bg-[#222222]/95 px-3 py-2 text-[11px] text-secondary"
                 >
                   <span>尚未解析对白片段</span>
                   <button
@@ -1486,7 +1499,7 @@ export const TimelinePR: React.FC = () => {
                       isSelected
                         ? "z-10 bg-[#333333]"
                         : isMultiSelected
-                          ? "z-[9] bg-[#2D333B]"
+                          ? "z-[9] bg-[#303030]"
                           : "bg-[#2A2A2A] hover:bg-[#303030]"
                     } ${isDimmed ? "opacity-25" : ""}`}
                   >

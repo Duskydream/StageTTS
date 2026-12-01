@@ -642,16 +642,20 @@ function SpeakerEditor({
             title="刷新声学/情绪分析缓存（含已配置的本地情绪模型）"
             disabled={busy || verifying}
             onClick={async () => {
+              const targetProjectId = script.project_id;
               setVerifying(true);
               setVerifyMsg("");
               try {
                 await flushDirtyIfNeeded();
-                const res = await reanalyzeAcoustics(script.project_id);
+                const res = await reanalyzeAcoustics(targetProjectId);
+                if (useProjectStore.getState().script?.project_id !== targetProjectId) return;
                 setVerifyMsg(
                   `已分析 ${res.analyzed_segments} 句${res.ser_active ? "（情绪模型生效）" : "（情绪模型未启用）"}`,
                 );
               } catch (err) {
-                setVerifyMsg(err instanceof Error ? err.message : "分析失败");
+                if (useProjectStore.getState().script?.project_id === targetProjectId) {
+                  setVerifyMsg(err instanceof Error ? err.message : "分析失败");
+                }
               } finally {
                 setVerifying(false);
               }
@@ -711,6 +715,8 @@ function SpeakerEditor({
                 .filter((s) => s.suspicious)
                 .slice(0, 8)
                 .map((item) => {
+                  const liveSeg = script.segments.find((s) => s.id === item.segment_id);
+                  const alreadyReassigned = liveSeg?.speaker === item.best_speaker;
                   const targetName =
                     script.characters[item.best_speaker]?.display_name || item.best_speaker;
                   return (
@@ -728,7 +734,12 @@ function SpeakerEditor({
                         疑似 {targetName}
                       </button>
                       {script.characters[item.best_speaker] &&
-                        item.best_speaker !== item.speaker && (
+                        item.best_speaker !== item.speaker &&
+                        (alreadyReassigned ? (
+                          <span className="shrink-0 font-mono text-[10px] text-status-ready">
+                            已改派
+                          </span>
+                        ) : (
                           <button
                             type="button"
                             disabled={busy}
@@ -741,7 +752,7 @@ function SpeakerEditor({
                           >
                             改派
                           </button>
-                        )}
+                        ))}
                     </div>
                   );
                 })}

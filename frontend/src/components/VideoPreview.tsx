@@ -68,7 +68,11 @@ export const VideoPreview: React.FC = () => {
     urls: [],
   });
 
-  const duration = script?.media.duration ?? 18.5;
+  const maxSegmentEnd = useMemo(
+    () => script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0,
+    [script?.segments],
+  );
+  const duration = Math.max(script?.media.duration ?? 18.5, maxSegmentEnd);
   const activeSegment = useMemo(() => {
     if (!script) {
       return null;
@@ -88,14 +92,26 @@ export const VideoPreview: React.FC = () => {
   const source = script?.media.source_video ?? null;
   const output = script?.media.output_video ?? null;
   const outputPreviewUrl = getCacheBustedUrl(output, mediaVersion) ?? output;
-  const mediaKey = `${script?.project_id ?? ""}\0${source ?? ""}\0${output ?? ""}`;
+  const mediaKey = `${script?.project_id ?? ""}\0${source ?? ""}\0${outputPreviewUrl ?? ""}`;
   const failedUrls = failedState.key === mediaKey ? failedState.urls : [];
-  const videoSrc = [source, output].find((url) => url && !failedUrls.includes(url)) ?? null;
+  const videoSrc =
+    [source, outputPreviewUrl].find((url) => url && !failedUrls.includes(url)) ?? null;
   const video = useSyncedMedia<HTMLVideoElement>(videoSrc, currentTime, isPlaying);
   const { replacesSource, upcomingClips } = useDubClips(currentTime);
-  const bgm = script?.media.bgm_wav;
-  const stems = script?.media.cinematic_stems;
-  const vocals = bgm || !videoSrc || videoSrc !== source ? script?.media.vocals_wav : null;
+  const rawBgm = script?.media.bgm_wav;
+  const rawStems = script?.media.cinematic_stems;
+  const rawVocals = rawBgm || !videoSrc || videoSrc !== source ? script?.media.vocals_wav : null;
+  const bgm = getCacheBustedUrl(rawBgm, mediaVersion);
+  const vocals = getCacheBustedUrl(rawVocals, mediaVersion);
+  const stems = useMemo(() => {
+    if (!rawStems) return null;
+    return {
+      dialogue: getCacheBustedUrl(rawStems.dialogue, mediaVersion) ?? rawStems.dialogue,
+      singing: getCacheBustedUrl(rawStems.singing, mediaVersion) ?? rawStems.singing,
+      music: getCacheBustedUrl(rawStems.music, mediaVersion) ?? rawStems.music,
+      effects: getCacheBustedUrl(rawStems.effects, mediaVersion) ?? rawStems.effects,
+    };
+  }, [rawStems, mediaVersion]);
   const hasSeparatedAudio = Boolean(vocals || bgm || stems);
   const effectiveReplacesSource = previewOriginal ? false : replacesSource;
   const muteSource = previewOriginal ? false : trackStates.dubSolo || effectiveReplacesSource;
@@ -220,7 +236,7 @@ export const VideoPreview: React.FC = () => {
         vocals={vocals}
         muteVocals={effectiveMuteVocals}
         bgm={bgm}
-        stems={script?.media.cinematic_stems}
+        stems={stems}
         stemVolumes={script?.media.stem_volumes}
         autoDucking={script?.media.auto_ducking ?? true}
         replacesSource={effectiveReplacesSource}

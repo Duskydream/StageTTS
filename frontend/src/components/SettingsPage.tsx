@@ -11,6 +11,7 @@ import { TrainingSettingsPanel } from "./TrainingSettings";
 
 export function SettingsPage({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdropDownRef = useRef(false);
   const [settings, setSettings] = useState<LLMSettings | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
@@ -123,8 +124,13 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   return createPortal(
     <dialog
       ref={dialog}
+      onPointerDown={(event) => {
+        backdropDownRef.current = event.target === dialog.current;
+      }}
       onClick={(event) => {
-        if (event.target === dialog.current && !saving) {
+        const shouldClose = backdropDownRef.current && event.target === dialog.current;
+        backdropDownRef.current = false;
+        if (shouldClose && !saving) {
           onClose();
         }
       }}

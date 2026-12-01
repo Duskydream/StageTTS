@@ -52,12 +52,20 @@ export const ConfirmDialogHost: React.FC = () => {
   const current = useConfirmStore((s) => s.current);
   const close = useConfirmStore((s) => s.close);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropDownRef = useRef(false);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
     if (current) {
       if (!el.open) el.showModal();
+      if (current.tone === "danger") {
+        cancelBtnRef.current?.focus();
+      } else {
+        confirmBtnRef.current?.focus();
+      }
     } else if (el.open) {
       el.close();
     }
@@ -72,8 +80,13 @@ export const ConfirmDialogHost: React.FC = () => {
   return createPortal(
     <dialog
       ref={dialogRef}
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) close(false);
+        const shouldClose = backdropDownRef.current && e.target === dialogRef.current;
+        backdropDownRef.current = false;
+        if (shouldClose) close(false);
       }}
       onCancel={(e) => {
         e.preventDefault();
@@ -96,6 +109,7 @@ export const ConfirmDialogHost: React.FC = () => {
       </div>
       <div className="flex justify-end gap-2 border-t border-white/[0.06] bg-[#1C1C1C] px-4 py-2.5">
         <button
+          ref={cancelBtnRef}
           type="button"
           onClick={() => close(false)}
           className="h-7 rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] px-3 text-[12px] text-secondary transition-colors hover:bg-[#363636] hover:text-primary"
@@ -103,6 +117,7 @@ export const ConfirmDialogHost: React.FC = () => {
           {current.cancelLabel ?? "取消"}
         </button>
         <button
+          ref={confirmBtnRef}
           type="button"
           onClick={() => close(true)}
           className={`h-7 rounded-[4px] px-3.5 text-[12px] font-medium text-white transition-colors ${

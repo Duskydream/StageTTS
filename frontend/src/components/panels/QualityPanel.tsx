@@ -1,9 +1,10 @@
 import { Activity, ChevronRight, RefreshCw } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchProjectMetrics, runAutoQa } from "../../services/api";
 import type { ProjectMetricsResponse } from "../../services/api";
 import { type SegmentFilterMode, useProjectStore } from "../../store/useProjectStore";
+import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { ProjectScript } from "../../types/script";
 import { isSegmentNeedsReview } from "../../utils/segmentReview";
 import { isSegmentOverflow, isSegmentTooShort } from "../../utils/synthesisIssues";
@@ -83,12 +84,17 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
  */
 export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) => {
   const backendStatus = useProjectStore((s) => s.backendStatus);
+  const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const setScript = useProjectStore((s) => s.setScript);
   const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
   const setSegmentFilter = useProjectStore((s) => s.setSegmentFilter);
   const focusSegment = useProjectStore((s) => s.focusSegment);
+  const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
   const [metrics, setMetrics] = useState<ProjectMetricsResponse | null>(null);
+  const loadReqRef = useRef(0);
 
   const jumpToMatching = (
     filter: SegmentFilterMode,
@@ -106,19 +112,33 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const [qaRunning, setQaRunning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      loadReqRef.current += 1;
+    };
+  }, []);
+
   const load = useCallback(async () => {
     if (backendStatus !== "online") {
       setNote("后端离线，无法读取指标");
       return;
     }
+    const reqId = ++loadReqRef.current;
+    const targetProjectId = script.project_id;
     setBusy(true);
     setNote(null);
     try {
-      setMetrics(await fetchProjectMetrics(script.project_id));
+      const data = await fetchProjectMetrics(targetProjectId);
+      if (loadReqRef.current !== reqId) return;
+      setMetrics(data);
     } catch (err) {
-      setNote(err instanceof Error ? err.message : "指标读取失败");
+      if (loadReqRef.current === reqId) {
+        setNote(err instanceof Error ? err.message : "指标读取失败");
+      }
     } finally {
-      setBusy(false);
+      if (loadReqRef.current === reqId) {
+        setBusy(false);
+      }
     }
   }, [backendStatus, script.project_id]);
 
@@ -135,6 +155,17 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
     setNote(null);
     try {
       const targetProjectId = script.project_id;
+      if (useProjectStore.getState().isDirty) {
+        await saveProjectScript();
+        const afterSave = useProjectStore.getState();
+        if (afterSave.script?.project_id !== targetProjectId) {
+          return;
+        }
+        if (afterSave.error || afterSave.isDirty) {
+          setNote(afterSave.error ?? "请先保存当前修改后再执行质检");
+          return;
+        }
+      }
       const res = await runAutoQa(targetProjectId, { maxRounds: 2, autoSynthesize: true });
       if (useProjectStore.getState().script?.project_id !== targetProjectId) {
         return;
@@ -389,7 +420,14 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
         <button
           type="button"
           onClick={() => void handleAutoQa()}
-          disabled={qaRunning || isSynthesizing || backendStatus !== "online"}
+          disabled={
+            qaRunning ||
+            isLoading ||
+            isSynthesizing ||
+            isPipelineRunning ||
+            Boolean(activityRunningStage) ||
+            backendStatus !== "online"
+          }
           title="让导演 Agent 自动质检并修复问题片段（最多 2 轮，会自动重合成）"
           className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] px-2 text-[11px] text-primary transition-colors hover:bg-[#363636] disabled:opacity-45"
         >

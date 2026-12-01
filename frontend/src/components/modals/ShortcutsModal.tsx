@@ -62,6 +62,7 @@ export const ShortcutsModal: React.FC = () => {
   const open = useShortcutsModal((s) => s.open);
   const setOpen = useShortcutsModal((s) => s.setOpen);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropDownRef = useRef(false);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -78,8 +79,13 @@ export const ShortcutsModal: React.FC = () => {
   return createPortal(
     <dialog
       ref={dialogRef}
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) setOpen(false);
+        const shouldClose = backdropDownRef.current && e.target === dialogRef.current;
+        backdropDownRef.current = false;
+        if (shouldClose) setOpen(false);
       }}
       onCancel={(e) => {
         e.preventDefault();

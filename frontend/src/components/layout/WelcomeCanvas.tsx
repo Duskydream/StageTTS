@@ -33,7 +33,11 @@ export const WelcomeCanvas: React.FC = () => {
         e.preventDefault();
         setIsDragging(true);
       }}
-      onDragLeave={() => setIsDragging(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsDragging(false);
+        }
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
@@ -51,7 +55,10 @@ export const WelcomeCanvas: React.FC = () => {
           type="file"
           accept="video/*,audio/*"
           className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.currentTarget.value = "";
+          }}
         />
 
         <div className="flex h-9 items-center justify-between border-b border-white/[0.06] bg-[#1C1C1C] px-3.5">

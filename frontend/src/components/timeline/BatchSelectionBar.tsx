@@ -27,12 +27,22 @@ export const BatchSelectionBar: React.FC<{
 
   const selectedSet = new Set(selectedIds);
   const selectedSegments = script.segments.filter((seg) => selectedSet.has(seg.id));
+  if (selectedSegments.length <= 1) return null;
+  const synthesizableIds = selectedSegments
+    .filter((seg) => !seg.keep_original)
+    .map((seg) => seg.id);
   const speakers = Object.keys(script.characters);
 
   const nudgeTiming = (deltaSec: number) => {
+    const minStart = selectedSegments.reduce(
+      (min, seg) => Math.min(min, seg.start),
+      Number.POSITIVE_INFINITY,
+    );
+    const effectiveDelta = deltaSec < 0 ? Math.max(deltaSec, -minStart) : deltaSec;
+    if (Math.abs(effectiveDelta) < 0.001) return;
     const patches = selectedSegments.map((seg) => {
       const dur = Math.max(0.2, seg.end - seg.start);
-      const nextStart = Math.max(0, Number((seg.start + deltaSec).toFixed(2)));
+      const nextStart = Math.max(0, Number((seg.start + effectiveDelta).toFixed(2)));
       return {
         id: seg.id,
         start: nextStart,
@@ -146,12 +156,13 @@ export const BatchSelectionBar: React.FC<{
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          disabled={editsDisabled}
-          onClick={() => void synthesizeSegment(selectedIds)}
+          disabled={editsDisabled || synthesizableIds.length === 0}
+          onClick={() => void synthesizeSegment(synthesizableIds)}
+          title={synthesizableIds.length === 0 ? "所选片段均为原声，无需合成" : undefined}
           className="flex h-6 items-center gap-1 rounded-[3px] bg-[#3A6EA5] px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-[#467DB8] disabled:opacity-45"
         >
           <Mic className="h-3 w-3" strokeWidth={1.5} />
-          <span>重配所选 ({selectedIds.length})</span>
+          <span>重配所选 ({synthesizableIds.length})</span>
         </button>
         <button
           type="button"

@@ -6,7 +6,7 @@ import { LeftIconRail } from "./components/layout/LeftIconRail";
 import { ResizableSplit } from "./components/layout/ResizableSplit";
 import { TopMenuBar } from "./components/layout/TopMenuBar";
 import { WelcomeCanvas } from "./components/layout/WelcomeCanvas";
-import { ConfirmDialogHost } from "./components/modals/ConfirmDialog";
+import { ConfirmDialogHost, confirmAction } from "./components/modals/ConfirmDialog";
 import { ShortcutsModal, useShortcutsModal } from "./components/modals/ShortcutsModal";
 import { AssetBinPanel } from "./components/panels/AssetBinPanel";
 import { EditingRightPanel } from "./components/panels/EditingRightPanel";
@@ -117,9 +117,18 @@ export const App: React.FC = () => {
         tag === "SELECT" ||
         Boolean(target?.isContentEditable);
 
+      const openModals = document.querySelectorAll("dialog[open], [aria-modal='true']");
+
       if (!isEditingText && (e.key === "?" || (e.shiftKey && e.code === "Slash"))) {
-        e.preventDefault();
-        useShortcutsModal.getState().toggle();
+        const shortcutsOpen = useShortcutsModal.getState().open;
+        if (openModals.length === 0 || (shortcutsOpen && openModals.length === 1)) {
+          e.preventDefault();
+          useShortcutsModal.getState().toggle();
+        }
+        return;
+      }
+
+      if (openModals.length > 0) {
         return;
       }
 
@@ -160,7 +169,7 @@ export const App: React.FC = () => {
         }
         return;
       }
-      if (mod || e.altKey) {
+      if (mod || e.altKey || useWorkflowStore.getState().workspacePreset !== "editing") {
         return;
       }
 
@@ -211,7 +220,23 @@ export const App: React.FC = () => {
         e.preventDefault();
         state.setTimelineZoom(state.timelineZoom - (state.timelineZoom <= 24 ? 4 : 15));
       } else if (e.key === "Delete" || e.key === "Backspace") {
-        if (!busy && state.selectedSegmentId !== null) {
+        if (busy) {
+          return;
+        }
+        if (state.selectedSegmentIds.length > 1) {
+          e.preventDefault();
+          const idsToDelete = [...state.selectedSegmentIds];
+          void confirmAction({
+            title: `删除选中的 ${idsToDelete.length} 条片段？`,
+            message: "删除后可通过 Ctrl+Z 撤销恢复。",
+            confirmLabel: "删除所选",
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) {
+              useProjectStore.getState().deleteSegments(idsToDelete);
+            }
+          });
+        } else if (state.selectedSegmentId !== null) {
           e.preventDefault();
           state.deleteSegment(state.selectedSegmentId);
         }

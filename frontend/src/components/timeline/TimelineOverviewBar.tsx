@@ -1,5 +1,5 @@
 import type React from "react";
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useProjectStore } from "../../store/useProjectStore";
 import type { ProjectScript } from "../../types/script";
 import { normalizeSpeakerColor } from "../../utils/speakerColor";
@@ -17,6 +17,35 @@ const OverviewPlayhead: React.FC<{ totalDuration: number }> = ({ totalDuration }
     />
   );
 };
+
+/** 仅在 script 或 timelineDuration 变化时更新的片段缩略色条层，避免随滚动帧重渲染 */
+const OverviewSegments: React.FC<{
+  script: ProjectScript;
+  timelineDuration: number;
+}> = memo(({ script, timelineDuration }) => (
+  <>
+    {script.segments.map((seg) => {
+      const leftPct = (seg.start / timelineDuration) * 100;
+      const widthPct = Math.max(0.35, ((seg.end - seg.start) / timelineDuration) * 100);
+      const hasError = seg.status === "error" || isSegmentOverflow(seg);
+      const isShort = isSegmentTooShort(seg);
+      const color = hasError
+        ? "#C95252"
+        : isShort
+          ? "#D4933D"
+          : normalizeSpeakerColor(script.characters[seg.speaker]?.color);
+      return (
+        <div
+          key={seg.id}
+          style={{ left: `${leftPct}%`, width: `${widthPct}%`, backgroundColor: color }}
+          className="pointer-events-none absolute bottom-[3px] top-[3px] rounded-[1px] opacity-75"
+        />
+      );
+    })}
+  </>
+));
+
+OverviewSegments.displayName = "OverviewSegments";
 
 interface TimelineOverviewBarProps {
   script: ProjectScript;
@@ -41,6 +70,14 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
   }) => {
     const dubbingRange = useProjectStore((s) => s.dubbingRange);
     const barRef = useRef<HTMLDivElement>(null);
+    const dragCleanupRef = useRef<(() => void) | null>(null);
+
+    useEffect(() => {
+      return () => {
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = null;
+      };
+    }, []);
 
     const viewLeftPct =
       trackWidthPx > 0 ? Math.max(0, Math.min(100, (viewportLeftPx / trackWidthPx) * 100)) : 0;
@@ -55,6 +92,7 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
       const scroller = scrollContainerRef.current;
       if (!bar || !scroller) return;
       e.preventDefault();
+      dragCleanupRef.current?.();
 
       const panToClientX = (clientX: number) => {
         const rect = bar.getBoundingClientRect();
@@ -72,14 +110,18 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
 
       panToClientX(e.clientX);
       const onMove = (moveEvent: PointerEvent) => panToClientX(moveEvent.clientX);
-      const onUp = () => {
+      const cleanup = () => {
         window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        if (dragCleanupRef.current === cleanup) {
+          dragCleanupRef.current = null;
+        }
       };
+      dragCleanupRef.current = cleanup;
       window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
     };
 
     return (
@@ -105,24 +147,7 @@ export const TimelineOverviewBar: React.FC<TimelineOverviewBarProps> = memo(
           )}
 
           {/* 片段分布缩略色条与异常标红 */}
-          {script.segments.map((seg) => {
-            const leftPct = (seg.start / timelineDuration) * 100;
-            const widthPct = Math.max(0.35, ((seg.end - seg.start) / timelineDuration) * 100);
-            const hasError = seg.status === "error" || isSegmentOverflow(seg);
-            const isShort = isSegmentTooShort(seg);
-            const color = hasError
-              ? "#C95252"
-              : isShort
-                ? "#D4933D"
-                : normalizeSpeakerColor(script.characters[seg.speaker]?.color);
-            return (
-              <div
-                key={seg.id}
-                style={{ left: `${leftPct}%`, width: `${widthPct}%`, backgroundColor: color }}
-                className="pointer-events-none absolute bottom-[3px] top-[3px] rounded-[1px] opacity-75"
-              />
-            );
-          })}
+          <OverviewSegments script={script} timelineDuration={timelineDuration} />
 
           {/* 当前视口滑窗 */}
           <div

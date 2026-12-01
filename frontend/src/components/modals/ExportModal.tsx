@@ -1,6 +1,6 @@
 import { CheckCircle2, Download, ExternalLink, FolderOpen, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   type ExportDirsResponse,
@@ -69,6 +69,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<RenderResponse | null>(null);
   const [exportStamp, setExportStamp] = useState<number>(0);
+  const backdropDownRef = useRef(false);
 
   useEffect(() => {
     if (!open || !projectId) {
@@ -247,8 +248,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onExpor
 
   return (
     <div
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isExporting) {
+        const shouldClose = backdropDownRef.current && e.target === e.currentTarget;
+        backdropDownRef.current = false;
+        if (shouldClose && !isExporting) {
           onClose();
         }
       }}

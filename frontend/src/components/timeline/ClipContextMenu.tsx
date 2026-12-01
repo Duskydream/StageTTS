@@ -66,7 +66,7 @@ export const ClipContextMenu: React.FC<ClipContextMenuProps> = ({
   }, [onClose]);
 
   const menuWidth = 176;
-  const menuHeight = 236;
+  const menuHeight = 264;
   const left = Math.max(8, Math.min(x, window.innerWidth - menuWidth - 8));
   const top = Math.max(8, Math.min(y, window.innerHeight - menuHeight - 8));
   const canSplit = !editsDisabled && segment.end - segment.start >= 0.4;

@@ -1,6 +1,7 @@
-import { Loader2, Send, Sparkles, Wrench } from "lucide-react";
+import { Loader2, Send, Sparkles, Trash2, Wrench } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 import { sendAgentChat } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
@@ -15,43 +16,83 @@ interface ChatTurn {
   error?: boolean;
 }
 
+const EMPTY_TURNS: ChatTurn[] = [];
+
+interface AgentChatStoreState {
+  messagesByProject: Record<string, ChatTurn[]>;
+  sendingByProject: Record<string, boolean>;
+  autoSynthesize: boolean;
+  setAutoSynthesize: (value: boolean) => void;
+  appendMessage: (projectId: string, turn: ChatTurn) => void;
+  setSending: (projectId: string, sending: boolean) => void;
+  clearProject: (projectId: string) => void;
+}
+
+const useAgentChatStore = create<AgentChatStoreState>((set) => ({
+  messagesByProject: {},
+  sendingByProject: {},
+  autoSynthesize: true,
+  setAutoSynthesize: (autoSynthesize) => set({ autoSynthesize }),
+  appendMessage: (projectId, turn) =>
+    set((state) => ({
+      messagesByProject: {
+        ...state.messagesByProject,
+        [projectId]: [...(state.messagesByProject[projectId] ?? []), turn],
+      },
+    })),
+  setSending: (projectId, sending) =>
+    set((state) => ({
+      sendingByProject: {
+        ...state.sendingByProject,
+        [projectId]: sending,
+      },
+    })),
+  clearProject: (projectId) =>
+    set((state) => {
+      const next = { ...state.messagesByProject };
+      delete next[projectId];
+      return { messagesByProject: next };
+    }),
+}));
+
 /**
  * AI 导演精修助手面板：对接 /api/projects/{id}/agent/chat，
- * 支持自然语言批量润色、压缩超时台词与自动重合成。
+ * 按项目持久化对话历史与发送状态（切换右侧标签不丢失记录与在途回复）。
  */
 export const AgentAssistantPanel: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const backendStatus = useProjectStore((s) => s.backendStatus);
-  const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const setScript = useProjectStore((s) => s.setScript);
   const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
 
-  const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const projectId = script?.project_id ?? "";
+  const messages = useAgentChatStore((s) =>
+    projectId ? (s.messagesByProject[projectId] ?? EMPTY_TURNS) : EMPTY_TURNS,
+  );
+  const sending = useAgentChatStore((s) =>
+    projectId ? Boolean(s.sendingByProject[projectId]) : false,
+  );
+  const autoSynthesize = useAgentChatStore((s) => s.autoSynthesize);
+  const setAutoSynthesize = useAgentChatStore((s) => s.setAutoSynthesize);
+  const appendMessage = useAgentChatStore((s) => s.appendMessage);
+  const setSending = useAgentChatStore((s) => s.setSending);
+  const clearProject = useAgentChatStore((s) => s.clearProject);
+
   const [input, setInput] = useState("");
-  const [autoSynthesize, setAutoSynthesize] = useState(true);
-  const [sending, setSending] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const projectId = script?.project_id ?? null;
-  useEffect(() => {
-    if (projectId === null) {
-      setMessages([]);
-      return;
-    }
-    setMessages([]);
-  }, [projectId]);
-
   const lastMessageId = messages[messages.length - 1]?.id ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 新消息加入时滚到底部
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 新消息加入或切换项目时滚到底部
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lastMessageId]);
+  }, [lastMessageId, projectId]);
 
   if (!script) {
     return (
@@ -62,7 +103,12 @@ export const AgentAssistantPanel: React.FC = () => {
   }
 
   const disabled =
-    sending || backendStatus !== "online" || isLoading || isSynthesizing || pipelineRunning;
+    sending ||
+    backendStatus !== "online" ||
+    isLoading ||
+    isSynthesizing ||
+    pipelineRunning ||
+    Boolean(activityRunningStage);
 
   const sendMessage = async (rawText: string) => {
     const text = rawText.trim();
@@ -73,11 +119,11 @@ export const AgentAssistantPanel: React.FC = () => {
       role: "user",
       content: text,
     };
-    setMessages((prev) => [...prev, userTurn]);
+    appendMessage(targetProjectId, userTurn);
     setInput("");
-    setSending(true);
+    setSending(targetProjectId, true);
     try {
-      if (isDirty) {
+      if (useProjectStore.getState().isDirty) {
         await saveProjectScript();
         const afterSave = useProjectStore.getState();
         if (afterSave.error || afterSave.isDirty) {
@@ -85,35 +131,28 @@ export const AgentAssistantPanel: React.FC = () => {
         }
       }
       const res = await sendAgentChat(targetProjectId, text, autoSynthesize);
-      if (useProjectStore.getState().script?.project_id !== targetProjectId) {
-        return;
+      if (useProjectStore.getState().script?.project_id === targetProjectId) {
+        if (res.synthesized_ids.length > 0) {
+          bumpAudioVersion(res.synthesized_ids);
+        }
+        setScript(res.script);
       }
-      if (res.synthesized_ids.length > 0) {
-        bumpAudioVersion(res.synthesized_ids);
-      }
-      setScript(res.script);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          content: res.reply || "已按指令更新剧本。",
-          toolLogs: res.tool_logs,
-          synthesizedIds: res.synthesized_ids,
-        },
-      ]);
+      appendMessage(targetProjectId, {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        content: res.reply || "已按指令更新剧本。",
+        toolLogs: res.tool_logs,
+        synthesizedIds: res.synthesized_ids,
+      });
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `e-${Date.now()}`,
-          role: "assistant",
-          content: err instanceof Error ? err.message : "请求失败",
-          error: true,
-        },
-      ]);
+      appendMessage(targetProjectId, {
+        id: `e-${Date.now()}`,
+        role: "assistant",
+        content: err instanceof Error ? err.message : "请求失败",
+        error: true,
+      });
     } finally {
-      setSending(false);
+      setSending(targetProjectId, false);
     }
   };
 
@@ -216,16 +255,29 @@ export const AgentAssistantPanel: React.FC = () => {
           className="w-full resize-none rounded-[4px] border border-white/[0.08] bg-[#161616] px-2 py-1.5 text-[11px] text-primary placeholder:text-muted focus:border-white/25 focus:outline-none disabled:opacity-50"
         />
         <div className="flex items-center justify-between gap-2">
-          <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-secondary">
-            <input
-              type="checkbox"
-              checked={autoSynthesize}
-              disabled={disabled}
-              onChange={(e) => setAutoSynthesize(e.target.checked)}
-              className="h-3 w-3"
-            />
-            <span>改完自动重配</span>
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-secondary">
+              <input
+                type="checkbox"
+                checked={autoSynthesize}
+                disabled={disabled}
+                onChange={(e) => setAutoSynthesize(e.target.checked)}
+                className="h-3 w-3"
+              />
+              <span>改完自动重配</span>
+            </label>
+            {messages.length > 0 && !sending && (
+              <button
+                type="button"
+                title="清空当前项目对话记录"
+                onClick={() => clearProject(projectId)}
+                className="flex h-5 items-center gap-0.5 rounded-[3px] px-1 text-[10px] text-muted transition-colors hover:bg-[#2C2C2C] hover:text-primary"
+              >
+                <Trash2 className="h-2.5 w-2.5" strokeWidth={1.5} />
+                <span>清空</span>
+              </button>
+            )}
+          </div>
           <button
             type="submit"
             disabled={disabled || !input.trim()}
