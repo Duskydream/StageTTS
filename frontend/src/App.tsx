@@ -45,7 +45,7 @@ export const App: React.FC = () => {
     };
   }, [projectId, syncActivityFromBackend]);
 
-  // 播放驱动循环
+  // 播放驱动循环（钳位 dt 避免切标签页回来瞬间跳飞）
   useEffect(() => {
     if (!isPlaying) {
       return;
@@ -54,10 +54,11 @@ export const App: React.FC = () => {
     let rafId = 0;
 
     const tick = (now: number) => {
-      const dt = (now - lastTs) / 1000;
+      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
       lastTs = now;
       const state = useProjectStore.getState();
-      const duration = state.script?.media.duration ?? 18.5;
+      const segMaxEnd = state.script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0;
+      const duration = Math.max(state.script?.media.duration ?? 18.5, segMaxEnd);
       const nextTime = state.currentTime + dt;
       if (nextTime >= duration) {
         state.setCurrentTime(0);
@@ -71,6 +72,20 @@ export const App: React.FC = () => {
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying]);
+
+  // 未保存编辑或管线运行中时拦截浏览器刷新/关闭
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const dirty = useProjectStore.getState().isDirty;
+      const running = useWorkflowStore.getState().isPipelineRunning;
+      if (dirty || running) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   // 全局快捷键：Ctrl/Cmd+S 保存，Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z / Y 重做，Space 播放/暂停，← / → 切换片段
   useEffect(() => {

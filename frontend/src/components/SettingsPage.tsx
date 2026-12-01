@@ -92,8 +92,8 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
       setDirectorApiKey("");
       setClearDirectorKey(false);
       setMessage(result.configured ? "已保存" : "已保存（请补充 API Key）");
-    } catch {
-      setError("保存失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -122,6 +122,11 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   return createPortal(
     <dialog
       ref={dialog}
+      onClick={(event) => {
+        if (event.target === dialog.current && !saving) {
+          onClose();
+        }
+      }}
       onCancel={(event) => {
         if (saving) event.preventDefault();
         else onClose();
@@ -378,26 +383,31 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
           </p>
         )}
 
-        <TrainingSettingsPanel />
-
-        <div className="flex justify-end gap-2 border-t border-white/10 pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="h-8 rounded bg-white/5 px-4 hover:bg-white/10 disabled:opacity-50"
-          >
-            关闭
-          </button>
+        <div className="flex justify-end">
           <button
             type="submit"
             disabled={loading || saving || !settings || !model.trim() || !baseUrl.trim()}
             className="h-8 rounded bg-[#3A6EA5] px-4 text-white hover:bg-[#467DB8] disabled:opacity-50"
           >
-            {saving ? "保存中…" : "保存"}
+            {saving ? "保存中…" : "保存 LLM 配置"}
           </button>
         </div>
       </form>
+
+      <div className="px-5 pb-5">
+        <TrainingSettingsPanel />
+
+        <div className="mt-4 flex justify-end border-t border-white/10 pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="h-8 rounded bg-white/5 px-4 text-[12px] hover:bg-white/10 disabled:opacity-50"
+          >
+            关闭
+          </button>
+        </div>
+      </div>
     </dialog>,
     document.body,
   );

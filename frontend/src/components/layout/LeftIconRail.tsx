@@ -8,6 +8,7 @@ import { useWorkflowStore } from "../../store/useWorkflowStore";
  */
 export const LeftIconRail: React.FC = () => {
   const script = useProjectStore((s) => s.script);
+  const isDirty = useProjectStore((s) => s.isDirty);
   const closeProject = useProjectStore((s) => s.closeProject);
 
   const leftDrawer = useWorkflowStore((s) => s.leftDrawer);
@@ -63,7 +64,12 @@ export const LeftIconRail: React.FC = () => {
       <button
         type="button"
         title="返回首页（关闭当前项目）"
-        onClick={closeProject}
+        onClick={() => {
+          if (isDirty && !window.confirm("当前项目有未保存的修改，确定返回首页并放弃更改吗？")) {
+            return;
+          }
+          closeProject();
+        }}
         className="flex h-7 w-7 items-center justify-center rounded-[4px] text-secondary transition-colors hover:bg-[#2C2C2C] hover:text-primary"
       >
         <Home className="h-4 w-4" strokeWidth={1.5} />

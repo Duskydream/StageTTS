@@ -6,8 +6,11 @@ import {
   Film,
   Mic,
   Play,
+  Redo2,
+  RefreshCw,
   Save,
   Settings,
+  Undo2,
   Workflow,
   X,
 } from "lucide-react";
@@ -54,8 +57,13 @@ export const TopMenuBar: React.FC = () => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
+  const canUndo = useProjectStore((s) => s.pastScripts.length > 0);
+  const canRedo = useProjectStore((s) => s.futureScripts.length > 0);
+  const initWorkspace = useProjectStore((s) => s.initWorkspace);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
+  const undo = useProjectStore((s) => s.undo);
+  const redo = useProjectStore((s) => s.redo);
   const clearError = useProjectStore((s) => s.clearError);
   const clearSyncMessage = useProjectStore((s) => s.clearSyncMessage);
   const setGpuBusy = useProjectStore((s) => s.setGpuBusy);
@@ -176,6 +184,18 @@ export const TopMenuBar: React.FC = () => {
 
         <span title={statusTitle} className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusColor}`} />
 
+        {backendStatus === "offline" && (
+          <button
+            type="button"
+            onClick={() => void initWorkspace()}
+            title="重新探测并连接后端服务"
+            className="flex h-6 items-center gap-1 rounded-[4px] border border-status-warning/35 bg-status-warning/10 px-1.5 text-[11px] text-status-warning transition-colors hover:bg-status-warning/20"
+          >
+            <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
+            <span>重连</span>
+          </button>
+        )}
+
         {script && (
           <>
             <span className="flex h-6 items-center rounded-[4px] bg-white/[0.04] px-2 font-mono tabular-nums text-[11px] text-secondary">
@@ -183,7 +203,7 @@ export const TopMenuBar: React.FC = () => {
             </span>
             <button
               type="button"
-              disabled={isLoading}
+              disabled={isLoading || isSynthesizing || isPipelineRunning}
               onClick={() => void saveProjectScript()}
               title="保存 (Ctrl+S)"
               aria-label="保存"
@@ -194,6 +214,28 @@ export const TopMenuBar: React.FC = () => {
                 <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-status-warning" />
               )}
             </button>
+            <div className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] p-0.5">
+              <button
+                type="button"
+                disabled={!canUndo || isLoading || isSynthesizing || isPipelineRunning}
+                onClick={() => undo()}
+                title="撤销 (Ctrl+Z)"
+                aria-label="撤销"
+                className="flex h-6 w-6 items-center justify-center rounded-[3px] text-secondary transition-colors hover:bg-[#333333] hover:text-primary disabled:opacity-35"
+              >
+                <Undo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo || isLoading || isSynthesizing || isPipelineRunning}
+                onClick={() => redo()}
+                title="重做 (Ctrl+Shift+Z)"
+                aria-label="重做"
+                className="flex h-6 w-6 items-center justify-center rounded-[3px] text-secondary transition-colors hover:bg-[#333333] hover:text-primary disabled:opacity-35"
+              >
+                <Redo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -268,7 +310,7 @@ export const TopMenuBar: React.FC = () => {
         </button>
         {settingsOpen && <SettingsPage onClose={() => setSettingsOpen(false)} />}
 
-        <PipelineRunControls />
+        {workspacePreset !== "workflow" && <PipelineRunControls />}
 
         {workspacePreset === "workflow" ? (
           <button

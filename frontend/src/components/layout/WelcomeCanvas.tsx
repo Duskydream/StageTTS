@@ -1,4 +1,4 @@
-import { ChevronRight, Clapperboard, FolderOpen, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Clapperboard, FolderOpen, RefreshCw, Trash2, Upload } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { useProjectStore } from "../../store/useProjectStore";
@@ -11,6 +11,7 @@ export const WelcomeCanvas: React.FC = () => {
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const isLoading = useProjectStore((s) => s.isLoading);
   const error = useProjectStore((s) => s.error);
+  const initWorkspace = useProjectStore((s) => s.initWorkspace);
   const importMediaFile = useProjectStore((s) => s.importMediaFile);
   const loadProjectScript = useProjectStore((s) => s.loadProjectScript);
   const deleteProject = useProjectStore((s) => s.deleteProject);
@@ -58,22 +59,34 @@ export const WelcomeCanvas: React.FC = () => {
             <Clapperboard className="h-4 w-4 text-secondary" strokeWidth={1.5} />
             <span className="text-[13px] font-medium text-primary">StageTTS</span>
           </div>
-          <span
-            title={
-              backendStatus === "online"
-                ? "后端已连接"
-                : backendStatus === "connecting"
-                  ? "连接中..."
-                  : "离线模式"
-            }
-            className={`h-2 w-2 rounded-full ${
-              backendStatus === "online"
-                ? "bg-status-ready"
-                : backendStatus === "connecting"
-                  ? "bg-secondary animate-pulse"
-                  : "bg-status-warning"
-            }`}
-          />
+          <div className="flex items-center gap-2">
+            {backendStatus === "offline" && (
+              <button
+                type="button"
+                onClick={() => void initWorkspace()}
+                className="flex h-6 items-center gap-1 rounded-[4px] border border-status-warning/35 bg-status-warning/10 px-2 text-[11px] text-status-warning transition-colors hover:bg-status-warning/20"
+              >
+                <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
+                <span>重新连接</span>
+              </button>
+            )}
+            <span
+              title={
+                backendStatus === "online"
+                  ? "后端已连接"
+                  : backendStatus === "connecting"
+                    ? "连接中..."
+                    : "离线模式"
+              }
+              className={`h-2 w-2 rounded-full ${
+                backendStatus === "online"
+                  ? "bg-status-ready"
+                  : backendStatus === "connecting"
+                    ? "bg-secondary animate-pulse"
+                    : "bg-status-warning"
+              }`}
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[200px_1fr]">

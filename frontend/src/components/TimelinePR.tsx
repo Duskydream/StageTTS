@@ -59,18 +59,67 @@ const EMOTION_LABELS: Record<EmotionType, string> = {
 
 const CANVAS_PADDING_LEFT_PX = 10; // matches pl-2.5
 const AUTO_SCROLL_EDGE_PX = 40;
+const VIRTUAL_OVERSCAN_PX = 400;
+
+/** 独立订阅 currentTime 的紧凑时间码读数，避免 60fps 播放驱动整个时间轴重渲染 */
+const TimelineTimecodeReadout: React.FC<{ mediaDuration: number }> = ({ mediaDuration }) => {
+  const currentTime = useProjectStore((s) => s.currentTime);
+  return (
+    <span className="truncate font-mono tabular-nums text-[11px] text-secondary">
+      <span className="text-primary">{formatShortTime(currentTime)}</span> /{" "}
+      {formatShortTime(mediaDuration)}
+    </span>
+  );
+};
+
+/** 独立订阅 currentTime/isPlaying 的播放头与自动滚屏跟随组件 */
+const TimelinePlayhead: React.FC<{
+  timelineZoom: number;
+  scrollContainerRef: React.RefObject<HTMLDivElement>;
+  onScrubStart: (e: React.PointerEvent<HTMLElement>) => void;
+}> = ({ timelineZoom, scrollContainerRef, onScrubStart }) => {
+  const currentTime = useProjectStore((s) => s.currentTime);
+  const isPlaying = useProjectStore((s) => s.isPlaying);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      return;
+    }
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const playheadX = currentTime * timelineZoom;
+    if (playheadX < el.scrollLeft + 24 || playheadX > el.scrollLeft + el.clientWidth - 48) {
+      el.scrollLeft = Math.max(0, playheadX - el.clientWidth * 0.3);
+    }
+  }, [currentTime, isPlaying, scrollContainerRef, timelineZoom]);
+
+  return (
+    <div
+      style={{ transform: `translate3d(${currentTime * timelineZoom}px, 0, 0)` }}
+      className="pointer-events-none absolute bottom-0 left-0 top-0 z-20 w-[1.5px] bg-[#D94A4A] will-change-transform"
+    >
+      <div
+        onPointerDown={onScrubStart}
+        title="拖动播放头"
+        className="pointer-events-auto -ml-[6px] flex h-3.5 w-[13px] cursor-ew-resize touch-none items-start justify-center"
+      >
+        <div className="h-2 w-[9px] rounded-b-[1px] bg-[#D94A4A]" />
+      </div>
+    </div>
+  );
+};
 
 /**
  * 3 轨 Premiere 风格单色时间轴（5px 短刻度 + 极淡垂直虚线网格 + 纯色块片段）。
  * 支持：标尺/播放头拖拽 Scrubbing、中键拖拽与滚轮横向滚动、Ctrl/Alt+滚轮缩放、
- * 片段平移/修边（含磁吸与边缘自动滚动）以及配音选区边界直接拖拽。
+ * 片段平移/修边（含磁吸与边缘自动滚动）、配音选区边界直接拖拽以及长视频视口虚拟化。
  */
 export const TimelinePR: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
-  const currentTime = useProjectStore((s) => s.currentTime);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
-  const isPlaying = useProjectStore((s) => s.isPlaying);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
   const trackStates = useProjectStore((s) => s.trackStates);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
@@ -106,6 +155,10 @@ export const TimelinePR: React.FC = () => {
   const [reRefining, setReRefining] = useState(false);
   const [reRefineNote, setReRefineNote] = useState("");
   const [dragInfo, setDragInfo] = useState<DragHUD | null>(null);
+  const [viewportWindow, setViewportWindow] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 1600,
+  });
 
   const maxSegmentEnd = useMemo(() => {
     if (!script?.segments.length) return 0;
@@ -222,29 +275,64 @@ export const TimelinePR: React.FC = () => {
     };
   }, []);
 
-  // 播放时自动跟随播放头进入可视区域
+  const projectId = script?.project_id ?? null;
+
+  // 追踪水平视口窗口，仅渲染可视区域（含前后 overscan）内的标尺刻度与片段
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 切换项目时重新同步滚动视口位置
   useEffect(() => {
-    if (!isPlaying) {
-      return;
-    }
     const el = scrollContainerRef.current;
     if (!el) {
       return;
     }
-    const playheadX = currentTime * timelineZoom;
-    if (playheadX < el.scrollLeft + 24 || playheadX > el.scrollLeft + el.clientWidth - 48) {
-      el.scrollLeft = Math.max(0, playheadX - el.clientWidth * 0.3);
+    let rafId = 0;
+    const syncViewport = () => {
+      rafId = 0;
+      const nextLeft = Math.floor(el.scrollLeft / 80) * 80;
+      const nextWidth = Math.max(800, Math.ceil(el.clientWidth / 80) * 80);
+      setViewportWindow((prev) =>
+        prev.left === nextLeft && prev.width === nextWidth
+          ? prev
+          : { left: nextLeft, width: nextWidth },
+      );
+    };
+    const scheduleSync = () => {
+      if (rafId === 0) {
+        rafId = requestAnimationFrame(syncViewport);
+      }
+    };
+    syncViewport();
+    el.addEventListener("scroll", scheduleSync, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(scheduleSync);
+      ro.observe(el);
     }
-  }, [currentTime, isPlaying, timelineZoom]);
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      el.removeEventListener("scroll", scheduleSync);
+      ro?.disconnect();
+    };
+  }, [projectId]);
+
+  const visibleTimeRange = useMemo(() => {
+    const startPx = Math.max(0, viewportWindow.left - VIRTUAL_OVERSCAN_PX);
+    const endPx = viewportWindow.left + viewportWindow.width + VIRTUAL_OVERSCAN_PX;
+    return {
+      startSec: startPx / timelineZoom,
+      endSec: endPx / timelineZoom,
+    };
+  }, [timelineZoom, viewportWindow]);
 
   const tickMarks = useMemo(() => {
     const step = timelineZoom >= 90 ? 1 : timelineZoom >= 54 ? 2 : 5;
+    const firstTick = Math.max(0, Math.floor(visibleTimeRange.startSec / step) * step);
+    const lastTick = Math.min(Math.ceil(timelineDuration), Math.ceil(visibleTimeRange.endSec / step) * step);
     const marks: number[] = [];
-    for (let t = 0; t <= Math.ceil(timelineDuration); t += step) {
+    for (let t = firstTick; t <= lastTick; t += step) {
       marks.push(t);
     }
     return marks;
-  }, [timelineDuration, timelineZoom]);
+  }, [timelineDuration, timelineZoom, visibleTimeRange]);
 
   const fallbackWaveBars = useMemo(() => {
     const barCount = Math.min(240, Math.max(80, Math.round(mediaDuration * 4)));
@@ -381,6 +469,16 @@ export const TimelinePR: React.FC = () => {
     [script],
   );
 
+  const visibleSegments = useMemo(() => {
+    if (!script) return [];
+    const { startSec, endSec } = visibleTimeRange;
+    return script.segments.filter(
+      (seg) =>
+        seg.id === selectedSegmentId ||
+        (seg.end >= startSec && seg.start <= endSec),
+    );
+  }, [script, selectedSegmentId, visibleTimeRange]);
+
   if (!script) {
     return null;
   }
@@ -511,7 +609,7 @@ export const TimelinePR: React.FC = () => {
       initialClientX: e.clientX,
       cursor: "ew-resize",
       onMove: (clientX, moveEvent) => {
-        const rawTime = clientXToTime(clientX, maxAllowed) - grabOffset;
+        const rawTime = clientXToTime(clientX, maxEditableTime) - grabOffset;
         const snapped = snapToTimelineTargets(
           rawTime,
           minAllowed,
@@ -659,10 +757,7 @@ export const TimelinePR: React.FC = () => {
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#222222] pl-3.5 pr-4">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-[13px] font-medium text-primary">时间轴</span>
-          <span className="truncate font-mono tabular-nums text-[11px] text-secondary">
-            <span className="text-primary">{formatShortTime(currentTime)}</span> /{" "}
-            {formatShortTime(mediaDuration)}
-          </span>
+          <TimelineTimecodeReadout mediaDuration={mediaDuration} />
           {dragInfo && (
             <span className="shrink-0 rounded-[3px] bg-[#181818] px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-primary">
               {dragInfo.kind === "scrub" ? (
@@ -780,7 +875,10 @@ export const TimelinePR: React.FC = () => {
                 !selectedSegment ||
                 selectedSegment.end - selectedSegment.start < 0.4
               }
-              onClick={() => selectedSegment && splitSegment(selectedSegment.id, currentTime)}
+              onClick={() =>
+                selectedSegment &&
+                splitSegment(selectedSegment.id, useProjectStore.getState().currentTime)
+              }
               title="分割选中片段（按播放头位置或中点）"
               className="flex h-6 items-center gap-1 rounded-[3px] px-1.5 text-[11px] text-secondary transition-colors hover:bg-[#333333] hover:text-primary disabled:opacity-35"
             >
@@ -1057,7 +1155,7 @@ export const TimelinePR: React.FC = () => {
                 trackStates.dubMuted ? "opacity-40" : ""
               }`}
             >
-              {script.segments.map((seg) => {
+              {visibleSegments.map((seg) => {
                 const character = script.characters[seg.speaker];
                 const speakerAccent = normalizeSpeakerColor(character?.color);
                 const slotDuration = Math.max(0.2, seg.end - seg.start);
@@ -1235,19 +1333,12 @@ export const TimelinePR: React.FC = () => {
               />
             </div>
 
-            {/* 1.5px 珊瑚红播放头竖线（顶部抓手可直接按住拖动） */}
-            <div
-              style={{ left: `${currentTime * timelineZoom}px` }}
-              className="pointer-events-none absolute bottom-0 top-0 z-20 w-[1.5px] bg-[#D94A4A]"
-            >
-              <div
-                onPointerDown={beginPlayheadScrub}
-                title="拖动播放头"
-                className="pointer-events-auto -ml-[6px] flex h-3.5 w-[13px] cursor-ew-resize touch-none items-start justify-center"
-              >
-                <div className="h-2 w-[9px] rounded-b-[1px] bg-[#D94A4A]" />
-              </div>
-            </div>
+            {/* 1.5px 珊瑚红播放头竖线（独立组件，60fps 播放不触发时间轴整树重渲染） */}
+            <TimelinePlayhead
+              timelineZoom={timelineZoom}
+              scrollContainerRef={scrollContainerRef}
+              onScrubStart={beginPlayheadScrub}
+            />
           </div>
         </div>
       </div>

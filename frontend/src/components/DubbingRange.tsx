@@ -13,7 +13,6 @@ function formatClock(sec: number): string {
 
 export const DubbingRange: React.FC = () => {
   const script = useProjectStore((s) => s.script);
-  const currentTime = useProjectStore((s) => s.currentTime);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
   const isLoading = useProjectStore((s) => s.isLoading);
@@ -94,7 +93,10 @@ export const DubbingRange: React.FC = () => {
             <button
               type="button"
               disabled={disabled}
-              onClick={() => applyPreset(currentTime, Math.min(duration, currentTime + 20))}
+              onClick={() => {
+                const nowTime = useProjectStore.getState().currentTime;
+                applyPreset(nowTime, Math.min(duration, nowTime + 20));
+              }}
               className="rounded-[3px] bg-[#2C2C2C] px-2 py-0.5 text-secondary transition-colors hover:bg-[#363636] hover:text-primary disabled:opacity-40"
             >
               从播放头 +20s

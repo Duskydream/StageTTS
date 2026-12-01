@@ -1,16 +1,18 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+  type TrainingSettingsResponse,
+  type TtsEngineId,
+  type TtsSettingsResponse,
   applyInferenceBaseModel,
   fetchTrainingSettings,
   fetchTtsSettings,
   saveTrainingSettings,
   saveTtsEngine,
-  type TrainingSettingsResponse,
-  type TtsEngineId,
-  type TtsSettingsResponse,
 } from "../services/api";
 
 export function TrainingSettingsPanel() {
+  const queryClient = useQueryClient();
   const [data, setData] = useState<TrainingSettingsResponse | null>(null);
   const [ttsData, setTtsData] = useState<TtsSettingsResponse | null>(null);
   const [model, setModel] = useState<"v2" | "v2Pro" | "v2ProPlus">("v2Pro");
@@ -52,6 +54,7 @@ export function TrainingSettingsPanel() {
     try {
       const result = await saveTtsEngine(nextEngine);
       setTtsData(result);
+      queryClient.setQueryData(["tts-settings"], result);
       setMessage(nextEngine === "cosyvoice3" ? "配音引擎已切至 CosyVoice 3" : "配音引擎已切至 GPT-SoVITS");
     } catch (err) {
       setError(err instanceof Error ? err.message : "引擎切换失败");
@@ -72,9 +75,10 @@ export function TrainingSettingsPanel() {
         sovits_epochs: Number(sovits),
       });
       setData(result);
+      queryClient.setQueryData(["training-settings"], result);
       setMessage("微调配置已保存");
-    } catch {
-      setError("保存失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setBusy(false);
     }
@@ -88,6 +92,7 @@ export function TrainingSettingsPanel() {
     try {
       const result = await applyInferenceBaseModel(model);
       setData(result);
+      queryClient.setQueryData(["training-settings"], result);
       setMessage(`默认推理已切至 ${model}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "切换失败");

@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { Upload } from "lucide-react";
 import type React from "react";
 import { memo, useRef } from "react";
+import { fetchTrainingSettings, fetchTtsSettings } from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleBurnMode } from "../../types/script";
@@ -26,6 +28,8 @@ function formatDurationShort(sec: number | undefined): string {
 
 const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const script = useProjectStore((s) => s.script);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
+  const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const importMediaFile = useProjectStore((s) => s.importMediaFile);
@@ -37,6 +41,22 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const pipelineConfig = useWorkflowStore((s) => s.pipelineConfig);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const updatePipelineConfig = useWorkflowStore((s) => s.updatePipelineConfig);
+
+  const isTtsNode = nodeId === "agent_tts";
+  const { data: ttsSettings } = useQuery({
+    queryKey: ["tts-settings"],
+    queryFn: fetchTtsSettings,
+    enabled: isTtsNode && backendStatus === "online",
+    staleTime: 30_000,
+    retry: false,
+  });
+  const { data: trainingSettings } = useQuery({
+    queryKey: ["training-settings"],
+    queryFn: fetchTrainingSettings,
+    enabled: isTtsNode && backendStatus === "online",
+    staleTime: 30_000,
+    retry: false,
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const disabled = isPipelineRunning || isLoading || isSynthesizing;
@@ -54,7 +74,16 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) void importMediaFile(file);
+            if (file) {
+              if (
+                isDirty &&
+                !window.confirm("当前项目有未保存的修改，确定导入新媒体并切换项目吗？")
+              ) {
+                e.target.value = "";
+                return;
+              }
+              void importMediaFile(file);
+            }
             e.target.value = "";
           }}
         />
@@ -202,12 +231,19 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
     const pending = script
       ? script.segments.filter((seg) => !seg.keep_original && seg.status !== "ready").length
       : 0;
+    const isCosyVoice = ttsSettings?.engine === "cosyvoice3";
+    const engineLabel = isCosyVoice ? "CosyVoice 3" : "GPT-SoVITS";
+    const versionBadge = isCosyVoice
+      ? "Cosy3"
+      : (trainingSettings?.inference_version ?? "v2Pro");
     return (
       <div className="nodrag nopan flex items-center justify-between border-t border-white/[0.06] px-2.5 py-1.5 text-[10px]">
         <span className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}>
-          {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : "GPT-SoVITS"}
+          {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : engineLabel}
         </span>
-        <span className={chip}>v2Pro</span>
+        <span className={chip} title={`当前配音引擎：${engineLabel}`}>
+          {versionBadge}
+        </span>
       </div>
     );
   }

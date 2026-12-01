@@ -52,7 +52,9 @@ export const Inspector: React.FC = () => {
   const deleteSegment = useProjectStore((s) => s.deleteSegment);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
-  const currentTime = useProjectStore((s) => s.currentTime);
+  const isPlaying = useProjectStore((s) => s.isPlaying);
+  const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
+  const mediaVersion = useProjectStore((s) => s.mediaVersion);
 
   const [synthNote, setSynthNote] = useState<string | null>(null);
   const [startDraft, setStartDraft] = useState("");
@@ -61,19 +63,47 @@ export const Inspector: React.FC = () => {
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const sourceAudioRef = useRef<HTMLAudioElement>(null);
+  const noteTimerRef = useRef<number | null>(null);
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
   const [auditionTime, setAuditionTime] = useState(0);
   const [auditionDuration, setAuditionDuration] = useState(0);
+
+  const showNote = (msg: string, durationMs = 3500) => {
+    setSynthNote(msg);
+    if (noteTimerRef.current !== null) {
+      window.clearTimeout(noteTimerRef.current);
+    }
+    noteTimerRef.current = window.setTimeout(() => {
+      setSynthNote(null);
+      noteTimerRef.current = null;
+    }, durationMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noteTimerRef.current !== null) {
+        window.clearTimeout(noteTimerRef.current);
+      }
+    };
+  }, []);
 
   const segment = script?.segments.find((seg) => seg.id === selectedSegmentId) ?? null;
   const auditionUrl = segment
     ? getCacheBustedUrl(segment.tts_wav, audioVersionMap[segment.id])
     : null;
+  const sourceAudioUrl =
+    getCacheBustedUrl(script?.media.vocals_wav, mediaVersion) ??
+    script?.media.source_video ??
+    undefined;
   const fallbackDuration = segment
     ? Math.max(0.1, segment.actual_duration ?? segment.end - segment.start)
     : 0;
+  const auditionPlaybackRate =
+    segment && segment.applied_speed_factor == null ? segment.speed_factor : 1;
   const activeSegmentId = segment?.id ?? null;
 
+  // 切换片段或重新合成出新音频时重置试听播放器（拖动边界不打断正在试听的音频）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 仅在切换片段或音轨 URL 变更时重置试听状态
   useEffect(() => {
     if (activeSegmentId === null && auditionUrl === null) {
       return;
@@ -86,7 +116,28 @@ export const Inspector: React.FC = () => {
     setIsAuditionPlaying(false);
     setAuditionTime(0);
     setAuditionDuration(fallbackDuration);
-  }, [activeSegmentId, auditionUrl, fallbackDuration]);
+  }, [activeSegmentId, auditionUrl]);
+
+  // 同步未重合成时的前端试听倍速，与主时间轴预览一致
+  useEffect(() => {
+    const el = audioRef.current;
+    if (el && el.playbackRate !== auditionPlaybackRate) {
+      el.playbackRate = auditionPlaybackRate;
+    }
+  }, [auditionPlaybackRate, auditionUrl]);
+
+  // 主时间轴开始播放时自动暂停单句试听与原声试听，防止叠音
+  useEffect(() => {
+    if (!isPlaying) return;
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      setIsAuditionPlaying(false);
+    }
+    if (sourceAudioRef.current && !sourceAudioRef.current.paused) {
+      sourceAudioRef.current.pause();
+      setSourcePlaying(false);
+    }
+  }, [isPlaying]);
 
   useEffect(() => {
     if (activeSegmentId !== null) {
@@ -97,6 +148,30 @@ export const Inspector: React.FC = () => {
 
   const segStart = segment?.start;
   const segEnd = segment?.end;
+
+  // 原声试听采用 RAF 精准截停，避免 timeupdate 250ms 抖动串入下一句
+  useEffect(() => {
+    if (!sourcePlaying || segEnd === undefined) {
+      return;
+    }
+    let rafId = 0;
+    const watch = () => {
+      const audio = sourceAudioRef.current;
+      if (!audio || audio.paused) {
+        setSourcePlaying(false);
+        return;
+      }
+      if (audio.currentTime >= segEnd) {
+        audio.pause();
+        setSourcePlaying(false);
+        return;
+      }
+      rafId = requestAnimationFrame(watch);
+    };
+    rafId = requestAnimationFrame(watch);
+    return () => cancelAnimationFrame(rafId);
+  }, [segEnd, sourcePlaying]);
+
   useEffect(() => {
     if (activeSegmentId !== null && segStart !== undefined && segEnd !== undefined) {
       setStartDraft(segStart.toFixed(2));
@@ -142,13 +217,20 @@ export const Inspector: React.FC = () => {
       setIsAuditionPlaying(false);
       return;
     }
+    // 互斥暂停主时间轴与原声试听
+    if (useProjectStore.getState().isPlaying) setIsPlaying(false);
+    if (sourceAudioRef.current && !sourceAudioRef.current.paused) {
+      sourceAudioRef.current.pause();
+      setSourcePlaying(false);
+    }
     try {
+      el.playbackRate = auditionPlaybackRate;
       if (el.ended) el.currentTime = 0;
       await el.play();
       if (audioRef.current === el && !el.paused) setIsAuditionPlaying(true);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
-        setSynthNote("播放失败");
+        showNote("播放失败");
       }
     }
   };
@@ -166,8 +248,7 @@ export const Inspector: React.FC = () => {
 
   const handleSingleSynthesize = async () => {
     const res = await synthesizeSegment([segment.id]);
-    setSynthNote(res.message);
-    window.setTimeout(() => setSynthNote(null), 3500);
+    showNote(res.message, 3500);
   };
 
   const commitStartDraft = () => {
@@ -216,7 +297,7 @@ export const Inspector: React.FC = () => {
               <button
                 type="button"
                 disabled={editsDisabled || slotDuration < 0.4}
-                onClick={() => splitSegment(segment.id, currentTime)}
+                onClick={() => splitSegment(segment.id, useProjectStore.getState().currentTime)}
                 className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#2C2C2C] text-secondary transition-colors hover:bg-[#363636] hover:text-primary disabled:opacity-40"
                 title="分割片段"
               >
@@ -327,12 +408,23 @@ export const Inspector: React.FC = () => {
             rows={2}
             disabled={editsDisabled}
             value={segment.target_text}
+            title="Ctrl+Enter 快速重配，Esc 退出输入"
             onChange={(e) =>
               updateSegmentLocal({
                 id: segment.id,
                 target_text: e.target.value,
               })
             }
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                if (!editsDisabled && !segment.keep_original) {
+                  void handleSingleSynthesize();
+                }
+              } else if (e.key === "Escape") {
+                e.currentTarget.blur();
+              }
+            }}
             className="w-full rounded-[4px] border border-white/[0.07] bg-[#181818] px-2.5 py-1.5 text-[12px] leading-relaxed text-primary transition-colors focus:border-white/25 focus:outline-none"
           />
         </div>
@@ -538,20 +630,14 @@ export const Inspector: React.FC = () => {
                     ? "句段级"
                     : "未对齐"}
               </span>
-              {(script.media.vocals_wav || script.media.source_video) && (
+              {sourceAudioUrl && (
                 <>
                   <audio
                     ref={sourceAudioRef}
-                    src={script.media.vocals_wav || script.media.source_video || undefined}
-                    preload="none"
+                    src={sourceAudioUrl}
+                    preload="metadata"
                     onPause={() => setSourcePlaying(false)}
                     onEnded={() => setSourcePlaying(false)}
-                    onTimeUpdate={(e) => {
-                      if (e.currentTarget.currentTime >= segment.end) {
-                        e.currentTarget.pause();
-                        setSourcePlaying(false);
-                      }
-                    }}
                   />
                   <button
                     type="button"
@@ -564,12 +650,33 @@ export const Inspector: React.FC = () => {
                         setSourcePlaying(false);
                         return;
                       }
+                      // 互斥暂停主时间轴与配音试听
+                      if (useProjectStore.getState().isPlaying) setIsPlaying(false);
+                      if (audioRef.current && !audioRef.current.paused) {
+                        audioRef.current.pause();
+                        setIsAuditionPlaying(false);
+                      }
                       try {
+                        if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+                          await new Promise<void>((resolve, reject) => {
+                            const onLoaded = () => {
+                              audio.removeEventListener("error", onErr);
+                              resolve();
+                            };
+                            const onErr = () => {
+                              audio.removeEventListener("loadedmetadata", onLoaded);
+                              reject(new Error("原声加载失败"));
+                            };
+                            audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+                            audio.addEventListener("error", onErr, { once: true });
+                            audio.load();
+                          });
+                        }
                         audio.currentTime = segment.start;
                         await audio.play();
                         setSourcePlaying(true);
                       } catch {
-                        setSynthNote("原声试听失败");
+                        showNote("原声试听失败");
                       }
                     }}
                     className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2A2A2A] px-2 text-secondary hover:text-primary"

@@ -309,6 +309,24 @@ function applyPatchToSegments(
   };
 }
 
+const activeLocalBlobUrls = new Set<string>();
+
+function registerLocalBlobUrl(url: string): string {
+  activeLocalBlobUrls.add(url);
+  return url;
+}
+
+function revokeAllLocalBlobUrls() {
+  for (const url of activeLocalBlobUrls) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+  activeLocalBlobUrls.clear();
+}
+
 function probeBrowserMediaDuration(objectUrl: string, isAudioOnly: boolean): Promise<number> {
   return new Promise((resolve) => {
     const el = document.createElement(isAudioOnly ? "audio" : "video");
@@ -375,7 +393,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  closeProject: () =>
+  closeProject: () => {
+    revokeAllLocalBlobUrls();
     set({
       script: null,
       selectedSegmentId: null,
@@ -388,12 +407,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       lastUndoMergeKey: null,
       error: null,
       lastSyncMessage: null,
-    }),
+    });
+  },
 
   deleteProject: async (projectId) => {
     set({ isLoading: true, error: null });
     try {
       await apiDeleteProject(projectId);
+      if (get().script?.project_id === projectId) {
+        revokeAllLocalBlobUrls();
+      }
       set((state) => {
         const closingActive = state.script?.project_id === projectId;
         return {
@@ -431,6 +454,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const uploaded = await uploadProjectMedia(file, targetMode);
       const created = await fetchProjectScript(uploaded.project_id);
       const projects = await fetchProjects().catch(() => [uploaded.project_id]);
+      revokeAllLocalBlobUrls();
       set({
         script: created,
         mode: created.mode,
@@ -449,8 +473,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       return;
     } catch {
-      // 后端离线时构建前端临时本地可预览项目
-      const objectUrl = URL.createObjectURL(file);
+      // 后端离线时构建前端临时本地可预览项目（释放旧的本地 Blob URL 防止内存泄漏）
+      revokeAllLocalBlobUrls();
+      const objectUrl = registerLocalBlobUrl(URL.createObjectURL(file));
       const duration = await probeBrowserMediaDuration(objectUrl, isAudio);
       const cleanName =
         file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") || `local_${Date.now()}`;
@@ -1297,6 +1322,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await fetchProjectScript(projectId);
+      revokeAllLocalBlobUrls();
       set({
         script: data,
         mode: data.mode,

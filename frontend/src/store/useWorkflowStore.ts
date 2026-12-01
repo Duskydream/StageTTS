@@ -453,13 +453,45 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     );
     releasePipelinePause?.();
   },
-  pipelineLogs: [makeLog("system", "RTX 5060 8GB 串行显存接力策略已就绪", "info")],
+  pipelineLogs: [makeLog("system", "串行显存接力策略已就绪", "info")],
 
   setWorkspacePreset: (preset) => {
     if (preset === "workflow") {
-      set({
-        workspacePreset: preset,
-        centerTab: "graph",
+      set((state) => {
+        if (state.selectedNodeId !== null) {
+          return {
+            workspacePreset: preset,
+            centerTab: "graph",
+          };
+        }
+        const script = useProjectStore.getState().script;
+        let suggestedNodeId = "media_input";
+        if (script && script.segments.length > 0) {
+          const hasUntranslated = script.segments.some(
+            (seg) =>
+              !seg.keep_original &&
+              (!seg.target_text.trim() ||
+                (seg.target_text.trim() === seg.orig_text.trim() &&
+                  (!script.source_lang || seg.target_lang !== script.source_lang))),
+          );
+          const hasPendingSynth = script.segments.some(
+            (seg) => !seg.keep_original && (seg.status !== "ready" || !seg.tts_wav),
+          );
+          suggestedNodeId = hasUntranslated
+            ? "llm_tagger"
+            : hasPendingSynth
+              ? "agent_tts"
+              : "ffmpeg_mixer";
+        }
+        return {
+          workspacePreset: preset,
+          centerTab: "graph",
+          selectedNodeId: suggestedNodeId,
+          nodes: state.nodes.map((node) => ({
+            ...node,
+            selected: node.id === suggestedNodeId,
+          })),
+        };
       });
       return;
     }
@@ -976,7 +1008,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         if (pendingIds.length > 0) {
           get().appendLog(
             "env_tts",
-            `开始调用 GPT-SoVITS 合成 ${pendingIds.length} 条待合成片段...`,
+            `开始调用配音引擎合成 ${pendingIds.length} 条待合成片段...`,
             "info",
           );
           const synthRes = await synthesizeSegments(activeScript.project_id, pendingIds, {
