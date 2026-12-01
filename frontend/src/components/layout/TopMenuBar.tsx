@@ -4,6 +4,7 @@ import {
   Cpu,
   Download,
   Film,
+  Loader2,
   Mic,
   Play,
   Redo2,
@@ -41,6 +42,18 @@ const PRESET_OPTIONS: Array<{
   },
 ];
 
+const STAGE_STATUS_LABELS: Record<string, string> = {
+  parse: "解析中",
+  translate: "翻译中",
+  synthesize: "合成中",
+  finetune: "微调中",
+  qa: "质检中",
+  segment: "重切中",
+  export: "导出中",
+  verify: "校验中",
+  analyze: "分析中",
+};
+
 function formatGpuCompact(gpu: GpuDevice): string {
   return `${(gpu.used_mib / 1024).toFixed(1)}/${(gpu.total_mib / 1024).toFixed(1)}G`;
 }
@@ -70,6 +83,8 @@ export const TopMenuBar: React.FC = () => {
 
   const workspacePreset = useWorkflowStore((s) => s.workspacePreset);
   const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
+  const setRightTab = useWorkflowStore((s) => s.setRightTab);
+  const activityRunningStage = useWorkflowStore((s) => s.activityRunningStage);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const runPipeline = useWorkflowStore((s) => s.runPipeline);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
@@ -265,6 +280,22 @@ export const TopMenuBar: React.FC = () => {
       </nav>
 
       <div className="flex items-center gap-1.5">
+        {script && activityRunningStage && (
+          <button
+            type="button"
+            onClick={() => {
+              if (workspacePreset === "editing") {
+                setRightTab("logs");
+              }
+            }}
+            title="点击查看实时运行日志"
+            className="flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-status-warning/35 bg-status-warning/10 px-2 text-[11px] text-status-warning transition-colors hover:bg-status-warning/20"
+          >
+            <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.6} />
+            <span>{STAGE_STATUS_LABELS[activityRunningStage] ?? activityRunningStage}</span>
+          </button>
+        )}
+
         {script && error ? (
           <span
             role="alert"
@@ -348,9 +379,15 @@ export const TopMenuBar: React.FC = () => {
               )}
               <button
                 type="button"
-                disabled={isSynthesizing || isLoading || isPipelineRunning}
+                disabled={
+                  script.segments.length === 0 || isSynthesizing || isLoading || isPipelineRunning
+                }
                 onClick={() => setExportOpen(true)}
-                title="打开导出设置与成片渲染"
+                title={
+                  script.segments.length === 0
+                    ? "请先解析媒体或新增台词片段"
+                    : "打开导出设置与成片渲染"
+                }
                 className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[4px] bg-[#3A6EA5] px-2.5 text-[12px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#467DB8] disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.5} />

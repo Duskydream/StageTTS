@@ -43,6 +43,10 @@ export function getCacheBustedUrl(
 
 export type BackendStatus = "connecting" | "online" | "offline";
 
+export type SegmentFilterMode = "all" | "review" | "pending" | "issue";
+
+export type SubtitlePreviewMode = "bilingual" | "target" | "none";
+
 export interface DubbingRange {
   start: number;
   end: number;
@@ -72,6 +76,12 @@ interface ProjectState {
   projectList: string[];
   trackStates: TrackStates;
   timelineZoom: number;
+  segmentFilter: SegmentFilterMode;
+  previewOriginal: boolean;
+  loopSegment: boolean;
+  subtitlePreviewMode: SubtitlePreviewMode;
+  /** 递增信号：触发时间轴将当前选中片段平滑滚入可视区域 */
+  focusRequestVersion: number;
   dubbingRange: DubbingRange | null;
   /** 记录每个片段最后一次重合成的时间戳，用于音频防缓存 */
   audioVersionMap: Record<number, number>;
@@ -92,10 +102,17 @@ interface ProjectState {
   setScript: (script: ProjectScript) => void;
   setMode: (mode: ProjectMode) => void;
   selectSegment: (segmentId: number | null) => void;
+  focusSegment: (segmentId: number, options?: { jumpPlayhead?: boolean }) => void;
   stepSegment: (delta: -1 | 1) => void;
   setCurrentTime: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setTimelineZoom: (zoom: number) => void;
+  setSegmentFilter: (filter: SegmentFilterMode) => void;
+  setPreviewOriginal: (original: boolean) => void;
+  togglePreviewOriginal: () => void;
+  setLoopSegment: (loop: boolean) => void;
+  toggleLoopSegment: () => void;
+  cycleSubtitlePreviewMode: () => void;
   setDubbingRange: (range: DubbingRange | null) => void;
   toggleTrackState: (key: keyof TrackStates) => void;
   bumpAudioVersion: (segmentIds: number[]) => void;
@@ -379,6 +396,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   projectList: [],
   trackStates: { ...DEFAULT_TRACK_STATES },
   timelineZoom: readInitialTimelineZoom(),
+  segmentFilter: "all",
+  previewOriginal: false,
+  loopSegment: false,
+  subtitlePreviewMode: "bilingual",
+  focusRequestVersion: 0,
   dubbingRange: null,
   audioVersionMap: {},
   mediaVersion: 0,
@@ -423,6 +445,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       selectedSegmentId: null,
       currentTime: 0,
       isPlaying: false,
+      segmentFilter: "all",
+      previewOriginal: false,
+      loopSegment: false,
       dubbingRange: null,
       isDirty: false,
       pastScripts: [],
@@ -611,6 +636,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   selectSegment: (segmentId) => set({ selectedSegmentId: segmentId }),
 
+  focusSegment: (segmentId, options) =>
+    set((state) => {
+      const seg = state.script?.segments.find((item) => item.id === segmentId);
+      if (!seg) return state;
+      return {
+        selectedSegmentId: seg.id,
+        ...(options?.jumpPlayhead !== false ? { currentTime: seg.start } : {}),
+        focusRequestVersion: state.focusRequestVersion + 1,
+      };
+    }),
+
   stepSegment: (delta) =>
     set((state) => {
       const segments = state.script?.segments ?? [];
@@ -624,6 +660,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return {
         selectedSegmentId: target.id,
         currentTime: target.start,
+        focusRequestVersion: state.focusRequestVersion + 1,
       };
     }),
 
@@ -642,6 +679,31 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     writeTimelineZoom(next);
     set({ timelineZoom: next });
   },
+
+  setSegmentFilter: (segmentFilter) => set({ segmentFilter }),
+
+  setPreviewOriginal: (previewOriginal) => set({ previewOriginal }),
+
+  togglePreviewOriginal: () =>
+    set((state) => ({
+      previewOriginal: !state.previewOriginal,
+      lastSyncMessage: !state.previewOriginal ? "已切换至原声对比预览" : "已切回配音预览",
+    })),
+
+  setLoopSegment: (loopSegment) => set({ loopSegment }),
+
+  toggleLoopSegment: () =>
+    set((state) => ({
+      loopSegment: !state.loopSegment,
+      lastSyncMessage: !state.loopSegment ? "已开启单句循环播放" : "已关闭单句循环播放",
+    })),
+
+  cycleSubtitlePreviewMode: () =>
+    set((state) => {
+      const order: SubtitlePreviewMode[] = ["bilingual", "target", "none"];
+      const next = order[(order.indexOf(state.subtitlePreviewMode) + 1) % order.length];
+      return { subtitlePreviewMode: next };
+    }),
 
   setDubbingRange: (range) =>
     set((state) => {

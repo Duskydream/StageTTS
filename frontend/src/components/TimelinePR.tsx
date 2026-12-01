@@ -1,6 +1,9 @@
 import {
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
   GitMerge,
+  Play,
   Plus,
   RefreshCw,
   Scissors,
@@ -12,15 +15,17 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import { reRefineProject } from "../services/api";
-import { getCacheBustedUrl, useProjectStore } from "../store/useProjectStore";
+import {
+  type SegmentFilterMode,
+  getCacheBustedUrl,
+  useProjectStore,
+} from "../store/useProjectStore";
 import { useWorkflowStore } from "../store/useWorkflowStore";
 import type { EmotionType } from "../types/script";
 import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../utils/segmentReview";
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { isSegmentOverflow, isSegmentTooShort } from "../utils/synthesisIssues";
 import { DubbingRange } from "./DubbingRange";
-
-type TimelineFilter = "all" | "review" | "pending" | "issue";
 
 type DragHUD =
   | {
@@ -121,17 +126,25 @@ export const TimelinePR: React.FC = () => {
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
+  const segmentFilter = useProjectStore((s) => s.segmentFilter);
+  const focusRequestVersion = useProjectStore((s) => s.focusRequestVersion);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
   const trackStates = useProjectStore((s) => s.trackStates);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const selectNode = useWorkflowStore((s) => s.selectNode);
+  const runPipeline = useWorkflowStore((s) => s.runPipeline);
+  const setRightTab = useWorkflowStore((s) => s.setRightTab);
   const editsDisabled = isLoading || isSynthesizing || pipelineRunning;
 
   const selectSegment = useProjectStore((s) => s.selectSegment);
+  const focusSegment = useProjectStore((s) => s.focusSegment);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const setTimelineZoom = useProjectStore((s) => s.setTimelineZoom);
+  const setSegmentFilter = useProjectStore((s) => s.setSegmentFilter);
   const setDubbingRange = useProjectStore((s) => s.setDubbingRange);
   const toggleTrackState = useProjectStore((s) => s.toggleTrackState);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
@@ -151,7 +164,6 @@ export const TimelinePR: React.FC = () => {
   const justDraggedRef = useRef(false);
   const [waveReady, setWaveReady] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
-  const [segmentFilter, setSegmentFilter] = useState<TimelineFilter>("all");
   const [reRefining, setReRefining] = useState(false);
   const [reRefineNote, setReRefineNote] = useState("");
   const [dragInfo, setDragInfo] = useState<DragHUD | null>(null);
@@ -478,6 +490,41 @@ export const TimelinePR: React.FC = () => {
     [script],
   );
 
+  // 外部触发聚焦选中片段时（快捷键 ←/→、抽屉点击、质量看板跳转、筛选步进），自动将该片段滚入可视区域
+  useEffect(() => {
+    if (focusRequestVersion === 0 || selectedSegmentId === null || !script) {
+      return;
+    }
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const seg = script.segments.find((item) => item.id === selectedSegmentId);
+    if (!seg) return;
+    const clipStartPx = seg.start * timelineZoom;
+    const clipEndPx = seg.end * timelineZoom;
+    const viewStart = el.scrollLeft;
+    const viewEnd = el.scrollLeft + el.clientWidth;
+    if (clipStartPx < viewStart + 24 || clipEndPx > viewEnd - 36) {
+      const clipCenterPx = ((seg.start + seg.end) / 2) * timelineZoom;
+      const targetLeft = Math.max(0, clipCenterPx - el.clientWidth * 0.4);
+      el.scrollTo({ left: targetLeft, behavior: "smooth" });
+    }
+  }, [focusRequestVersion, script, selectedSegmentId, timelineZoom]);
+
+  const matchesFilterFn = useCallback(
+    (seg: NonNullable<typeof script>["segments"][number], filter: SegmentFilterMode) => {
+      if (filter === "all") return true;
+      if (filter === "review") return isSegmentNeedsReview(seg);
+      if (filter === "pending") return !seg.keep_original && seg.status !== "ready";
+      return seg.status === "error" || isSegmentOverflow(seg) || isSegmentTooShort(seg);
+    },
+    [],
+  );
+
+  const matchingFilteredSegments = useMemo(
+    () => sortedSegments.filter((seg) => matchesFilterFn(seg, segmentFilter)),
+    [matchesFilterFn, segmentFilter, sortedSegments],
+  );
+
   const visibleSegments = useMemo(() => {
     if (!script) return [];
     const { startSec, endSec } = visibleTimeRange;
@@ -492,15 +539,24 @@ export const TimelinePR: React.FC = () => {
 
   const selectedSegment = script.segments.find((seg) => seg.id === selectedSegmentId) ?? null;
 
-  const matchesFilter = (seg: (typeof script.segments)[number]) => {
-    if (segmentFilter === "all") return true;
-    if (segmentFilter === "review") {
-      return isSegmentNeedsReview(seg);
-    }
-    if (segmentFilter === "pending") {
-      return !seg.keep_original && seg.status !== "ready";
-    }
-    return seg.status === "error" || isSegmentOverflow(seg) || isSegmentTooShort(seg);
+  const matchesFilter = (seg: (typeof script.segments)[number]) =>
+    matchesFilterFn(seg, segmentFilter);
+
+  const activeMatchIndex =
+    selectedSegmentId !== null
+      ? matchingFilteredSegments.findIndex((seg) => seg.id === selectedSegmentId)
+      : -1;
+
+  const stepFilteredMatch = (delta: -1 | 1) => {
+    if (matchingFilteredSegments.length === 0) return;
+    const nextIdx =
+      activeMatchIndex === -1
+        ? delta > 0
+          ? 0
+          : matchingFilteredSegments.length - 1
+        : (activeMatchIndex + delta + matchingFilteredSegments.length) %
+          matchingFilteredSegments.length;
+    focusSegment(matchingFilteredSegments[nextIdx].id);
   };
 
   /** 中键或 Alt+左键拖动横向平移时间轴画布 */
@@ -801,7 +857,13 @@ export const TimelinePR: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSegmentFilter(tab.id)}
+                onClick={() => {
+                  setSegmentFilter(tab.id);
+                  if (tab.id !== "all") {
+                    const firstMatch = sortedSegments.find((seg) => matchesFilterFn(seg, tab.id));
+                    if (firstMatch) focusSegment(firstMatch.id);
+                  }
+                }}
                 className={`rounded-[3px] px-1.5 py-0.5 transition-colors ${
                   segmentFilter === tab.id
                     ? "bg-[#333333] text-[#FFFFFF]"
@@ -812,6 +874,34 @@ export const TimelinePR: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {segmentFilter !== "all" && (
+            <div className="flex items-center gap-0.5 rounded-[4px] bg-[#181818] px-1 py-0.5 font-mono tabular-nums text-[10px] text-secondary">
+              <button
+                type="button"
+                disabled={matchingFilteredSegments.length === 0}
+                onClick={() => stepFilteredMatch(-1)}
+                title="上一条匹配片段"
+                className="flex h-5 w-4 items-center justify-center rounded-[2px] hover:bg-[#333333] hover:text-primary disabled:opacity-35"
+              >
+                <ChevronLeft className="h-3 w-3" strokeWidth={1.6} />
+              </button>
+              <span className="px-0.5">
+                {matchingFilteredSegments.length === 0
+                  ? "0/0"
+                  : `${activeMatchIndex >= 0 ? activeMatchIndex + 1 : 0}/${matchingFilteredSegments.length}`}
+              </span>
+              <button
+                type="button"
+                disabled={matchingFilteredSegments.length === 0}
+                onClick={() => stepFilteredMatch(1)}
+                title="下一条匹配片段"
+                className="flex h-5 w-4 items-center justify-center rounded-[2px] hover:bg-[#333333] hover:text-primary disabled:opacity-35"
+              >
+                <ChevronRight className="h-3 w-3" strokeWidth={1.6} />
+              </button>
+            </div>
+          )}
 
           {pendingReviewCount > 0 && (
             <button
@@ -1165,6 +1255,36 @@ export const TimelinePR: React.FC = () => {
                 trackStates.dubMuted ? "opacity-40" : ""
               }`}
             >
+              {script.segments.length === 0 && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="sticky left-3 top-3 inline-flex items-center gap-2 rounded-[4px] border border-white/[0.08] bg-[#222222]/95 px-3 py-2 text-[11px] text-secondary"
+                >
+                  <span>尚未解析对白片段</span>
+                  <button
+                    type="button"
+                    disabled={editsDisabled || backendStatus !== "online"}
+                    onClick={() => {
+                      selectNode("media_input");
+                      setRightTab("logs");
+                      void runPipeline({ parseOnly: true });
+                    }}
+                    className="flex h-6 items-center gap-1 rounded-[3px] bg-[#3A6EA5] px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-[#467DB8] disabled:opacity-45"
+                  >
+                    <Play className="h-3 w-3" strokeWidth={1.6} />
+                    <span>一键解析</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editsDisabled}
+                    onClick={() => addSegment()}
+                    className="flex h-6 items-center gap-1 rounded-[3px] border border-white/[0.08] bg-[#2C2C2C] px-2 text-[11px] text-primary hover:bg-[#363636] disabled:opacity-45"
+                  >
+                    <Plus className="h-3 w-3" strokeWidth={1.5} />
+                    <span>手动新增</span>
+                  </button>
+                </div>
+              )}
               {visibleSegments.map((seg) => {
                 const character = script.characters[seg.speaker];
                 const speakerAccent = normalizeSpeakerColor(character?.color);

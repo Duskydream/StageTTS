@@ -7,8 +7,10 @@ import {
   Play,
   Save,
   Scissors,
+  Sparkles,
   Trash2,
   Volume2,
+  Workflow,
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
@@ -42,7 +44,14 @@ export const Inspector: React.FC = () => {
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const isLoading = useProjectStore((s) => s.isLoading);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
   const pipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
+  const pipelineConfig = useWorkflowStore((s) => s.pipelineConfig);
+  const updatePipelineConfig = useWorkflowStore((s) => s.updatePipelineConfig);
+  const selectNode = useWorkflowStore((s) => s.selectNode);
+  const runPipeline = useWorkflowStore((s) => s.runPipeline);
+  const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
+  const setRightTab = useWorkflowStore((s) => s.setRightTab);
   const audioVersionMap = useProjectStore((s) => s.audioVersionMap);
 
   const stepSegment = useProjectStore((s) => s.stepSegment);
@@ -180,7 +189,67 @@ export const Inspector: React.FC = () => {
     }
   }, [activeSegmentId, segStart, segEnd]);
 
-  if (!script || !segment) {
+  if (!script) {
+    return (
+      <div className="flex h-full items-center justify-center bg-[#222222] p-4 text-[12px] text-muted">
+        点击时间轴片段
+      </div>
+    );
+  }
+
+  if (!segment) {
+    if (script.segments.length === 0) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#222222] p-5 text-center text-[12px]">
+          <Sparkles className="h-5 w-5 text-secondary" strokeWidth={1.5} />
+          <div className="space-y-1">
+            <p className="font-medium text-primary">媒体已就绪，尚未生成剧本</p>
+            <p className="text-[11px] leading-relaxed text-muted">
+              一键分离人声/伴奏、识别说话人并翻译初稿，生成后即可在时间轴精修。
+            </p>
+          </div>
+          <div className="flex w-full max-w-[220px] items-center gap-1.5">
+            <span className="shrink-0 text-[11px] text-secondary">目标语种</span>
+            <select
+              aria-label="解析目标语种"
+              value={pipelineConfig.targetLang}
+              disabled={pipelineRunning}
+              onChange={(e) =>
+                updatePipelineConfig({ targetLang: e.target.value as "zh" | "en" | "ja" })
+              }
+              className="h-7 flex-1 rounded-[4px] border border-white/[0.08] bg-[#181818] px-2 text-[11px] text-primary outline-none"
+            >
+              <option value="zh">中文</option>
+              <option value="en">英文</option>
+              <option value="ja">日语</option>
+            </select>
+          </div>
+          <div className="flex w-full max-w-[220px] flex-col gap-1.5">
+            <button
+              type="button"
+              disabled={pipelineRunning || isLoading || backendStatus !== "online"}
+              onClick={() => {
+                selectNode("media_input");
+                setRightTab("logs");
+                void runPipeline({ parseOnly: true });
+              }}
+              className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[4px] bg-[#3A6EA5] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#467DB8] disabled:opacity-45"
+            >
+              <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>{pipelineRunning ? "解析中…" : "一键解析生成剧本"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspacePreset("workflow")}
+              className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] px-3 text-[11px] text-secondary transition-colors hover:bg-[#363636] hover:text-primary"
+            >
+              <Workflow className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>去节点流配置高级参数</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full items-center justify-center bg-[#222222] p-4 text-[12px] text-muted">
         点击时间轴片段
@@ -236,6 +305,43 @@ export const Inspector: React.FC = () => {
     }
   };
 
+  const toggleSourcePlay = async () => {
+    const audio = sourceAudioRef.current;
+    if (!audio) return;
+    if (!audio.paused) {
+      audio.pause();
+      setSourcePlaying(false);
+      return;
+    }
+    if (useProjectStore.getState().isPlaying) setIsPlaying(false);
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      setIsAuditionPlaying(false);
+    }
+    try {
+      if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+        await new Promise<void>((resolve, reject) => {
+          const onLoaded = () => {
+            audio.removeEventListener("error", onErr);
+            resolve();
+          };
+          const onErr = () => {
+            audio.removeEventListener("loadedmetadata", onLoaded);
+            reject(new Error("原声加载失败"));
+          };
+          audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+          audio.addEventListener("error", onErr, { once: true });
+          audio.load();
+        });
+      }
+      audio.currentTime = segment.start;
+      await audio.play();
+      setSourcePlaying(true);
+    } catch {
+      showNote("原声试听失败");
+    }
+  };
+
   const handleAuditionSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
@@ -288,10 +394,29 @@ export const Inspector: React.FC = () => {
         {/* 片段定位与边界时间 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-baseline gap-2 truncate">
+            <div className="flex min-w-0 items-center gap-1.5 truncate">
               <span className="font-mono text-[13px] font-medium text-primary">#{segment.id}</span>
               <span className="font-mono tabular-nums text-[11px] text-secondary">
                 {slotDuration.toFixed(2)}s
+              </span>
+              <span
+                className={`rounded-[3px] px-1.5 py-0.5 text-[10px] ${
+                  segment.keep_original
+                    ? "bg-status-ready/15 text-status-ready"
+                    : segment.status === "ready"
+                      ? "bg-white/[0.05] text-status-ready"
+                      : segment.status === "error"
+                        ? "bg-status-error/15 text-status-error"
+                        : "bg-status-warning/15 text-status-warning"
+                }`}
+              >
+                {segment.keep_original
+                  ? "保留原声"
+                  : segment.status === "ready"
+                    ? "已就绪"
+                    : segment.status === "error"
+                      ? "失败"
+                      : "待重配"}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
@@ -561,58 +686,97 @@ export const Inspector: React.FC = () => {
             </div>
           </div>
 
-          {auditionUrl && (
-            <>
-              <audio
-                key={auditionUrl}
-                ref={audioRef}
-                src={auditionUrl}
-                preload="metadata"
-                className="hidden"
-                onLoadedMetadata={(e) => {
-                  const dur = e.currentTarget.duration;
-                  if (Number.isFinite(dur) && dur > 0) setAuditionDuration(dur);
-                }}
-                onTimeUpdate={(e) => setAuditionTime(e.currentTarget.currentTime)}
-                onEnded={() => {
-                  setIsAuditionPlaying(false);
-                  setAuditionTime(0);
-                }}
-              />
-              <div className="flex h-7 items-center gap-2 rounded-[4px] bg-[#2A2A2A] px-2">
+          {sourceAudioUrl && (
+            <audio
+              ref={sourceAudioRef}
+              src={sourceAudioUrl}
+              preload="metadata"
+              className="hidden"
+              onPause={() => setSourcePlaying(false)}
+              onEnded={() => setSourcePlaying(false)}
+            />
+          )}
+
+          {(auditionUrl || sourceAudioUrl) && (
+            <div className="flex items-center gap-1.5">
+              {auditionUrl ? (
+                <>
+                  <audio
+                    key={auditionUrl}
+                    ref={audioRef}
+                    src={auditionUrl}
+                    preload="metadata"
+                    className="hidden"
+                    onLoadedMetadata={(e) => {
+                      const dur = e.currentTarget.duration;
+                      if (Number.isFinite(dur) && dur > 0) setAuditionDuration(dur);
+                    }}
+                    onTimeUpdate={(e) => setAuditionTime(e.currentTarget.currentTime)}
+                    onEnded={() => {
+                      setIsAuditionPlaying(false);
+                      setAuditionTime(0);
+                    }}
+                  />
+                  <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[4px] bg-[#2A2A2A] px-2">
+                    <button
+                      type="button"
+                      onClick={() => void toggleAuditionPlay()}
+                      title={isAuditionPlaying ? "暂停配音试听" : "试听本句配音"}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-primary transition-colors hover:bg-[#363636]"
+                    >
+                      {isAuditionPlaying ? (
+                        <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                      ) : (
+                        <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                      )}
+                    </button>
+                    <div
+                      role="slider"
+                      aria-label="试听进度"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.round(effectiveDuration)}
+                      aria-valuenow={Math.round(auditionTime)}
+                      onClick={handleAuditionSeek}
+                      className="flex h-4 flex-1 cursor-pointer items-center"
+                    >
+                      <div className="h-[3px] w-full overflow-hidden rounded-[2px] bg-[#3E3E3E]">
+                        <div
+                          className="h-full bg-[#B5B5B5] transition-[width] duration-75"
+                          style={{ width: `${auditionProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono tabular-nums text-[10px] text-secondary">
+                      {formatMiniTime(auditionTime)}/{formatMiniTime(effectiveDuration)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex h-7 flex-1 items-center rounded-[4px] bg-[#1D1D1D] px-2 text-[10px] text-muted">
+                  尚未合成配音
+                </div>
+              )}
+
+              {sourceAudioUrl && (
                 <button
                   type="button"
-                  onClick={() => void toggleAuditionPlay()}
-                  title={isAuditionPlaying ? "暂停" : "试听"}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-primary transition-colors hover:bg-[#363636]"
+                  title="对比试听本句原声"
+                  onClick={() => void toggleSourcePlay()}
+                  className={`flex h-7 shrink-0 items-center gap-1 rounded-[4px] border px-2 text-[11px] transition-colors ${
+                    sourcePlaying
+                      ? "border-status-warning/40 bg-status-warning/15 text-status-warning"
+                      : "border-white/[0.08] bg-[#2A2A2A] text-secondary hover:bg-[#363636] hover:text-primary"
+                  }`}
                 >
-                  {isAuditionPlaying ? (
-                    <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  {sourcePlaying ? (
+                    <Pause className="h-3 w-3" strokeWidth={1.6} />
                   ) : (
-                    <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                    <Volume2 className="h-3 w-3" strokeWidth={1.6} />
                   )}
+                  <span>原声</span>
                 </button>
-                <div
-                  role="slider"
-                  aria-label="试听进度"
-                  aria-valuemin={0}
-                  aria-valuemax={Math.round(effectiveDuration)}
-                  aria-valuenow={Math.round(auditionTime)}
-                  onClick={handleAuditionSeek}
-                  className="flex h-4 flex-1 cursor-pointer items-center"
-                >
-                  <div className="h-[3px] w-full overflow-hidden rounded-[2px] bg-[#3E3E3E]">
-                    <div
-                      className="h-full bg-[#B5B5B5] transition-[width] duration-75"
-                      style={{ width: `${auditionProgress}%` }}
-                    />
-                  </div>
-                </div>
-                <span className="shrink-0 font-mono tabular-nums text-[10px] text-secondary">
-                  {formatMiniTime(auditionTime)}/{formatMiniTime(effectiveDuration)}
-                </span>
-              </div>
-            </>
+              )}
+            </div>
           )}
         </div>
 
@@ -627,72 +791,13 @@ export const Inspector: React.FC = () => {
           <div className="mt-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] text-muted">
+                对齐精度：
                 {segment.alignment_granularity === "word"
                   ? "词级"
                   : segment.alignment_granularity === "segment"
                     ? "句段级"
                     : "未对齐"}
               </span>
-              {sourceAudioUrl && (
-                <>
-                  <audio
-                    ref={sourceAudioRef}
-                    src={sourceAudioUrl}
-                    preload="metadata"
-                    onPause={() => setSourcePlaying(false)}
-                    onEnded={() => setSourcePlaying(false)}
-                  />
-                  <button
-                    type="button"
-                    title="试听原声"
-                    onClick={async () => {
-                      const audio = sourceAudioRef.current;
-                      if (!audio) return;
-                      if (!audio.paused) {
-                        audio.pause();
-                        setSourcePlaying(false);
-                        return;
-                      }
-                      // 互斥暂停主时间轴与配音试听
-                      if (useProjectStore.getState().isPlaying) setIsPlaying(false);
-                      if (audioRef.current && !audioRef.current.paused) {
-                        audioRef.current.pause();
-                        setIsAuditionPlaying(false);
-                      }
-                      try {
-                        if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
-                          await new Promise<void>((resolve, reject) => {
-                            const onLoaded = () => {
-                              audio.removeEventListener("error", onErr);
-                              resolve();
-                            };
-                            const onErr = () => {
-                              audio.removeEventListener("loadedmetadata", onLoaded);
-                              reject(new Error("原声加载失败"));
-                            };
-                            audio.addEventListener("loadedmetadata", onLoaded, { once: true });
-                            audio.addEventListener("error", onErr, { once: true });
-                            audio.load();
-                          });
-                        }
-                        audio.currentTime = segment.start;
-                        await audio.play();
-                        setSourcePlaying(true);
-                      } catch {
-                        showNote("原声试听失败");
-                      }
-                    }}
-                    className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2A2A2A] px-2 text-secondary hover:text-primary"
-                  >
-                    {sourcePlaying ? (
-                      <Pause className="h-3 w-3" strokeWidth={1.6} />
-                    ) : (
-                      <Volume2 className="h-3 w-3" strokeWidth={1.6} />
-                    )}
-                    <span>原声</span>
-                  </button>
-                </>
-              )}
             </div>
 
             <textarea

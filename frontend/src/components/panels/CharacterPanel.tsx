@@ -378,8 +378,7 @@ function SpeakerEditor({
   const mergeCharacters = useProjectStore((s) => s.mergeCharacters);
   const batchUpdateSegments = useProjectStore((s) => s.batchUpdateSegmentsLocal);
   const confirmAllPendingReviews = useProjectStore((s) => s.confirmAllPendingReviews);
-  const selectSegment = useProjectStore((s) => s.selectSegment);
-  const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
+  const focusSegment = useProjectStore((s) => s.focusSegment);
 
   const [emotion, setEmotion] = useState<EmotionType>("neutral");
   const [destination, setDestination] = useState("");
@@ -799,10 +798,7 @@ function SpeakerEditor({
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate text-left hover:text-primary"
-                    onClick={() => {
-                      selectSegment(seg.id);
-                      setCurrentTime(seg.start);
-                    }}
+                    onClick={() => focusSegment(seg.id)}
                   >
                     #{seg.id} {seg.speaker_needs_review !== false ? "· " : ""}
                     {seg.orig_text}

@@ -11,21 +11,20 @@ import { CharacterPanel } from "./CharacterPanel";
 import { QualityPanel } from "./QualityPanel";
 import { TranslationSettings } from "./TranslationSettings";
 
-type DrawerSegmentFilter = "all" | "review" | "pending" | "issue";
-
 /**
  * 240px Premiere 项目抽屉（折叠分组 + 图标/计数筛选 + 搜索 + 历史快照恢复）。
  */
 export const AssetBinPanel: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
+  const segmentFilter = useProjectStore((s) => s.segmentFilter);
+  const setSegmentFilter = useProjectStore((s) => s.setSegmentFilter);
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const isDirty = useProjectStore((s) => s.isDirty);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
-  const selectSegment = useProjectStore((s) => s.selectSegment);
-  const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
+  const focusSegment = useProjectStore((s) => s.focusSegment);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const restoreSnapshot = useProjectStore((s) => s.restoreSnapshot);
   const updateStemVolume = useProjectStore((s) => s.updateStemVolume);
@@ -35,7 +34,6 @@ export const AssetBinPanel: React.FC = () => {
   const leftDrawer = useWorkflowStore((s) => s.leftDrawer);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const toggleLeftDrawer = useWorkflowStore((s) => s.toggleLeftDrawer);
-  const [segmentFilter, setSegmentFilter] = useState<DrawerSegmentFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [subNote, setSubNote] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<ScriptSnapshotMeta[]>([]);
@@ -422,10 +420,7 @@ export const AssetBinPanel: React.FC = () => {
                       <button
                         key={seg.id}
                         type="button"
-                        onClick={() => {
-                          selectSegment(seg.id);
-                          setCurrentTime(seg.start);
-                        }}
+                        onClick={() => focusSegment(seg.id)}
                         className={`flex h-7 w-full items-center justify-between gap-1.5 rounded-[4px] px-2 text-left text-[11px] transition-colors ${
                           isSelected
                             ? "bg-[#333333] text-primary"

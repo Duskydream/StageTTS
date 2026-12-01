@@ -1,10 +1,12 @@
-import { Activity, RefreshCw } from "lucide-react";
+import { Activity, ChevronRight, RefreshCw } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { fetchProjectMetrics, runAutoQa } from "../../services/api";
 import type { ProjectMetricsResponse } from "../../services/api";
-import { useProjectStore } from "../../store/useProjectStore";
+import { type SegmentFilterMode, useProjectStore } from "../../store/useProjectStore";
 import type { ProjectScript } from "../../types/script";
+import { isSegmentNeedsReview } from "../../utils/segmentReview";
+import { isSegmentOverflow, isSegmentTooShort } from "../../utils/synthesisIssues";
 
 type Bag = Record<string, unknown>;
 
@@ -27,30 +29,46 @@ function sec(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(2)}s`;
 }
 
-const Row: React.FC<{ label: string; value: string; tone?: "ok" | "warn" | "bad" }> = ({
-  label,
-  value,
-  tone,
-}) => (
-  <div className="flex h-6 items-center justify-between gap-2">
-    <span className="truncate text-secondary" title={label}>
-      {label}
-    </span>
-    <span
-      className={`shrink-0 font-mono text-[11px] tabular-nums ${
-        tone === "bad"
-          ? "text-status-error"
-          : tone === "warn"
-            ? "text-status-warning"
-            : tone === "ok"
-              ? "text-status-ready"
-              : "text-primary"
-      }`}
-    >
-      {value}
-    </span>
-  </div>
-);
+const Row: React.FC<{
+  label: string;
+  value: string;
+  tone?: "ok" | "warn" | "bad";
+  onClick?: () => void;
+}> = ({ label, value, tone, onClick }) => {
+  const valueClass = `shrink-0 font-mono text-[11px] tabular-nums ${
+    tone === "bad"
+      ? "text-status-error"
+      : tone === "warn"
+        ? "text-status-warning"
+        : tone === "ok"
+          ? "text-status-ready"
+          : "text-primary"
+  }`;
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title={`点击在时间轴定位「${label}」片段`}
+        className="-mx-1.5 flex h-6 w-[calc(100%+0.75rem)] items-center justify-between gap-2 rounded-[3px] px-1.5 text-left transition-colors hover:bg-white/[0.05]"
+      >
+        <span className="truncate text-secondary">{label}</span>
+        <span className="flex shrink-0 items-center gap-0.5">
+          <span className={valueClass}>{value}</span>
+          <ChevronRight className="h-3 w-3 text-muted" strokeWidth={1.6} />
+        </span>
+      </button>
+    );
+  }
+  return (
+    <div className="flex h-6 items-center justify-between gap-2">
+      <span className="truncate text-secondary" title={label}>
+        {label}
+      </span>
+      <span className={valueClass}>{value}</span>
+    </div>
+  );
+};
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <details open className="border-b border-dashed border-white/[0.08] px-3.5 py-2.5 text-[11px]">
@@ -68,7 +86,22 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const setScript = useProjectStore((s) => s.setScript);
   const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
+  const setSegmentFilter = useProjectStore((s) => s.setSegmentFilter);
+  const focusSegment = useProjectStore((s) => s.focusSegment);
   const [metrics, setMetrics] = useState<ProjectMetricsResponse | null>(null);
+
+  const jumpToMatching = (
+    filter: SegmentFilterMode,
+    predicate: (seg: ProjectScript["segments"][number]) => boolean,
+  ) => {
+    setSegmentFilter(filter);
+    const target = [...script.segments]
+      .sort((a, b) => a.start - b.start || a.id - b.id)
+      .find(predicate);
+    if (target) {
+      focusSegment(target.id);
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [qaRunning, setQaRunning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -219,7 +252,18 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
               ? "—"
               : String(num(durationFit, "overflow_count"))
           }
-          tone={num(durationFit, "overflow_count") === 0 ? "ok" : undefined}
+          tone={
+            num(durationFit, "overflow_count") === 0
+              ? "ok"
+              : (num(durationFit, "overflow_count") ?? 0) > 0
+                ? "bad"
+                : undefined
+          }
+          onClick={
+            (num(durationFit, "overflow_count") ?? 0) > 0
+              ? () => jumpToMatching("issue", (seg) => isSegmentOverflow(seg))
+              : undefined
+          }
         />
         <Row
           label="偏短"
@@ -227,6 +271,12 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
             num(durationFit, "underflow_count") === null
               ? "—"
               : String(num(durationFit, "underflow_count"))
+          }
+          tone={(num(durationFit, "underflow_count") ?? 0) > 0 ? "warn" : undefined}
+          onClick={
+            (num(durationFit, "underflow_count") ?? 0) > 0
+              ? () => jumpToMatching("issue", (seg) => isSegmentTooShort(seg))
+              : undefined
           }
         />
         <Row
@@ -270,6 +320,16 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
           label="异常句"
           value={anomalies === null ? "—" : String(anomalies)}
           tone={anomalies === null ? undefined : anomalies === 0 ? "ok" : "bad"}
+          onClick={
+            (anomalies ?? 0) > 0
+              ? () =>
+                  jumpToMatching(
+                    "issue",
+                    (seg) =>
+                      seg.status === "error" || isSegmentOverflow(seg) || isSegmentTooShort(seg),
+                  )
+              : undefined
+          }
         />
         <Row
           label="内部静音 p50 / max"
@@ -292,6 +352,11 @@ export const QualityPanel: React.FC<{ script: ProjectScript }> = ({ script }) =>
           value={`${num(nested(segmentation, "needs_review"), "speaker") ?? 0}/${
             num(nested(segmentation, "needs_review"), "timing") ?? 0
           }/${num(nested(segmentation, "needs_review"), "alignment") ?? 0}`}
+          onClick={
+            script.segments.some((seg) => isSegmentNeedsReview(seg))
+              ? () => jumpToMatching("review", (seg) => isSegmentNeedsReview(seg))
+              : undefined
+          }
         />
       </Section>
 

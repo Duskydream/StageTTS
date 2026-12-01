@@ -59,6 +59,22 @@ export const App: React.FC = () => {
       const state = useProjectStore.getState();
       const segMaxEnd = state.script?.segments.reduce((acc, seg) => Math.max(acc, seg.end), 0) ?? 0;
       const duration = Math.max(state.script?.media.duration ?? 18.5, segMaxEnd);
+
+      // 单句循环模式：到达选中片段末尾时无缝回弹到片段开头
+      if (state.loopSegment && state.selectedSegmentId !== null && state.script) {
+        const loopSeg = state.script.segments.find((seg) => seg.id === state.selectedSegmentId);
+        if (loopSeg && loopSeg.end > loopSeg.start + 0.05) {
+          const nextTime = state.currentTime + dt;
+          if (nextTime >= loopSeg.end || nextTime < loopSeg.start) {
+            state.setCurrentTime(loopSeg.start);
+          } else {
+            state.setCurrentTime(nextTime);
+          }
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+      }
+
       const nextTime = state.currentTime + dt;
       if (nextTime >= duration) {
         state.setCurrentTime(0);
