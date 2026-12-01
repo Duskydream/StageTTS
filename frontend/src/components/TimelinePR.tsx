@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GitMerge,
+  Maximize2,
   Play,
   Plus,
   RefreshCw,
@@ -26,6 +27,9 @@ import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../utils/segme
 import { normalizeSpeakerColor } from "../utils/speakerColor";
 import { isSegmentOverflow, isSegmentTooShort } from "../utils/synthesisIssues";
 import { DubbingRange } from "./DubbingRange";
+import { BatchSelectionBar } from "./timeline/BatchSelectionBar";
+import { ClipContextMenu } from "./timeline/ClipContextMenu";
+import { TimelineOverviewBar } from "./timeline/TimelineOverviewBar";
 
 type DragHUD =
   | {
@@ -36,6 +40,8 @@ type DragHUD =
       endTime?: number;
       duration: number;
       overlaps?: boolean;
+      rolling?: boolean;
+      snapTime?: number | null;
     }
   | {
       kind: "scrub";
@@ -52,6 +58,13 @@ function formatShortTime(sec: number): string {
   const mins = Math.floor(safe / 60);
   const secs = (safe % 60).toFixed(1).padStart(4, "0");
   return `${String(mins).padStart(2, "0")}:${secs}`;
+}
+
+function formatRulerTick(sec: number): string {
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
 const EMOTION_LABELS: Record<EmotionType, string> = {
@@ -124,6 +137,7 @@ const TimelinePlayhead: React.FC<{
 export const TimelinePR: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
+  const selectedSegmentIds = useProjectStore((s) => s.selectedSegmentIds);
   const dubbingRange = useProjectStore((s) => s.dubbingRange);
   const timelineZoom = useProjectStore((s) => s.timelineZoom);
   const segmentFilter = useProjectStore((s) => s.segmentFilter);
@@ -140,6 +154,7 @@ export const TimelinePR: React.FC = () => {
   const editsDisabled = isLoading || isSynthesizing || pipelineRunning;
 
   const selectSegment = useProjectStore((s) => s.selectSegment);
+  const toggleSelectSegment = useProjectStore((s) => s.toggleSelectSegment);
   const focusSegment = useProjectStore((s) => s.focusSegment);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
@@ -150,6 +165,7 @@ export const TimelinePR: React.FC = () => {
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
   const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
   const updateSegmentLocal = useProjectStore((s) => s.updateSegmentLocal);
+  const batchUpdateSegmentsLocal = useProjectStore((s) => s.batchUpdateSegmentsLocal);
   const splitSegment = useProjectStore((s) => s.splitSegment);
   const mergeSegmentWithNext = useProjectStore((s) => s.mergeSegmentWithNext);
   const addSegment = useProjectStore((s) => s.addSegment);
@@ -167,9 +183,18 @@ export const TimelinePR: React.FC = () => {
   const [reRefining, setReRefining] = useState(false);
   const [reRefineNote, setReRefineNote] = useState("");
   const [dragInfo, setDragInfo] = useState<DragHUD | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    segmentId: number;
+  } | null>(null);
   const [viewportWindow, setViewportWindow] = useState<{ left: number; width: number }>({
     left: 0,
     width: 1600,
+  });
+  const [rawViewport, setRawViewport] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 800,
   });
 
   const maxSegmentEnd = useMemo(() => {
@@ -247,8 +272,9 @@ export const TimelinePR: React.FC = () => {
         e.preventDefault();
         const state = useProjectStore.getState();
         const oldZoom = state.timelineZoom;
-        const delta = e.deltaY < 0 ? 12 : -12;
-        const nextZoom = Math.max(30, Math.min(180, Math.round(oldZoom + delta)));
+        const step = oldZoom <= 24 ? 4 : 12;
+        const delta = e.deltaY < 0 ? step : -step;
+        const nextZoom = Math.max(6, Math.min(180, Math.round(oldZoom + delta)));
         if (nextZoom === oldZoom) {
           return;
         }
@@ -302,8 +328,15 @@ export const TimelinePR: React.FC = () => {
     let rafId = 0;
     const syncViewport = () => {
       rafId = 0;
-      const nextLeft = Math.floor(el.scrollLeft / 80) * 80;
-      const nextWidth = Math.max(800, Math.ceil(el.clientWidth / 80) * 80);
+      const rawLeft = el.scrollLeft;
+      const rawWidth = Math.max(200, el.clientWidth);
+      setRawViewport((prev) =>
+        Math.abs(prev.left - rawLeft) < 1 && Math.abs(prev.width - rawWidth) < 1
+          ? prev
+          : { left: rawLeft, width: rawWidth },
+      );
+      const nextLeft = Math.floor(rawLeft / 80) * 80;
+      const nextWidth = Math.max(800, Math.ceil(rawWidth / 80) * 80);
       setViewportWindow((prev) =>
         prev.left === nextLeft && prev.width === nextWidth
           ? prev
@@ -339,7 +372,16 @@ export const TimelinePR: React.FC = () => {
   }, [timelineZoom, viewportWindow]);
 
   const tickMarks = useMemo(() => {
-    const step = timelineZoom >= 90 ? 1 : timelineZoom >= 54 ? 2 : 5;
+    const step =
+      timelineZoom >= 90
+        ? 1
+        : timelineZoom >= 54
+          ? 2
+          : timelineZoom >= 24
+            ? 5
+            : timelineZoom >= 12
+              ? 10
+              : 30;
     const firstTick = Math.max(0, Math.floor(visibleTimeRange.startSec / step) * step);
     const lastTick = Math.min(
       Math.ceil(timelineDuration),
@@ -611,24 +653,26 @@ export const TimelinePR: React.FC = () => {
     maxAllowed: number,
     snapTargets: number[],
     bypassSnap = false,
-  ): number => {
+  ): { value: number; snappedTo: number | null } => {
     const quantized = Math.round(raw / 0.05) * 0.05;
     const clamped = Math.max(minAllowed, Math.min(maxAllowed, quantized));
     if (bypassSnap) {
-      return Number(clamped.toFixed(2));
+      return { value: Number(clamped.toFixed(2)), snappedTo: null };
     }
     const zoom = useProjectStore.getState().timelineZoom;
     let best = clamped;
-    let bestDist = Math.min(0.12, 6 / Math.max(30, zoom));
+    let snappedTo: number | null = null;
+    let bestDist = Math.min(0.15, 7 / Math.max(6, zoom));
     for (const target of snapTargets) {
       if (target < minAllowed || target > maxAllowed) continue;
       const dist = Math.abs(target - clamped);
       if (dist <= bestDist) {
         bestDist = dist;
         best = target;
+        snappedTo = Number(target.toFixed(2));
       }
     }
-    return Number(best.toFixed(2));
+    return { value: Number(best.toFixed(2)), snappedTo };
   };
 
   const hasOverlapWithOthers = (segId: number, start: number, end: number): boolean => {
@@ -650,9 +694,16 @@ export const TimelinePR: React.FC = () => {
       return;
     }
     const idx = sortedSegments.findIndex((item) => item.id === seg.id);
-    const prevEnd = idx > 0 ? sortedSegments[idx - 1].end : 0;
-    const nextStart =
-      idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1].start : maxEditableTime;
+    const prevSeg = idx > 0 ? sortedSegments[idx - 1] : null;
+    const nextSeg = idx >= 0 && idx < sortedSegments.length - 1 ? sortedSegments[idx + 1] : null;
+    const prevEnd = prevSeg ? prevSeg.end : 0;
+    const nextStart = nextSeg ? nextSeg.start : maxEditableTime;
+    const touchingNeighbor =
+      edge === "start" && prevSeg && Math.abs(prevSeg.end - seg.start) <= 0.08
+        ? prevSeg
+        : edge === "end" && nextSeg && Math.abs(nextSeg.start - seg.end) <= 0.08
+          ? nextSeg
+          : null;
     const minDuration = 0.2;
     const initialEdgeTime = edge === "start" ? seg.start : seg.end;
     const minAllowed = edge === "start" ? 0 : seg.start + minDuration;
@@ -675,12 +726,21 @@ export const TimelinePR: React.FC = () => {
       initialClientX: e.clientX,
       cursor: "ew-resize",
       onMove: (clientX, moveEvent) => {
+        const rolling = Boolean(touchingNeighbor && (moveEvent?.ctrlKey || moveEvent?.metaKey));
+        const effMin =
+          rolling && edge === "start" && touchingNeighbor
+            ? Math.max(minAllowed, touchingNeighbor.start + minDuration)
+            : minAllowed;
+        const effMax =
+          rolling && edge === "end" && touchingNeighbor
+            ? Math.min(maxAllowed, touchingNeighbor.end - minDuration)
+            : maxAllowed;
         const rawTime = clientXToTime(clientX, maxEditableTime) - grabOffset;
-        const snapped = snapToTimelineTargets(
+        const { value: snapped, snappedTo } = snapToTimelineTargets(
           rawTime,
-          minAllowed,
-          maxAllowed,
-          [0, snapPlayhead, prevEnd, nextStart, Math.round(rawTime)],
+          effMin,
+          effMax,
+          [0, snapPlayhead, prevEnd, nextStart],
           Boolean(moveEvent?.shiftKey),
         );
         if (!committed && snapped !== Number(initialEdgeTime.toFixed(2))) {
@@ -696,12 +756,29 @@ export const TimelinePR: React.FC = () => {
           edge,
           time: snapped,
           duration: nextDuration,
-          overlaps: hasOverlapWithOthers(seg.id, nextStartTime, nextEndTime),
+          rolling,
+          snapTime: snappedTo,
+          overlaps: rolling ? false : hasOverlapWithOthers(seg.id, nextStartTime, nextEndTime),
         });
-        updateSegmentLocal(
-          edge === "start" ? { id: seg.id, start: snapped } : { id: seg.id, end: snapped },
-          { skipHistory: true },
-        );
+        if (rolling && touchingNeighbor) {
+          batchUpdateSegmentsLocal(
+            edge === "start"
+              ? [
+                  { id: touchingNeighbor.id, end: snapped },
+                  { id: seg.id, start: snapped },
+                ]
+              : [
+                  { id: seg.id, end: snapped },
+                  { id: touchingNeighbor.id, start: snapped },
+                ],
+            { skipHistory: true },
+          );
+        } else {
+          updateSegmentLocal(
+            edge === "start" ? { id: seg.id, start: snapped } : { id: seg.id, end: snapped },
+            { skipHistory: true },
+          );
+        }
       },
       onEnd: () => {
         if (committed) {
@@ -718,7 +795,7 @@ export const TimelinePR: React.FC = () => {
     e: React.PointerEvent<HTMLDivElement>,
     seg: (typeof script.segments)[number],
   ) => {
-    if (e.button !== 0 || e.altKey) {
+    if (e.button !== 0 || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) {
       return;
     }
     e.stopPropagation();
@@ -745,11 +822,11 @@ export const TimelinePR: React.FC = () => {
           return;
         }
         const rawStart = clientXToTime(clientX, maxEditableTime) - grabOffset;
-        const nextStart = snapToTimelineTargets(
+        const { value: nextStart, snappedTo } = snapToTimelineTargets(
           rawStart,
           0,
           maxStart,
-          [0, snapPlayhead, prevEnd, rawFlushNextStart, Math.round(rawStart)],
+          [0, snapPlayhead, prevEnd, rawFlushNextStart],
           Boolean(moveEvent?.shiftKey),
         );
         const nextEnd = Number((nextStart + clipDuration).toFixed(2));
@@ -758,6 +835,12 @@ export const TimelinePR: React.FC = () => {
           commitHistoryCheckpoint();
           committed = true;
         }
+        const visualSnapLine =
+          snappedTo === null
+            ? null
+            : Math.abs(snappedTo - rawFlushNextStart) < 0.01
+              ? nextStartBound
+              : snappedTo;
         setDragInfo({
           kind: "clip",
           segmentId: seg.id,
@@ -765,6 +848,7 @@ export const TimelinePR: React.FC = () => {
           time: nextStart,
           endTime: nextEnd,
           duration: clipDuration,
+          snapTime: visualSnapLine,
           overlaps: hasOverlapWithOthers(seg.id, nextStart, nextEnd),
         });
         updateSegmentLocal({ id: seg.id, start: nextStart, end: nextEnd }, { skipHistory: true });
@@ -837,6 +921,7 @@ export const TimelinePR: React.FC = () => {
                     ? `移动 ${dragInfo.time.toFixed(2)}s–${(dragInfo.endTime ?? dragInfo.time).toFixed(2)}s`
                     : `${dragInfo.edge === "start" ? "入点" : "出点"} ${dragInfo.time.toFixed(2)}s`}{" "}
                   · {dragInfo.duration.toFixed(2)}s
+                  {dragInfo.rolling && <span className="ml-1 text-[#8BB5DE]">· 联动修边</span>}
                   {dragInfo.overlaps && <span className="ml-1 text-status-warning">· 重叠</span>}
                 </>
               )}
@@ -1031,33 +1116,67 @@ export const TimelinePR: React.FC = () => {
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => setTimelineZoom(timelineZoom - 15)}
+              onClick={() => {
+                const el = scrollContainerRef.current;
+                const viewW = el ? Math.max(300, el.clientWidth - 40) : 800;
+                const fitZoom = Math.max(6, Math.min(180, Math.floor(viewW / timelineDuration)));
+                setTimelineZoom(fitZoom);
+                if (el) el.scrollLeft = 0;
+              }}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-secondary transition-colors hover:bg-[#363636] hover:text-primary"
-              title="缩小"
+              title="缩放适配全片"
+              aria-label="缩放适配全片"
+            >
+              <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimelineZoom(timelineZoom - (timelineZoom <= 24 ? 4 : 15))}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-secondary transition-colors hover:bg-[#363636] hover:text-primary"
+              title="缩小 (-)"
             >
               <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
             <input
               aria-label="时间轴缩放"
               type="range"
-              min={30}
+              min={6}
               max={180}
-              step={6}
+              step={2}
               value={timelineZoom}
               onChange={(e) => setTimelineZoom(Number(e.target.value))}
               className="w-20 shrink-0"
             />
             <button
               type="button"
-              onClick={() => setTimelineZoom(timelineZoom + 15)}
+              onClick={() => setTimelineZoom(timelineZoom + (timelineZoom < 24 ? 4 : 15))}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-secondary transition-colors hover:bg-[#363636] hover:text-primary"
-              title="放大"
+              title="放大 (=)"
             >
               <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
         </div>
       </div>
+
+      {/* 多选批量操作条 */}
+      <BatchSelectionBar
+        script={script}
+        selectedIds={selectedSegmentIds}
+        editsDisabled={editsDisabled}
+      />
+
+      {/* 全片迷你总览条 */}
+      {script.segments.length > 0 && (
+        <TimelineOverviewBar
+          script={script}
+          timelineDuration={timelineDuration}
+          trackWidthPx={trackWidthPx}
+          viewportLeftPx={rawViewport.left}
+          viewportWidthPx={rawViewport.width}
+          scrollContainerRef={scrollContainerRef}
+        />
+      )}
 
       {/* 3 轨主体 */}
       <div
@@ -1224,7 +1343,7 @@ export const TimelinePR: React.FC = () => {
                   className="pointer-events-none absolute bottom-0 top-0"
                 >
                   <span className="block pl-1 pt-0.5 font-mono tabular-nums text-[10px] leading-none text-muted">
-                    {sec}s
+                    {formatRulerTick(sec)}
                   </span>
                   <span className="absolute bottom-0 left-0 h-[5px] w-px bg-white/[0.15]" />
                 </div>
@@ -1292,7 +1411,14 @@ export const TimelinePR: React.FC = () => {
                 const left = seg.start * timelineZoom;
                 const width = Math.max(6, slotDuration * timelineZoom);
                 const isSelected = seg.id === selectedSegmentId;
+                const isMultiSelected =
+                  selectedSegmentIds.length > 1 && selectedSegmentIds.includes(seg.id);
                 const isOverflow = isSegmentOverflow(seg);
+                const isTooShort = isSegmentTooShort(seg);
+                const durationFillPct =
+                  !seg.keep_original && seg.actual_duration != null
+                    ? Math.min(100, Math.round((seg.actual_duration / slotDuration) * 100))
+                    : null;
                 const isDimmed = !matchesFilter(seg);
                 const showResizeHandles = width >= 22 || isSelected;
                 const handleWidthClass = width >= 40 ? "w-2" : "w-1";
@@ -1304,11 +1430,27 @@ export const TimelinePR: React.FC = () => {
                     role="button"
                     tabIndex={0}
                     draggable={false}
-                    title={`${tooltip}\n提示：左右拖动平移片段，拖动左右边缘调整入/出点（按住 Shift 关闭磁吸）`}
+                    title={`${tooltip}\n提示：左右拖动平移，拖边缘修剪（Ctrl+拖相邻边界联动修边，Shift 关闭磁吸，Shift/Ctrl+点击多选，右键菜单）`}
                     onPointerDown={(e) => beginClipMove(e, seg)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!selectedSegmentIds.includes(seg.id)) {
+                        selectSegment(seg.id);
+                      }
+                      setContextMenu({ x: e.clientX, y: e.clientY, segmentId: seg.id });
+                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (justDraggedRef.current) {
+                        return;
+                      }
+                      if (e.shiftKey) {
+                        toggleSelectSegment(seg.id, "range");
+                        return;
+                      }
+                      if (e.ctrlKey || e.metaKey) {
+                        toggleSelectSegment(seg.id, "toggle");
                         return;
                       }
                       selectSegment(seg.id);
@@ -1324,28 +1466,52 @@ export const TimelinePR: React.FC = () => {
                     style={{
                       left: `${left}px`,
                       width: `${width}px`,
-                      borderColor: isSelected ? speakerAccent : "transparent",
+                      borderColor: isSelected
+                        ? speakerAccent
+                        : isMultiSelected
+                          ? "rgba(139, 181, 222, 0.75)"
+                          : "transparent",
                       borderLeftColor: speakerAccent,
                     }}
                     className={`group absolute inset-y-1.5 flex touch-none flex-col justify-between overflow-hidden rounded-[4px] border border-l-[3px] text-left transition-colors ${
                       editsDisabled ? "cursor-default" : "cursor-grab active:cursor-grabbing"
                     } ${width >= 76 ? "px-2 py-1" : width >= 32 ? "px-1 py-1" : "px-0.5 py-1"} ${
-                      isSelected ? "z-10 bg-[#333333]" : "bg-[#2A2A2A] hover:bg-[#303030]"
+                      isSelected
+                        ? "z-10 bg-[#333333]"
+                        : isMultiSelected
+                          ? "z-[9] bg-[#2D333B]"
+                          : "bg-[#2A2A2A] hover:bg-[#303030]"
                     } ${isDimmed ? "opacity-25" : ""}`}
                   >
                     {showResizeHandles && (
                       <>
                         <div
                           onPointerDown={(e) => beginEdgeResize(e, seg, "start")}
-                          title="拖拽调整入点（按住 Shift 关闭磁吸）"
+                          title="拖拽调整入点（Ctrl+拖联动相邻边界，Shift 关闭磁吸）"
                           className={`absolute inset-y-0 left-0 z-20 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12] ${handleWidthClass}`}
                         />
                         <div
                           onPointerDown={(e) => beginEdgeResize(e, seg, "end")}
-                          title="拖拽调整出点（按住 Shift 关闭磁吸）"
+                          title="拖拽调整出点（Ctrl+拖联动相邻边界，Shift 关闭磁吸）"
                           className={`absolute inset-y-0 right-0 z-20 cursor-ew-resize bg-transparent transition-colors group-hover:bg-white/[0.12] ${handleWidthClass}`}
                         />
                       </>
+                    )}
+
+                    {/* 底部 2px 实际配音时长占比条（全局扫视超槽/过短） */}
+                    {durationFillPct !== null && (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-black/35">
+                        <div
+                          style={{ width: `${durationFillPct}%` }}
+                          className={`h-full ${
+                            isOverflow
+                              ? "bg-status-error"
+                              : isTooShort
+                                ? "bg-status-warning"
+                                : "bg-status-ready/75"
+                          }`}
+                        />
+                      </div>
                     )}
 
                     {width < 32 ? (
@@ -1463,6 +1629,14 @@ export const TimelinePR: React.FC = () => {
               />
             </div>
 
+            {/* 磁吸吸附视觉参考线 */}
+            {dragInfo?.kind === "clip" && dragInfo.snapTime != null && (
+              <div
+                style={{ left: `${dragInfo.snapTime * timelineZoom}px` }}
+                className="pointer-events-none absolute bottom-0 top-0 z-[19] w-px bg-[#E6E6E6]/65"
+              />
+            )}
+
             {/* 1.5px 珊瑚红播放头竖线（独立组件，60fps 播放不触发时间轴整树重渲染） */}
             <TimelinePlayhead
               timelineZoom={timelineZoom}
@@ -1473,6 +1647,29 @@ export const TimelinePR: React.FC = () => {
         </div>
       </div>
       <DubbingRange />
+      {contextMenu &&
+        (() => {
+          const ctxSeg = script.segments.find((item) => item.id === contextMenu.segmentId);
+          if (!ctxSeg) return null;
+          return (
+            <ClipContextMenu
+              x={contextMenu.x}
+              y={contextMenu.y}
+              segment={ctxSeg}
+              editsDisabled={editsDisabled}
+              onClose={() => setContextMenu(null)}
+              onFocus={() => focusSegment(ctxSeg.id)}
+              onResynthesize={() => void synthesizeSegment([ctxSeg.id])}
+              onSplit={() => splitSegment(ctxSeg.id, useProjectStore.getState().currentTime)}
+              onMergeNext={() => mergeSegmentWithNext(ctxSeg.id)}
+              onToggleKeepOriginal={() =>
+                updateSegmentLocal({ id: ctxSeg.id, keep_original: !ctxSeg.keep_original })
+              }
+              onSetDubbingRange={() => setDubbingRange({ start: ctxSeg.start, end: ctxSeg.end })}
+              onDelete={() => deleteSegment(ctxSeg.id)}
+            />
+          );
+        })()}
     </div>
   );
 };
