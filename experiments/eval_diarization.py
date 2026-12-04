@@ -13,15 +13,15 @@ import importlib
 import json
 import math
 import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORKER = ROOT / "workers" / "diarization_worker.py"
+WORKER = Path(__file__).with_name("diarization_worker.py")
 
 
 def evaluate_der(result: dict, gold_rttm: Path | None, *, uri: str,
-                 collar: float = 0.0, skip_overlap: bool = False, uem: Path | None = None) -> dict:
+                 collar: float = 0.0, skip_overlap: bool = False, uem: Path | None = None,
+                 include_jer: bool = False) -> dict:
     evaluation = {"status": "not_evaluated", "der": None, "reason": None,
                   "collar_seconds": collar, "skip_overlap": skip_overlap,
                   "gold_rttm": str(gold_rttm) if gold_rttm else None}
@@ -75,8 +75,14 @@ def evaluate_der(result: dict, gold_rttm: Path | None, *, uri: str,
         evaluation.update(status="evaluated", der=der, reason=None,
                           details={str(key): float(value) for key, value in details.items()},
                           der_unit="fraction")
+        if include_jer:
+            jer = metrics.JaccardErrorRate(collar=collar, skip_overlap=skip_overlap)
+            evaluation["jer_details"] = {str(key): float(value) for key, value in
+                                         jer(reference, hypothesis, uem=timeline, detailed=True).items()}
+            evaluation["reference_speakers"] = len(reference.labels())
+            evaluation["predicted_speakers"] = len(hypothesis.labels())
     except Exception as exc:
-        evaluation["reason"] = f"DER evaluation failed: {type(exc).__name__}: {exc}"
+        evaluation.update(status="not_evaluated", der=None, reason=f"Scoring failed: {type(exc).__name__}: {exc}")
     return evaluation
 
 

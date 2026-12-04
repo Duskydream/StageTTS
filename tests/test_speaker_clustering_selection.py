@@ -83,6 +83,40 @@ def test_ordinary_track_rejects_overlap_cross_turn_and_low_coverage(tmp_path):
         experiment.ordinary_activity(track, Path("/other.wav"), "unused", duration=4)
 
 
+def test_self_labels_can_select_without_community_activity():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    units = [{"id": i, "start": i * 40, "end": i * 40 + 1} for i in range(20)]
+    good = [dict(row, speaker=str(i % 2)) for i, row in enumerate(units)]
+    default = [dict(row, speaker="2") if i >= 10 and i % 2 == 0 else row for i, row in enumerate(good)]
+    vectors = np.array([[1, 0, (-1) ** (i // 2) * 0.3] if i % 2 == 0 else
+                        [0, 1, (-1) ** (i // 2) * 0.3] for i in range(20)])[:, None, :]
+    pairs, evidence, thresholds = experiment.self_label_evidence((units, list(range(20)), vectors), 0.35)
+
+    assert thresholds[:7] == experiment.sweep_thresholds(0.35)
+    assert any(value > 0.41 for value in thresholds)
+    assert evidence["weak_label_coverage"] == 1.0
+    assert evidence["supported_core_count"] == 2
+    assert not any(pair["kind"] == "merge_nearby" for pair in pairs)
+    runs = candidates(default, good, pairs, None)
+    result = experiment.compare_candidates(runs, {**evidence, "pairs": pairs, "track_status": "missing"})
+    assert result["decision"]["recommended_index"] == 1
+    assert result["decision"]["evidence_source"] == "wespeaker_acoustic_cores"
+    assert result["decision"]["reasons"] == ["clear_weak_label_improvement"]
+
+
+def test_self_labels_keep_default_when_there_is_no_negative_evidence():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    units, _, baseline, other = fixture()
+    embedded = units, list(range(len(units))), np.ones((len(units), 1, 2))
+    pairs, evidence, _ = experiment.self_label_evidence(embedded, 0.35)
+    result = experiment.choose(candidates(baseline, other, pairs), pairs,
+                               evidence["weak_label_coverage"], self_labels=True)
+    assert result["recommended_index"] == 0
+    assert "merge_all_has_too_few_compared_pairs_or_groups" in result["reasons"]
+
+
 def test_sweep_reuses_worker_embedding_batch_and_preserves_baseline(monkeypatch, tmp_path):
     units, _, default, _ = fixture()
     source = tmp_path / "source.wav"

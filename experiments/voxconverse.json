@@ -1,0 +1,11 @@
+{
+  "dataset": "VoxConverse v0.3",
+  "rttm_revision": "24bf60be297701cd7e4ef18550c6d390c1b87365",
+  "expected_recordings": {"dev": 216, "test": 232},
+  "collar_seconds": 0.0,
+  "vad": {"threshold": 0.5, "min_speech_duration_ms": 250, "min_silence_duration_ms": 150, "speech_pad_ms": 30, "max_speech_duration_s": 3.0},
+  "speaker_count_hint": null,
+  "nme_sc": {"max_num_speakers": 20, "max_rp_threshold": 0.15, "sparse_search_volume": 30, "kmeans_random_trials": 1},
+  "bootstrap": {"draws": 10000, "seed": 58129},
+  "equal_der_tolerance": 1e-9
+}

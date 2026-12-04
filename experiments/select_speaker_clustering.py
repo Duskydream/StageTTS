@@ -43,6 +43,15 @@ MIN_GAIN = 0.01
 MAX_COMPONENT_REGRESSION = 0.02
 MAX_COUNT_PENALTY = 0.02
 PRIMARY = ("split", "merge_nearby")
+SELF_LABEL_POLICY = {
+    "core_min_cosine": 0.60,
+    "negative_max_cosine": 0.40,
+    "min_core_units": 3,
+    "min_positive_groups": 2,
+    "min_negative_groups": 1,
+    "adaptive_threshold_quantiles": [0.0, 0.25, 0.50, 0.75, 1.0],
+    "max_threshold": 1.0,
+}
 
 
 def speaker_range(value: str) -> tuple[int, int]:
@@ -100,6 +109,12 @@ def weak_evidence(units: list[dict], spans: list[dict]) -> tuple[list[dict], dic
             excluded[reason] += 1
         else:
             labels[unit["id"]] = speaker
+    return label_pairs(units, labels), {"labelled_units": len(labels), "excluded_units_by_reason": dict(excluded),
+                                       "weak_label_coverage": len(labels) / len(units) if units else 0.0,
+                                       "unit_labels": labels}
+
+
+def label_pairs(units: list[dict], labels: dict, negative_groups: set | None = None) -> list[dict]:
     eligible = sorted((unit for unit in units if unit["id"] in labels), key=lambda row: (row["start"], row["id"]))
     pairs = []
     for left, right in combinations(eligible, 2):
@@ -107,13 +122,61 @@ def weak_evidence(units: list[dict], spans: list[dict]) -> tuple[list[dict], dic
         speakers = sorted({labels[first], labels[second]})
         if len(speakers) == 1:
             kind = "split"
+        elif negative_groups is not None and tuple(speakers) not in negative_groups:
+            continue
         elif right["start"] - left["end"] <= NEARBY_SECONDS:
             kind = "merge_nearby"
         else:
             kind = "merge_distant"
         pairs.append({"ids": [first, second], "kind": kind, "community_ids": speakers})
-    return pairs, {"labelled_units": len(labels), "excluded_units_by_reason": dict(excluded),
-                   "weak_label_coverage": len(labels) / len(units), "unit_labels": labels}
+    return pairs
+
+
+def self_label_evidence(embedded, baseline: float) -> tuple[list[dict], dict, list[float]]:
+    """Build conservative acoustic cores without inspecting any VBx prediction."""
+    import numpy as np
+    from scipy.cluster.hierarchy import fcluster, linkage, maxdists
+    from scipy.spatial.distance import squareform
+
+    rows, valid, vectors = embedded
+    thresholds = sweep_thresholds(baseline)
+    labels = {}
+    negatives = set()
+    supported_core_count = 0
+    if vectors is not None and len(valid) >= 2:
+        values = np.asarray(vectors[:, 0, :])
+        values = values / np.linalg.norm(values, axis=1, keepdims=True)
+        affinity = np.clip(values @ values.T, -1, 1)
+        distance = 1.0 - affinity
+        np.fill_diagonal(distance, 0)
+        core_tree = linkage(squareform(distance, checks=False), method="complete")
+        groups = fcluster(core_tree, 1 - SELF_LABEL_POLICY["core_min_cosine"], criterion="distance")
+        cores = {str(group): np.flatnonzero(groups == group) for group in np.unique(groups)}
+        cores = {key: members for key, members in cores.items() if len(members) >= SELF_LABEL_POLICY["min_core_units"]}
+        for a, b in combinations(sorted(cores), 2):
+            if np.max(affinity[np.ix_(cores[a], cores[b])]) <= SELF_LABEL_POLICY["negative_max_cosine"]:
+                negatives.add((a, b))
+        supported = {key for pair in negatives for key in pair}
+        supported_core_count = len(supported)
+        for key in supported:
+            labels.update((rows[valid[index]]["id"], key) for index in cores[key])
+
+        # VBx uses centroid linkage and a distance cutoff. maxdists handles
+        # inversions in that dendrogram, matching scipy's distance criterion.
+        tree = linkage(values, method="centroid", metric="euclidean")
+        cuts = np.unique(maxdists(tree))
+        outside_grid = cuts[((cuts < min(thresholds)) | (cuts > max(thresholds)))
+                            & (cuts > 0) & (cuts <= SELF_LABEL_POLICY["max_threshold"])]
+        if outside_grid.size:
+            positions = np.rint(np.asarray(SELF_LABEL_POLICY["adaptive_threshold_quantiles"])
+                                * (outside_grid.size - 1)).astype(int)
+            thresholds.extend(float(cut) for cut in np.unique(outside_grid[positions]))
+
+    pairs = label_pairs(rows, labels, negatives)
+    return pairs, {"evidence_source": "wespeaker_acoustic_cores", "labelled_units": len(labels),
+                   "excluded_units_by_reason": {"outside_supported_acoustic_cores": len(rows) - len(labels)},
+                   "weak_label_coverage": len(labels) / len(rows) if rows else 0.0, "unit_labels": labels,
+                   "supported_core_count": supported_core_count, "negative_core_pairs": len(negatives)}, thresholds
 
 
 def assigned(rows: list[dict]) -> dict[int, str]:
@@ -177,29 +240,32 @@ def summarize(parameters: dict, rows: list[dict], pairs: list[dict], hint: tuple
     labels = assigned(rows)
     count = len(set(labels.values()))
     return {"parameters": parameters, "speakers": count,
-            "unassigned_fraction": 1 - len(labels) / len(rows), "pair_metrics": pair_metrics(pairs, labels),
+            "unassigned_fraction": 1 - len(labels) / len(rows) if rows else 0.0, "pair_metrics": pair_metrics(pairs, labels),
             "speaker_count_penalty": penalty(count, hint), "assignments": rows}
 
 
-def choose(candidates: list[dict], pairs: list[dict], coverage: float) -> dict:
+def choose(candidates: list[dict], pairs: list[dict], coverage: float, *, self_labels: bool = False) -> dict:
     baseline, *alternatives = candidates
     baseline_labels = assigned(baseline["assignments"])
     # All eligible alternatives contain these exact assignments' IDs; use
     # the same compared subset even if another run can additionally label a unit.
     baseline_pairs = [pair for pair in pairs if pair_outcome(pair, baseline_labels) is not None]
     baseline_metrics = baseline["pair_metrics"]
+    primary = ("split", "merge_all") if self_labels else PRIMARY
+    min_groups = (SELF_LABEL_POLICY["min_positive_groups"], SELF_LABEL_POLICY["min_negative_groups"]) if self_labels else (
+        MIN_GROUPS, MIN_GROUPS)
     reasons = []
     if coverage < MIN_WEAK_COVERAGE:
         reasons.append("weak_label_coverage_below_minimum")
-    for kind in PRIMARY:
+    for kind, minimum in zip(primary, min_groups, strict=True):
         metrics = baseline_metrics[kind]
-        if metrics["compared_pairs"] < MIN_PAIRS or metrics["compared_groups"] < MIN_GROUPS:
+        if metrics["compared_pairs"] < MIN_PAIRS or metrics["compared_groups"] < minimum:
             reasons.append(f"{kind}_has_too_few_compared_pairs_or_groups")
         if (metrics["macro_coverage"] or 0) < MIN_PAIR_COVERAGE:
             reasons.append(f"{kind}_has_low_effective_pair_coverage")
 
     def errors(metrics):
-        return [metrics[kind]["macro_error"] for kind in PRIMARY]
+        return [metrics[kind]["macro_error"] for kind in primary]
 
     baseline_errors = errors(baseline_metrics)
     baseline_score = None if None in baseline_errors else mean(baseline_errors)
@@ -233,6 +299,8 @@ def choose(candidates: list[dict], pairs: list[dict], coverage: float) -> dict:
 
     recommended = min(accepted)[-1] if accepted else 0
     return {"recommended_index": recommended, "best_scored_alternative_index": min(ranked)[-1] if ranked else None,
+            "evidence_source": "wespeaker_acoustic_cores" if self_labels else "community-1",
+            "primary_metrics": primary,
             "reasons": reasons or (["no_candidate_with_clear_weak_label_improvement"] if not recommended
                                    else ["clear_weak_label_improvement"])}
 
@@ -284,8 +352,9 @@ def listening_examples(default: list[dict], alternative: list[dict], pairs: list
 
 def compare_candidates(candidates: list[dict], evidence: dict) -> dict:
     pairs = evidence["pairs"]
-    decision = choose(candidates, pairs, evidence["weak_label_coverage"])
-    if evidence["track_status"] != "available":
+    self_labels = evidence.get("evidence_source") == "wespeaker_acoustic_cores"
+    decision = choose(candidates, pairs, evidence["weak_label_coverage"], self_labels=self_labels)
+    if not self_labels and evidence["track_status"] != "available":
         decision["reasons"].insert(0, "community_1_ordinary_activity_missing_or_empty")
     baseline = candidates[0]
     default_partition = partition(baseline["assignments"])
@@ -304,7 +373,14 @@ def compare_candidates(candidates: list[dict], evidence: dict) -> dict:
     return {"decision": decision, "listen_against_index": compare, "listen": examples}
 
 
-def run_experiment(request: dict, hint: tuple[int, int] | None, community_track: Path | None) -> dict:
+def score_threshold(clustering, embedded, parameters, criterion, pairs, hint=None) -> dict:
+    clustering.instantiate({"ahc_criterion": criterion, **parameters})
+    rows = cluster_dialogue_embeddings(clustering, *embedded)
+    return summarize(parameters, rows, pairs, hint)
+
+
+def run_experiment(request: dict, hint: tuple[int, int] | None, community_track: Path | None,
+                   *, self_labels: bool = False) -> dict:
     validate_request(request)
     preflight = run_request({**request, "preflight": True})
     if preflight["status"] != "completed":
@@ -333,20 +409,25 @@ def run_experiment(request: dict, hint: tuple[int, int] | None, community_track:
     embedded = embed_dialogue_units(embedding, waveform, rate, units)
     del waveform, embedding
 
-    pairs, evidence = weak_evidence(embedded[0], spans)
+    if self_labels and not spans:
+        pairs, evidence, thresholds = self_label_evidence(embedded, baseline["ahc_threshold"])
+    else:
+        pairs, evidence = weak_evidence(embedded[0], spans)
+        thresholds = sweep_thresholds(baseline["ahc_threshold"])
     evidence.update(track=str(community_track) if community_track else None,
                     track_sha256=file_sha256(community_track) if community_track else None,
                     track_status="available" if spans else "empty" if community_track else "missing",
                     pairs=pairs)
-    thresholds = sweep_thresholds(baseline["ahc_threshold"])
     candidates = []
     for index, threshold in enumerate(thresholds):
         params = {**baseline, "ahc_threshold": threshold}
-        if index:
-            clustering.instantiate({"ahc_criterion": config["ahc_criterion"], **params})
         print(f"Running VBx at AHC {threshold:g}", file=sys.stderr, flush=True)
-        rows = cluster_dialogue_embeddings(clustering, *embedded)
-        candidates.append(summarize(params, rows, pairs, hint))
+        if index:
+            candidate = score_threshold(clustering, embedded, params, config["ahc_criterion"], pairs, hint)
+        else:
+            rows = cluster_dialogue_embeddings(clustering, *embedded)
+            candidate = summarize(params, rows, pairs, hint)
+        candidates.append(candidate)
 
     return {"protocol_version": "1.0", "audio": str(audio), "audio_sha256": audio_hash,
             "audio_duration_seconds": duration, "units": len(units), "embedded_units": len(embedded[1]),
@@ -358,7 +439,8 @@ def run_experiment(request: dict, hint: tuple[int, int] | None, community_track:
                         "min_weak_coverage": MIN_WEAK_COVERAGE, "min_pair_coverage": MIN_PAIR_COVERAGE,
                         "min_pairs_per_primary_metric": MIN_PAIRS, "min_groups_per_primary_metric": MIN_GROUPS,
                         "min_weak_gain": MIN_GAIN, "max_component_regression": MAX_COMPONENT_REGRESSION,
-                        "max_count_penalty": MAX_COUNT_PENALTY}}
+                        "max_count_penalty": MAX_COUNT_PENALTY,
+                        "self_label_policy": SELF_LABEL_POLICY if self_labels else None}}
 
 
 def markdown_report(report: dict) -> str:
@@ -372,6 +454,10 @@ def markdown_report(report: dict) -> str:
     evidence, decision = report["weak_evidence"], report["decision"]
     candidates = report["candidates"]
     recommended = candidates[decision["recommended_index"]]["parameters"]
+    self_labels = decision["evidence_source"] == "wespeaker_acoustic_cores"
+    evidence_label = "WeSpeaker 自生成的声学核心" if self_labels else "Community-1 普通活动轨"
+    balance = ("自标签正例按声学核心等权，负例在声学分离的核心组合间等权。"
+               if self_labels else "同人对按 Community-1 ID 等权，异人对按无序 ID 对等权。段间隔超过 30 秒的异人对只供诊断。")
     hint = report["speaker_count_hint"]
     hint_text = ("%d–%d" % tuple(hint)) if hint else "未提供"
     lines = [
@@ -383,11 +469,10 @@ def markdown_report(report: dict) -> str:
         f"- 推荐参数 `{json.dumps(recommended)}`。",
         f"- 决策依据 `{', '.join(decision['reasons'])}`。",
         f"- Community-1 普通活动轨状态 `{evidence['track_status']}`。"
-        f"弱标签覆盖 {evidence['labelled_units']}/{report['units']} 段。",
+        f"本次使用 {evidence_label}，弱标签覆盖 {evidence['labelled_units']}/{report['units']} 段。",
         "",
-        "错拆与错并衡量 Community-1 弱标签一致性。真实 DER 需要人工参考轨。",
-        "同人对按 Community-1 ID 等权，异人对按无序 ID 对等权。段间隔超过 30 秒的异人对只供诊断。",
-        "不同场景的不同 ID 也只是弱负例。时间邻近只能近似场景，跨场景的身份仍需试听。",
+        "错拆与错并衡量弱标签一致性。真实 DER 需要人工参考轨。",
+        balance,
         "",
         "| 用途 | AHC | Fa | Fb | VBx 人数 | 分组同基线 | 错拆 | 错并（全部／近邻／远距） | 弱标签覆盖 | 有效对覆盖（拆／近邻并） | 未分配 |",
         "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |",
@@ -432,6 +517,7 @@ def main() -> None:
     parser.add_argument("--device", choices=("cpu", "cuda"))
     parser.add_argument("--speakers", type=speaker_range)
     parser.add_argument("--community-track", type=Path)
+    parser.add_argument("--self-labels", action="store_true", help="Use acoustic pseudo-labels if no Community-1 track is available")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
 
@@ -455,7 +541,8 @@ def main() -> None:
     if args.device:
         request["device"] = args.device
     try:
-        report = run_experiment(request, args.speakers, args.community_track.resolve() if args.community_track else None)
+        report = run_experiment(request, args.speakers, args.community_track.resolve() if args.community_track else None,
+                                self_labels=args.self_labels)
         report["dialogue_source"] = str(args.dialogue.resolve())
         report["dialogue_source_sha256"] = file_sha256(args.dialogue)
         args.output_dir.mkdir(parents=True, exist_ok=False)
