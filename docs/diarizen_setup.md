@@ -54,6 +54,25 @@ Windows 解释器路径使用 `Scripts/python.exe`。修改后重启后端。解
 
 Emilia 保留其 UVR、Silero VAD、Whisper 与 DNSMOS；包装器只替换旧的说话人模型及令牌门槛，训练切段只使用无重叠的说话人区间。旧版基线工人移到 `experiments/`，供离线对照使用。
 
+## 离线自动选参
+
+用现有剧本和生成它的原声对白音轨运行。命令使用本地 DiariZen 环境和已就绪的模型，写入新报告目录。
+
+```sh
+.venv-diarizen/bin/python experiments/select_speaker_clustering.py \
+  --dialogue /path/to/project/script.json \
+  --audio /path/to/project/dialogue.wav \
+  --model-path .cache/diarizen/diarizen-large-v2 \
+  --embedding-path .cache/diarizen/wespeaker-resnet34.bin \
+  --device cuda --speakers 14-18 --output-dir workspace/project-speaker-sweep
+```
+
+`--device cpu` 可在 CPU 上运行。`--speakers` 可填人数或范围，也可以省略。也可把保存的 DiariZen 请求 JSON 传给 `--dialogue`，直接沿用其中的音频、模型路径和片段。
+
+算法提取一次声纹，固定 `Fa/Fb`，从当前基线向两侧扫描 AHC 距离阈值，最终人数取自 VBx。可用 `--community-track` 加载 `experiments/diarization_worker.py` 生成的同源 Community-1 结果。程序使用普通活动轨，对照经过叠话、串人和覆盖筛选的固定弱标签对，按说话人和说话人组合等权计分。人数只是软先验。证据不足、比较覆盖下降或未发现明确改善时，推荐保留基线。
+
+`report.md` 汇总人数、弱标签错拆与错并、覆盖和试听分歧时间戳。`report.json` 同时保留逐段分配与选参依据。弱标签分数衡量模型间一致性，真实 DER 需要人工参考轨。选参命令仅用于离线比较，剧本、角色绑定和默认解析入口保持原样。
+
 ## 音频来源与细切
 
 ### 聚类前的叠话检查

@@ -108,11 +108,10 @@ def _load_diarizen(request: dict):
     return embedding, clustering
 
 
-def cluster_dialogue_units(embedding, clustering, waveform, rate: int, units: list[dict]) -> list[dict]:
-    """Cluster one DiariZen WeSpeaker embedding per final dialogue interval."""
+def embed_dialogue_units(embedding, waveform, rate: int, units: list[dict]):
+    """Extract one WeSpeaker vector per eligible final dialogue interval."""
     import numpy as np
     import torchaudio
-    from pyannote.core import SlidingWindow, SlidingWindowFeature
 
     duration = waveform.shape[-1] / rate
     mono = waveform.mean(dim=0, keepdim=True)
@@ -137,17 +136,30 @@ def cluster_dialogue_units(embedding, clustering, waveform, rate: int, units: li
             row["reason"] = "invalid_dialogue_embedding"
             continue
         vectors.append(vector)
-        valid.append(row)
+        valid.append(len(rows) - 1)
 
-    if vectors:
+    return rows, valid, np.stack(vectors)[:, None, :] if vectors else None
+
+
+def cluster_dialogue_embeddings(clustering, rows: list[dict], valid: list[int], embeddings) -> list[dict]:
+    """Assign VBx labels without changing the shared embedding rows."""
+    import numpy as np
+    from pyannote.core import SlidingWindow, SlidingWindowFeature
+
+    assignments = [row.copy() for row in rows]
+    if embeddings is not None:
         # VBx accepts (chunks, local speakers, dimensions). Here every chunk
         # is a dialogue unit, with one candidate speaker and one active slot.
-        embeddings = np.stack(vectors)[:, None, :]
         active = SlidingWindowFeature(np.ones((len(valid), 1, 1), dtype=np.float32), SlidingWindow())
         labels, _, _ = clustering(embeddings=embeddings, segmentations=active)
-        for row, label in zip(valid, labels[:, 0], strict=True):
-            row["speaker"] = str(int(label))
-    return rows
+        for index, label in zip(valid, labels[:, 0], strict=True):
+            assignments[index]["speaker"] = str(int(label))
+    return assignments
+
+
+def cluster_dialogue_units(embedding, clustering, waveform, rate: int, units: list[dict]) -> list[dict]:
+    """Cluster one DiariZen WeSpeaker embedding per final dialogue interval."""
+    return cluster_dialogue_embeddings(clustering, *embed_dialogue_units(embedding, waveform, rate, units))
 
 
 def run_request(request: dict) -> dict:
