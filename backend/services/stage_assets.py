@@ -1031,3 +1031,162 @@ def delete_stage_preset(preset_id: str) -> StagePresetDeleteResponse:
     with _LOCK:
         target.unlink()
     return StagePresetDeleteResponse(deleted_id=preset_id)
+
+
+def aspect_dimensions(aspect_ratio: str) -> Tuple[int, int]:
+    """根据画幅比例返回标准逻辑分辨率。"""
+    if aspect_ratio == "9:16":
+        return 1080, 1920
+    if aspect_ratio == "1:1":
+        return 1080, 1080
+    return 1920, 1080
+
+
+def _collect_script_speakers(script: object) -> List[str]:
+    ordered: List[str] = []
+    seen: set[str] = set()
+    for seg in getattr(script, "segments", []) or []:
+        spk = getattr(seg, "speaker", "")
+        if spk and spk != "UNKNOWN" and spk not in seen:
+            seen.add(spk)
+            ordered.append(spk)
+    characters = getattr(script, "characters", {}) or {}
+    for key in characters:
+        if key != "UNKNOWN" and key not in seen:
+            seen.add(key)
+            ordered.append(key)
+    if not ordered and characters:
+        ordered.append(next(iter(characters)))
+    return ordered or ["S01"]
+
+
+def instantiate_stage_template_for_script(
+    template_stage: StageConfig,
+    script: object,
+    aspect_ratio: Optional[str] = None,
+) -> StageConfig:
+    """将通用舞台模板绑定到项目实际角色与媒体模式，与前端 stageTemplates 行为一致。"""
+    stage = template_stage.model_copy(deep=True)
+    if aspect_ratio in {"16:9", "9:16", "1:1"}:
+        w, h = aspect_dimensions(aspect_ratio)
+        stage.aspect_ratio = aspect_ratio  # type: ignore[assignment]
+        stage.width = w
+        stage.height = h
+
+    speakers = _collect_script_speakers(script)
+    characters = getattr(script, "characters", {}) or {}
+    has_source_video = bool(getattr(getattr(script, "media", None), "source_video", None))
+
+    def _display_name(spk: str) -> str:
+        cfg = characters.get(spk)
+        return str(getattr(cfg, "display_name", "") or spk)
+
+    if stage.template_id == "podcast_roundtable":
+        count = min(4, max(1, len(speakers)))
+        non_actors = [layer for layer in stage.layers if not isinstance(layer, ActorLayer)]
+        hud_idx = next((i for i, layer in enumerate(non_actors) if isinstance(layer, HudLayer)), -1)
+        actors: List[ActorLayer] = []
+        cameras = [StageCameraPreset(id="wide", label="全景圆桌", x=0.5, y=0.5, zoom=1.0)]
+        for i in range(count):
+            spk = speakers[i]
+            x = 0.5 if count == 1 else round(0.18 + (0.64 * i) / (count - 1), 3)
+            y = 0.6 if count >= 3 and (i == 0 or i == count - 1) else 0.58
+            scale = 0.72 if count >= 4 else (0.8 if count == 3 else 0.86)
+            actors.append(
+                ActorLayer(
+                    id=f"actor_{spk}",
+                    name=_display_name(spk),
+                    speaker=spk,
+                    speaking_scale_boost=1.05,
+                    idle_dim=0.72,
+                    transform=LayerTransform(
+                        x=x,
+                        y=y,
+                        scale=scale,
+                        flip_x=i >= (count + 1) // 2,
+                        parallax=0.18 + (i % 2) * 0.02,
+                    ),
+                )
+            )
+            cameras.append(
+                StageCameraPreset(id=f"focus_{spk}", label=f"特写 {_display_name(spk)}", x=x, y=0.48, zoom=1.28)
+            )
+        if hud_idx >= 0:
+            stage.layers = [*non_actors[:hud_idx], *actors, *non_actors[hud_idx:]]
+        else:
+            stage.layers = [*non_actors, *actors]
+        stage.cameras = cameras
+        return stage
+
+    bound_slots: Dict[str, str] = {}
+    next_layers = []
+    slot_cursor = 0
+    for layer in stage.layers:
+        if isinstance(layer, ActorLayer):
+            match = re.match(r"^SLOT_(\d+)$", layer.speaker, re.IGNORECASE)
+            if match:
+                slot_idx = max(0, int(match.group(1)) - 1)
+                if slot_idx < len(speakers):
+                    spk = speakers[slot_idx]
+                    bound_slots[layer.speaker.upper()] = spk
+                    layer_copy = layer.model_copy(deep=True)
+                    layer_copy.id = f"actor_{spk}"
+                    layer_copy.name = _display_name(spk)
+                    layer_copy.speaker = spk
+                    next_layers.append(layer_copy)
+                elif slot_idx == 0:
+                    spk = speakers[0]
+                    bound_slots[layer.speaker.upper()] = spk
+                    layer_copy = layer.model_copy(deep=True)
+                    layer_copy.id = f"actor_{spk}"
+                    layer_copy.name = _display_name(spk)
+                    layer_copy.speaker = spk
+                    next_layers.append(layer_copy)
+                slot_cursor += 1
+                continue
+            slot_cursor += 1
+        elif isinstance(layer, MediaScreenLayer):
+            screen_copy = layer.model_copy(deep=True)
+            screen_copy.source_mode = "source_video" if has_source_video else "media_list"
+            next_layers.append(screen_copy)
+            continue
+        next_layers.append(layer)
+
+    actor_layers = [layer for layer in next_layers if isinstance(layer, ActorLayer)]
+    if stage.template_id == "podcast_duo" and len(actor_layers) == 1:
+        actor_layers[0].transform.x = 0.5
+        actor_layers[0].transform.y = 0.57
+        actor_layers[0].transform.scale = 0.92
+        actor_layers[0].transform.flip_x = False
+
+    updated_cameras: List[StageCameraPreset] = []
+    for cam in stage.cameras:
+        cam_copy = cam.model_copy(deep=True)
+        match = re.match(r"^focus_(slot_\d+)$", cam_copy.id, re.IGNORECASE)
+        if match:
+            spk = bound_slots.get(match.group(1).upper())
+            if spk:
+                cam_copy.id = f"focus_{spk}"
+                cam_copy.label = f"特写 {_display_name(spk)}"
+        updated_cameras.append(cam_copy)
+
+    stage.layers = next_layers
+    stage.cameras = updated_cameras
+    return stage
+
+
+def ensure_default_stage_for_script(script: object) -> StageConfig:
+    """为尚未配置 stage 的项目返回智能默认 StageConfig（不直接落盘）。"""
+    existing = getattr(script, "stage", None)
+    if isinstance(existing, StageConfig):
+        return existing
+    speakers = _collect_script_speakers(script)
+    if len(speakers) >= 3:
+        template_id = "podcast_roundtable"
+    elif len(speakers) == 2:
+        template_id = "podcast_duo"
+    else:
+        template_id = "explainer_screen"
+    presets = get_builtin_stage_presets()
+    preset = next((p for p in presets if p.preset_id == template_id), presets[0])
+    return instantiate_stage_template_for_script(preset.stage, script)

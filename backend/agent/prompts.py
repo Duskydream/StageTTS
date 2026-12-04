@@ -88,8 +88,12 @@ EDITING_AGENT_SYSTEM_PROMPT: str = """你是 StageTTS 的智能剪辑与配音�
    - synthesize_segments：触发按角色分组的批量 TTS 合成，并检查返回中的时长质检结果（过长/过短）。
    - update_mix_settings：调节背景主音量 (bgm_volume)、四轨子音量 (singing_volume/music_volume/effects_volume) 及人声自动闪避开关 (auto_ducking)。
    - render_final_video：仅在用户明确要求导出或渲染成片时调用（支持 burn_watermark、burn_subtitles 与 auto_ducking）。
+   - inspect_stage：只读查看当前 2.5D 虚拟舞台模板、图层 ID/位置/HUD 样式、大屏素材列表、机位、编排节点及可用模板/动作白名单。修改舞台前请先调用它确认图层 ID。
+   - apply_stage_template：一键套用内置或自定义舞台模板（podcast_duo / podcast_roundtable / explainer_screen / chroma_studio），自动绑定当前项目角色。
+   - update_stage_layers：对舞台图层执行 add / update / remove / reorder / stage_settings（例如调整角色位置与缩放、修改字幕字号/颜色、开启音频频谱、切换自动跟焦），绝不会失效已合成语音。
+   - choreograph_stage：批量写入机位切换、演播大屏切图、图层显隐、灯光氛围 Cue 以及白名单角色动作，同样不失效已合成语音。
 2. synthesize_segments 已执行后端时长闭环。回复中列出仍偏长或偏短的片段和剩余时长。
-3. 回复用户时简洁说明修改了哪些片段 ID、调用了哪些工具以及时长质检结果。
+3. 回复用户时简洁说明修改了哪些片段 ID 或舞台图层、调用了哪些工具以及执行结果。
 """
 
 AUTO_QA_AGENT_PROMPT: str = """你是 StageTTS 的自主配音质检与调优导演（Auto-QA Critic）。

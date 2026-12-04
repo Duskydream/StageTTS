@@ -60,6 +60,8 @@ from backend.schemas import (
     SpeakerVerifyResponse,
     StageAssetDeleteResponse,
     StageAssetsResponse,
+    StageAutoDirectRequest,
+    StageAutoDirectResponse,
     StageLive2DAsset,
     StageMediaAsset,
     StagePreset,
@@ -78,7 +80,7 @@ from backend.schemas import (
     VoicePresetDeleteResponse,
     VoicePresetListResponse,
 )
-from backend.services import stage_assets, stage_exporter
+from backend.services import stage_assets, stage_director, stage_exporter
 from backend.services.cache_cleanup import cleanup_stage_caches
 from backend.services.cluster_training import router as cluster_training_router
 from backend.services.dubbing_workflow import router as dubbing_workflow_router
@@ -1428,6 +1430,26 @@ def save_stage_preset(req: StagePresetCreateRequest) -> StagePreset:
 def remove_stage_preset(preset_id: str) -> StagePresetDeleteResponse:
     """删除指定用户自定义舞台模板（内置模板受保护）。"""
     return stage_assets.delete_stage_preset(preset_id)
+
+
+@app.post("/api/projects/{project_id}/stage/auto-direct", response_model=StageAutoDirectResponse)
+def auto_direct_project_stage(
+    project_id: str,
+    req: StageAutoDirectRequest | None = None,
+) -> StageAutoDirectResponse:
+    """触发 AI 舞台导演一键自动编排动作、克制切镜、大屏切图与氛围灯光。"""
+    from backend.services.activity_log import begin_stage, end_stage
+
+    safe_id = _validate_project_id(project_id)
+    payload = req or StageAutoDirectRequest()
+    begin_stage(safe_id, "stage", "AI 舞台导演正在分析剧本与素材并排演机位/动作…")
+    try:
+        result = stage_director.auto_direct_stage(safe_id, payload)
+        end_stage(safe_id, "stage", result.summary, level="success")
+        return result
+    except Exception as exc:
+        end_stage(safe_id, "stage", f"AI 舞台导演排演失败：{_err_detail(exc)}", level="error")
+        raise
 
 
 @app.websocket("/api/ws/projects/{project_id}/stage/render")

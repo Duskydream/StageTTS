@@ -102,3 +102,5 @@ export type StagePreset = components["schemas"]["StagePreset"];
 export type StagePresetCreateRequest = components["schemas"]["StagePresetCreateRequest"];
 export type StagePresetListResponse = components["schemas"]["StagePresetListResponse"];
 export type StagePresetDeleteResponse = components["schemas"]["StagePresetDeleteResponse"];
+export type StageAutoDirectRequest = components["schemas"]["StageAutoDirectRequest"];
+export type StageAutoDirectResponse = components["schemas"]["StageAutoDirectResponse"];

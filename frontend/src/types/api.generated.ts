@@ -1209,6 +1209,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/stage/auto-direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto Direct Project Stage
+         * @description 触发 AI 舞台导演一键自动编排动作、克制切镜、大屏切图与氛围灯光。
+         */
+        post: operations["auto_direct_project_stage_api_projects__project_id__stage_auto_direct_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3436,6 +3456,68 @@ export interface components {
              * @default []
              */
             builtin_props: components["schemas"]["StageMediaAsset"][];
+        };
+        /**
+         * StageAutoDirectRequest
+         * @description 一键 AI 舞台导演自动排演请求。
+         */
+        StageAutoDirectRequest: {
+            /**
+             * Replace Cues
+             * @default true
+             */
+            replace_cues: boolean;
+            /**
+             * Update Actions
+             * @default true
+             */
+            update_actions: boolean;
+            /**
+             * Min Camera Hold Sec
+             * @default 3
+             */
+            min_camera_hold_sec: number;
+            /**
+             * Style Hint
+             * @default
+             */
+            style_hint: string;
+        };
+        /**
+         * StageAutoDirectResponse
+         * @description 一键 AI 舞台导演自动排演返回结果。
+         */
+        StageAutoDirectResponse: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Used Llm
+             * @default true
+             */
+            used_llm: boolean;
+            /**
+             * Updated Actions
+             * @default 0
+             */
+            updated_actions: number;
+            /**
+             * Camera Cues
+             * @default 0
+             */
+            camera_cues: number;
+            /**
+             * Media Cues
+             * @default 0
+             */
+            media_cues: number;
+            /**
+             * Lighting Cues
+             * @default 0
+             */
+            lighting_cues: number;
+            /** Summary */
+            summary: string;
+            script: components["schemas"]["ProjectScript"];
         };
         /**
          * StageCameraPreset
@@ -6377,6 +6459,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StagePresetDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auto_direct_project_stage_api_projects__project_id__stage_auto_direct_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StageAutoDirectRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageAutoDirectResponse"];
                 };
             };
             /** @description Validation Error */

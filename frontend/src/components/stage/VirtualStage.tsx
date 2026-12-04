@@ -1,9 +1,10 @@
-import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
+import { Loader2, Maximize2, Minimize2, Pause, Play, Sparkles } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LIVE2D_MODELS } from "../../lib/live2dModels";
 import {
   type AvatarCuesResponse,
+  autoDirectStage,
   fetchAvatarCatalog,
   fetchAvatarCues,
   fetchStageAssets,
@@ -21,6 +22,7 @@ import type {
   StageFrameSummary,
 } from "../../stage/types";
 import { getCacheBustedUrl, useProjectStore } from "../../store/useProjectStore";
+import { useWorkflowStore } from "../../store/useWorkflowStore";
 import type { ActorLayer, StageConfig, StageLive2DAsset, StagePreset } from "../../types/script";
 import { TimelineAudio, useDubClips } from "../TimelineAudio";
 import { StageGizmoOverlay } from "./StageGizmoOverlay";
@@ -66,12 +68,18 @@ export const VirtualStage: React.FC = () => {
   const trackStates = useProjectStore((s) => s.trackStates);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
   const audioVersionMap = useProjectStore((s) => s.audioVersionMap);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const ensureStageInitialized = useProjectStore((s) => s.ensureStageInitialized);
   const updateStage = useProjectStore((s) => s.updateStage);
   const applyStageTemplate = useProjectStore((s) => s.applyStageTemplate);
   const updateCharacter = useProjectStore((s) => s.updateCharacter);
+  const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
+  const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
+  const setScript = useProjectStore((s) => s.setScript);
+  const bumpMediaVersion = useProjectStore((s) => s.bumpMediaVersion);
+  const appendLog = useWorkflowStore((s) => s.appendLog);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const stageRootRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +95,8 @@ export const VirtualStage: React.FC = () => {
 
   const [controlsOpen, setControlsOpen] = useState(false);
   const [cleanPresentMode, setCleanPresentMode] = useState(false);
+  const [directing, setDirecting] = useState(false);
+  const [directorNotice, setDirectorNotice] = useState<string | null>(null);
   const [gizmoEnabled, setGizmoEnabled] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -269,6 +279,38 @@ export const VirtualStage: React.FC = () => {
     setCleanPresentMode(false);
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
+    }
+  };
+
+  const handleAutoDirect = async () => {
+    if (!projectId || directing || backendStatus !== "online") {
+      return;
+    }
+    setDirecting(true);
+    setDirectorNotice(null);
+    try {
+      const store = useProjectStore.getState();
+      if (store.isDirty) {
+        await saveProjectScript();
+      }
+      const res = await autoDirectStage(projectId, {
+        replace_cues: true,
+        update_actions: true,
+        min_camera_hold_sec: 3.0,
+      });
+      if (useProjectStore.getState().script?.project_id === projectId) {
+        commitHistoryCheckpoint();
+        setScript(res.script);
+        bumpMediaVersion();
+      }
+      setDirectorNotice(res.summary);
+      appendLog("env_backend", res.summary, "success");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "AI 导演排演失败";
+      setDirectorNotice(msg);
+      appendLog("env_backend", msg, "error");
+    } finally {
+      setDirecting(false);
     }
   };
 
@@ -519,6 +561,21 @@ export const VirtualStage: React.FC = () => {
 
             <button
               type="button"
+              disabled={directing || backendStatus !== "online"}
+              onClick={() => void handleAutoDirect()}
+              className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[3px] border border-[#3a3a3a] bg-[#242424] px-2 text-[10px] text-[#e5e5e5] transition-colors hover:bg-[#303030] disabled:opacity-45"
+              title="结合剧本设定、台词情绪与大屏素材备注，一键生成全片动作、克制切镜与切图编排（支持 Ctrl+Z 撤回）"
+            >
+              {directing ? (
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Sparkles className="h-3 w-3 text-[#a3a3a3]" strokeWidth={1.5} />
+              )}
+              <span>{directing ? "排演中…" : "AI 导演排演"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={enterCleanPresentMode}
               className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#161616] px-2 text-[10px] text-[#a3a3a3] transition-colors hover:border-[#444444] hover:text-[#e5e5e5]"
               title="进入无边框纯净演播窗口（适合演示与 OBS 采集，按 Esc 退出）"
@@ -597,6 +654,19 @@ export const VirtualStage: React.FC = () => {
             >
               <Minimize2 className="h-3 w-3" strokeWidth={1.5} />
               <span>退出 (Esc)</span>
+            </button>
+          </div>
+        )}
+
+        {directorNotice && !cleanPresentMode && (
+          <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-[3px] border border-[#3f3f3f] bg-[#1a1a1a]/95 px-2.5 py-1 text-[10px] text-[#e4e4e4]">
+            <span>{directorNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDirectorNotice(null)}
+              className="text-[#888888] hover:text-[#e4e4e4]"
+            >
+              ×
             </button>
           </div>
         )}

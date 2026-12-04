@@ -1,6 +1,8 @@
 import type {
   StageAssetDeleteResponse,
   StageAssetsResponse,
+  StageAutoDirectRequest,
+  StageAutoDirectResponse,
   StageLive2DAsset,
   StageMediaAsset,
   StagePreset,
@@ -232,4 +234,27 @@ export async function deleteStagePreset(presetId: string): Promise<StagePresetDe
     throw new Error(await readErrorMessage(response, "删除舞台模板失败"));
   }
   return (await response.json()) as StagePresetDeleteResponse;
+}
+
+export async function autoDirectStage(
+  projectId: string,
+  payload: Partial<StageAutoDirectRequest> = {},
+): Promise<StageAutoDirectResponse> {
+  const response = await fetch(
+    `${API_BASE}/projects/${encodeURIComponent(projectId)}/stage/auto-direct`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        replace_cues: payload.replace_cues ?? true,
+        update_actions: payload.update_actions ?? true,
+        min_camera_hold_sec: payload.min_camera_hold_sec ?? 3.0,
+        style_hint: payload.style_hint ?? "",
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, "AI 导演舞台排演失败"));
+  }
+  return (await response.json()) as StageAutoDirectResponse;
 }

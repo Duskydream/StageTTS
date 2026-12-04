@@ -1293,3 +1293,25 @@ class StagePresetDeleteResponse(BaseModel):
     """删除用户自定义舞台模板响应。"""
 
     deleted_id: str
+
+
+class StageAutoDirectRequest(BaseModel):
+    """一键 AI 舞台导演自动排演请求。"""
+
+    replace_cues: bool = True
+    update_actions: bool = True
+    min_camera_hold_sec: float = Field(default=3.0, ge=1.0, le=15.0)
+    style_hint: str = ""
+
+
+class StageAutoDirectResponse(BaseModel):
+    """一键 AI 舞台导演自动排演返回结果。"""
+
+    project_id: str
+    used_llm: bool = True
+    updated_actions: int = 0
+    camera_cues: int = 0
+    media_cues: int = 0
+    lighting_cues: int = 0
+    summary: str
+    script: ProjectScript

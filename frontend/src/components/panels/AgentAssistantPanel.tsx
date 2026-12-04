@@ -61,6 +61,7 @@ const useAgentChatStore = create<AgentChatStoreState>((set) => ({
  */
 export const AgentAssistantPanel: React.FC = () => {
   const script = useProjectStore((s) => s.script);
+  const previewMode = useProjectStore((s) => s.previewMode);
   const selectedSegmentId = useProjectStore((s) => s.selectedSegmentId);
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const isLoading = useProjectStore((s) => s.isLoading);
@@ -143,13 +144,18 @@ export const AgentAssistantPanel: React.FC = () => {
       const res = await sendAgentChat(targetProjectId, text, autoSynthesize);
       const latest = useProjectStore.getState();
       if (latest.script?.project_id === targetProjectId) {
-        if (latest.isDirty) {
+        const hasStageChange = res.tool_logs.some((log) =>
+          ["apply_stage_template", "update_stage_layers", "choreograph_stage"].includes(
+            log.tool_name,
+          ),
+        );
+        if (latest.isDirty || res.tool_logs.length > 0) {
           commitHistoryCheckpoint();
         }
         if (res.synthesized_ids.length > 0) {
           bumpAudioVersion(res.synthesized_ids);
         }
-        if (res.tool_logs.some((log) => log.tool_name === "render_final_video")) {
+        if (hasStageChange || res.tool_logs.some((log) => log.tool_name === "render_final_video")) {
           bumpMediaVersion();
         }
         setScript(res.script);
@@ -173,13 +179,20 @@ export const AgentAssistantPanel: React.FC = () => {
     }
   };
 
-  const quickPrompts = [
-    selectedSegmentId !== null
-      ? `将片段 #${selectedSegmentId} 的台词改得更口语自然，严格贴合时间槽`
-      : "润色全片对白，使其更自然口语化",
-    "检查并精简所有超时片段的译文，防止语速过快",
-    "核对全片情绪标注，修正明显违和的句子",
-  ];
+  const quickPrompts =
+    previewMode === "stage"
+      ? [
+          "切到双人播客模板，把字幕字号调大到 44 并打开音频频谱",
+          "把演播大屏放在左侧、主播移到右侧并开启自动跟焦",
+          "按全片对白情绪帮我编排克制的机位切换和角色动作",
+        ]
+      : [
+          selectedSegmentId !== null
+            ? `将片段 #${selectedSegmentId} 的台词改得更口语自然，严格贴合时间槽`
+            : "润色全片对白，使其更自然口语化",
+          "检查并精简所有超时片段的译文，防止语速过快",
+          "核对全片情绪标注，修正明显违和的句子",
+        ];
 
   return (
     <div className="flex h-full flex-col bg-[#222222] text-[12px]">
