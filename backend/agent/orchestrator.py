@@ -72,6 +72,23 @@ def _summarize_tool_result(tool_name: str, result: Dict[str, Any]) -> str:
         )
     if tool_name == "render_final_video":
         return f"已导出成片 {result.get('output_video')}（字幕={result.get('burn_subtitles', 'none')}）"
+    if tool_name == "inspect_stage":
+        return (
+            f"舞台状态：模板 {result.get('template_id') or '未初始化'}，"
+            f"{len(result.get('layers') or [])} 个图层，{result.get('cue_count', 0)} 个编排节点"
+        )
+    if tool_name == "apply_stage_template":
+        return (
+            f"已套用舞台模板 {result.get('template_name') or result.get('template_id')} "
+            f"（{result.get('aspect_ratio')}，{result.get('layer_count', 0)} 图层）"
+        )
+    if tool_name == "update_stage_layers":
+        return f"已执行 {result.get('applied_ops', 0)} 项舞台图层更新（共 {result.get('layer_count', 0)} 图层）"
+    if tool_name == "choreograph_stage":
+        return (
+            f"已编排舞台：{result.get('added_cues', 0)} 个节点、"
+            f"{result.get('updated_segment_actions', 0)} 句角色动作"
+        )
     return "执行完成"
 
 

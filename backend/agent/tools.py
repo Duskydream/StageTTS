@@ -5,20 +5,33 @@
 
 from __future__ import annotations
 
-import json
-import math
 import re
 import tempfile
 import threading
-import wave
-from array import array
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
 from weakref import WeakValueDictionary
 
+from pydantic import TypeAdapter
+
 from backend import config
-from backend.schemas import ProjectScript, Segment, SegmentPatch, StemVolumes, SubtitleBurnMode, SubtitleLayout, SynthesizeResponse
+from backend.schemas import (
+    ActorLayer,
+    HudLayer,
+    MediaScreenLayer,
+    ProjectScript,
+    Segment,
+    SegmentPatch,
+    StageConfig,
+    StageCue,
+    StageLayer,
+    StemVolumes,
+    SubtitleBurnMode,
+    SubtitleLayout,
+    SynthesizeResponse,
+)
+from backend.services import avatar_actions, stage_assets
 from backend.services.media_mixer import export_project_deliverables
 from backend.services.synthesis import _check_duration, compute_tail_slack_map, synthesize_with_duration_check
 from backend.services.task_runner import GpuBusyError, gpu_task_guard
@@ -573,6 +586,338 @@ def merge_segments(
     }
 
 
+_STAGE_LAYER_ADAPTER: TypeAdapter[StageLayer] = TypeAdapter(StageLayer)
+
+
+def _deep_merge_dict(base: Dict[str, Any], patch: Dict[str, Any]) -> Dict[str, Any]:
+    merged = dict(base)
+    for key, val in patch.items():
+        if isinstance(val, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge_dict(merged[key], val)
+        else:
+            merged[key] = val
+    return merged
+
+
+def inspect_stage(project_id: str) -> Dict[str, Any]:
+    """只读查询当前 2.5D 舞台场景图摘要、角色、大屏素材、机位、Cue 与可用模板/动作目录。"""
+    script = load_project_script(project_id)
+    stage = script.stage
+    layers_summary: List[Dict[str, Any]] = []
+    if stage is not None:
+        for idx, layer in enumerate(stage.layers):
+            entry: Dict[str, Any] = {
+                "index": idx,
+                "id": layer.id,
+                "name": layer.name,
+                "type": layer.type,
+                "visible": layer.visible,
+                "locked": layer.locked,
+                "transform": layer.transform.model_dump(mode="json"),
+            }
+            if isinstance(layer, ActorLayer):
+                entry["speaker"] = layer.speaker
+                entry["speaking_scale_boost"] = layer.speaking_scale_boost
+                entry["idle_dim"] = layer.idle_dim
+            elif isinstance(layer, MediaScreenLayer):
+                entry["source_mode"] = layer.source_mode
+                entry["active_item_id"] = layer.active_item_id
+                entry["items"] = [
+                    {"id": it.id, "label": it.label, "kind": it.kind, "notes": it.notes}
+                    for it in layer.items
+                ]
+            elif isinstance(layer, HudLayer):
+                entry["subtitle"] = layer.subtitle.model_dump(mode="json")
+                entry["nameplate"] = layer.nameplate.model_dump(mode="json")
+                entry["visualizer"] = layer.visualizer.model_dump(mode="json")
+                entry["badge"] = layer.badge.model_dump(mode="json")
+            layers_summary.append(entry)
+
+    return {
+        "project_id": project_id,
+        "initialized": stage is not None,
+        "template_id": stage.template_id if stage else None,
+        "aspect_ratio": stage.aspect_ratio if stage else "16:9",
+        "width": stage.width if stage else 1920,
+        "height": stage.height if stage else 1080,
+        "active_camera_id": stage.active_camera_id if stage else "wide",
+        "auto_focus_speaker": stage.auto_focus_speaker if stage else False,
+        "auto_focus_zoom": stage.auto_focus_zoom if stage else 1.18,
+        "layers": layers_summary,
+        "cameras": [cam.model_dump(mode="json") for cam in stage.cameras] if stage else [],
+        "cue_count": len(stage.cues) if stage else 0,
+        "cues": [cue.model_dump(mode="json") for cue in stage.cues] if stage else [],
+        "characters": {
+            key: {
+                "display_name": cfg.display_name,
+                "avatar_type": cfg.avatar.type if cfg.avatar else None,
+            }
+            for key, cfg in script.characters.items()
+        },
+        "available_templates": [
+            {"id": p.preset_id, "name": p.name, "builtin": p.builtin}
+            for p in stage_assets.list_stage_presets()
+        ],
+        "available_actions": avatar_actions.action_ids(),
+    }
+
+
+def apply_stage_template(
+    project_id: str,
+    template_id: str,
+    aspect_ratio: Optional[str] = None,
+) -> Dict[str, Any]:
+    """套用内置或已保存舞台模板并自动映射项目角色（写盘自动留存快照，绝不失效已有 TTS 音频）。"""
+    with project_task_guard(project_id):
+        script = load_project_script(project_id)
+        presets = stage_assets.list_stage_presets()
+        preset = next((p for p in presets if p.preset_id == template_id), None)
+        if preset is None:
+            valid_ids = [p.preset_id for p in presets]
+            raise ValueError(f"未找到舞台模板 '{template_id}'，可用模板: {valid_ids}")
+
+        instantiated = stage_assets.instantiate_stage_template_for_script(
+            preset.stage, script, aspect_ratio=aspect_ratio,
+        )
+        script.stage = instantiated
+        save_project_script(script)
+        return {
+            "project_id": project_id,
+            "template_id": preset.preset_id,
+            "template_name": preset.name,
+            "aspect_ratio": instantiated.aspect_ratio,
+            "layer_count": len(instantiated.layers),
+            "actor_speakers": [layer.speaker for layer in instantiated.layers if isinstance(layer, ActorLayer)],
+            "camera_ids": [c.id for c in instantiated.cameras],
+        }
+
+
+def update_stage_layers(
+    project_id: str,
+    ops: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """对舞台图层与全局舞台设置执行批量原子操作（add/update/remove/reorder/stage_settings）。
+
+    仅修改 script.stage，绝不触发 TTS 音频失效，并自动保存历史快照。
+    """
+    if not isinstance(ops, list) or not ops:
+        raise ValueError("ops 不能为空列表")
+
+    with project_task_guard(project_id):
+        script = load_project_script(project_id)
+        stage = stage_assets.ensure_default_stage_for_script(script).model_copy(deep=True)
+        applied = 0
+
+        for raw_op in ops:
+            if not isinstance(raw_op, dict):
+                raise ValueError("每条图层操作必须为对象")
+            op_kind = str(raw_op.get("op") or "").strip().lower()
+
+            if op_kind == "add":
+                layer_data = raw_op.get("layer")
+                if not isinstance(layer_data, dict):
+                    raise ValueError("add 操作必须提供 layer 对象")
+                new_layer = _STAGE_LAYER_ADAPTER.validate_python(layer_data)
+                if any(layer.id == new_layer.id for layer in stage.layers):
+                    raise ValueError(f"图层 ID 已存在: {new_layer.id}")
+                insert_idx = raw_op.get("index")
+                if isinstance(insert_idx, int):
+                    clamped = max(0, min(len(stage.layers), insert_idx))
+                    stage.layers.insert(clamped, new_layer)
+                else:
+                    hud_idx = next((i for i, layer in enumerate(stage.layers) if isinstance(layer, HudLayer)), -1)
+                    if hud_idx >= 0 and not isinstance(new_layer, HudLayer):
+                        stage.layers.insert(hud_idx, new_layer)
+                    else:
+                        stage.layers.append(new_layer)
+                applied += 1
+
+            elif op_kind == "update":
+                layer_id = str(raw_op.get("layer_id") or "")
+                patch = raw_op.get("patch")
+                if not layer_id or not isinstance(patch, dict):
+                    raise ValueError("update 操作必须提供 layer_id 与 patch 对象")
+                idx = next((i for i, layer in enumerate(stage.layers) if layer.id == layer_id), -1)
+                if idx < 0:
+                    raise ValueError(f"未找到图层: {layer_id}")
+                current_dict = stage.layers[idx].model_dump(mode="python")
+                merged = _deep_merge_dict(current_dict, patch)
+                merged["id"] = layer_id
+                merged["type"] = stage.layers[idx].type
+                stage.layers[idx] = _STAGE_LAYER_ADAPTER.validate_python(merged)
+                applied += 1
+
+            elif op_kind == "remove":
+                layer_id = str(raw_op.get("layer_id") or "")
+                before = len(stage.layers)
+                stage.layers = [layer for layer in stage.layers if layer.id != layer_id]
+                if len(stage.layers) == before:
+                    raise ValueError(f"未找到待删除图层: {layer_id}")
+                applied += 1
+
+            elif op_kind == "reorder":
+                wanted_ids = raw_op.get("layer_ids")
+                if not isinstance(wanted_ids, list):
+                    raise ValueError("reorder 操作必须提供 layer_ids 数组")
+                by_id = {layer.id: layer for layer in stage.layers}
+                reordered: List[StageLayer] = []
+                used: set[str] = set()
+                for lid in wanted_ids:
+                    key = str(lid)
+                    if key in by_id and key not in used:
+                        reordered.append(by_id[key])
+                        used.add(key)
+                for layer in stage.layers:
+                    if layer.id not in used:
+                        reordered.append(layer)
+                stage.layers = reordered
+                applied += 1
+
+            elif op_kind == "stage_settings":
+                patch = raw_op.get("patch")
+                if not isinstance(patch, dict):
+                    raise ValueError("stage_settings 操作必须提供 patch 对象")
+                stage_dict = stage.model_dump(mode="python")
+                allowed_top = {
+                    "aspect_ratio",
+                    "active_camera_id",
+                    "auto_focus_speaker",
+                    "auto_focus_zoom",
+                    "default_transition_sec",
+                    "cameras",
+                }
+                for k, v in patch.items():
+                    if k in allowed_top:
+                        stage_dict[k] = v
+                if "aspect_ratio" in patch and patch["aspect_ratio"] in {"16:9", "9:16", "1:1"}:
+                    w, h = stage_assets.aspect_dimensions(patch["aspect_ratio"])
+                    stage_dict["width"] = w
+                    stage_dict["height"] = h
+                stage = StageConfig.model_validate(stage_dict)
+                applied += 1
+            else:
+                raise ValueError(f"不支持的舞台图层操作类型: {op_kind}")
+
+        script.stage = StageConfig.model_validate(stage.model_dump(mode="python"))
+        save_project_script(script)
+        return {
+            "project_id": project_id,
+            "applied_ops": applied,
+            "layer_count": len(script.stage.layers),
+            "layer_ids": [layer.id for layer in script.stage.layers],
+        }
+
+
+def choreograph_stage(
+    project_id: str,
+    cues: Optional[List[Dict[str, Any]]] = None,
+    segment_actions: Optional[List[Dict[str, Any]]] = None,
+    replace_cues: bool = False,
+) -> Dict[str, Any]:
+    """批量编排舞台时间轴 Cue（切机位/大屏切图/图层显隐/灯光氛围）与白名单角色动作。
+
+    严格不触发任何 TTS 音频失效，并自动保存历史快照。
+    """
+    with project_task_guard(project_id):
+        script = load_project_script(project_id)
+        stage = stage_assets.ensure_default_stage_for_script(script).model_copy(deep=True)
+
+        duration = max(
+            float(script.media.duration or 0.0),
+            max((float(seg.end) for seg in script.segments), default=0.0),
+        )
+        valid_camera_ids = {c.id for c in stage.cameras}
+        valid_layer_ids = {layer.id for layer in stage.layers}
+        screen_items_by_layer = {
+            layer.id: {it.id for it in layer.items}
+            for layer in stage.layers
+            if isinstance(layer, MediaScreenLayer)
+        }
+
+        existing_cues = [] if replace_cues else list(stage.cues)
+        used_cue_ids = {c.id for c in existing_cues}
+        added_cues = 0
+        skipped_cues: List[str] = []
+
+        for idx, raw_cue in enumerate(cues or []):
+            if not isinstance(raw_cue, dict):
+                skipped_cues.append(f"cue[{idx}]: 非对象")
+                continue
+            cue_data = dict(raw_cue)
+            if not cue_data.get("id"):
+                gen_id = f"cue_{len(used_cue_ids) + 1}_{idx}"
+                while gen_id in used_cue_ids:
+                    gen_id = f"{gen_id}_x"
+                cue_data["id"] = gen_id
+            if duration > 0 and "time" in cue_data:
+                try:
+                    cue_data["time"] = round(max(0.0, min(duration, float(cue_data["time"]))), 3)
+                except (TypeError, ValueError):
+                    pass
+            try:
+                parsed = StageCue.model_validate(cue_data)
+            except Exception as exc:
+                skipped_cues.append(f"cue[{idx}]: 校验失败 ({exc})")
+                continue
+
+            if parsed.kind == "camera" and parsed.camera_override is None:
+                if not parsed.camera_id or parsed.camera_id not in valid_camera_ids:
+                    skipped_cues.append(f"{parsed.id}: 无效机位 {parsed.camera_id}")
+                    continue
+            elif parsed.kind == "media_switch":
+                if not parsed.layer_id or parsed.layer_id not in screen_items_by_layer:
+                    skipped_cues.append(f"{parsed.id}: 无效大屏图层 {parsed.layer_id}")
+                    continue
+                if not parsed.media_item_id or parsed.media_item_id not in screen_items_by_layer[parsed.layer_id]:
+                    skipped_cues.append(f"{parsed.id}: 无效大屏素材 {parsed.media_item_id}")
+                    continue
+            elif parsed.kind == "layer_patch":
+                if not parsed.layer_id or parsed.layer_id not in valid_layer_ids:
+                    skipped_cues.append(f"{parsed.id}: 无效图层 {parsed.layer_id}")
+                    continue
+            elif parsed.kind == "lighting_mood":
+                if parsed.mood is None:
+                    skipped_cues.append(f"{parsed.id}: 缺少 mood")
+                    continue
+
+            if parsed.id in used_cue_ids:
+                existing_cues = [c for c in existing_cues if c.id != parsed.id]
+            used_cue_ids.add(parsed.id)
+            existing_cues.append(parsed)
+            added_cues += 1
+
+        existing_cues.sort(key=lambda item: item.time)
+        stage.cues = existing_cues
+
+        seg_by_id = {seg.id: seg for seg in script.segments}
+        updated_actions = 0
+        for item in segment_actions or []:
+            if not isinstance(item, dict) or "id" not in item:
+                continue
+            try:
+                seg_id = int(item["id"])
+            except (TypeError, ValueError):
+                continue
+            seg = seg_by_id.get(seg_id)
+            if seg is None:
+                continue
+            canonical = avatar_actions.normalise_action(item.get("action"), seg.emotion)
+            if canonical:
+                # 仅修改动作标签，绝不改动 tts_wav / status
+                seg.action = canonical
+                updated_actions += 1
+
+        script.stage = StageConfig.model_validate(stage.model_dump(mode="python"))
+        save_project_script(script)
+        return {
+            "project_id": project_id,
+            "cue_count": len(script.stage.cues),
+            "added_cues": added_cues,
+            "updated_segment_actions": updated_actions,
+            "skipped_cues": skipped_cues,
+        }
+
+
 TOOL_REGISTRY: Dict[str, Callable[..., Dict[str, Any]]] = {
     "inspect_project_quality": inspect_project_quality,
     "query_script": query_script,
@@ -582,6 +927,10 @@ TOOL_REGISTRY: Dict[str, Callable[..., Dict[str, Any]]] = {
     "synthesize_segments": synthesize_segments,
     "update_mix_settings": update_mix_settings,
     "render_final_video": render_final_video,
+    "inspect_stage": inspect_stage,
+    "apply_stage_template": apply_stage_template,
+    "update_stage_layers": update_stage_layers,
+    "choreograph_stage": choreograph_stage,
 }
 
 
@@ -741,6 +1090,94 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "burn_watermark": {
                         "type": "boolean",
                         "description": "是否烧录“AI 合成语音”硬水印（默认 false 使用无损流拷贝）",
+                    },
+                },
+                "required": ["project_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_stage",
+            "description": "只读查询当前 2.5D 虚拟舞台摘要（模板、图层 ID/位置/样式、角色绑定、大屏素材列表、机位、Cue、可用模板与动作白名单）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "项目 ID"},
+                },
+                "required": ["project_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "apply_stage_template",
+            "description": "套用内置或已保存舞台模板（如 podcast_duo / podcast_roundtable / explainer_screen / chroma_studio），自动绑定当前项目角色且不失效音频。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "项目 ID"},
+                    "template_id": {"type": "string", "description": "模板 ID，可先通过 inspect_stage 查询"},
+                    "aspect_ratio": {
+                        "type": "string",
+                        "enum": ["16:9", "9:16", "1:1"],
+                        "description": "可选画幅比例",
+                    },
+                },
+                "required": ["project_id", "template_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_stage_layers",
+            "description": "批量对舞台图层与全局设置执行 add / update / remove / reorder / stage_settings（如移动缩放角色、调字幕字号颜色、开关频谱与自动跟焦），绝不失效已有 TTS 音频。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "项目 ID"},
+                    "ops": {
+                        "type": "array",
+                        "description": "原子操作数组，每项包含 op（add/update/remove/reorder/stage_settings）及对应参数",
+                        "items": {"type": "object"},
+                    },
+                },
+                "required": ["project_id", "ops"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "choreograph_stage",
+            "description": "批量编排舞台时间轴 Cue（camera/media_switch/layer_patch/lighting_mood）与白名单角色动作，绝不失效已有 TTS 音频。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "项目 ID"},
+                    "cues": {
+                        "type": "array",
+                        "description": "舞台时间轴事件列表（time, kind, camera_id / layer_id+media_item_id / mood / patch）",
+                        "items": {"type": "object"},
+                    },
+                    "segment_actions": {
+                        "type": "array",
+                        "description": "按片段 ID 批量设置角色动作 [{id, action}]",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "integer"},
+                                "action": {"type": "string"},
+                            },
+                            "required": ["id", "action"],
+                        },
+                    },
+                    "replace_cues": {
+                        "type": "boolean",
+                        "description": "为 true 时清空旧舞台 Cue 后写入新列表；默认 false 增量合并",
                     },
                 },
                 "required": ["project_id"],

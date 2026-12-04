@@ -1,324 +1,31 @@
-import * as PIXI from "pixi.js";
+import { Loader2, Maximize2, Minimize2, Pause, Play, Sparkles } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LIVE2D_MODELS } from "../../lib/live2dModels";
-import { buildVisemeTrack } from "../../lib/visemes";
 import {
   type AvatarCuesResponse,
+  autoDirectStage,
   fetchAvatarCatalog,
   fetchAvatarCues,
+  fetchStageAssets,
+  fetchStagePresets,
 } from "../../services/avatarApi";
-import { fetchAvatarModels } from "../../services/avatarApi";
-import { useProjectStore } from "../../store/useProjectStore";
-import type { AvatarActionCue } from "../../types/stage";
+import { StageEngine } from "../../stage/StageEngine";
+import {
+  BUILTIN_STAGE_PRESETS,
+  createDefaultStageForProject,
+  getAspectDimensions,
+} from "../../stage/stageTemplates";
+import type {
+  ForcedStageAction,
+  StageEngineDiagnostics,
+  StageFrameSummary,
+} from "../../stage/types";
+import { getCacheBustedUrl, useProjectStore } from "../../store/useProjectStore";
+import { useWorkflowStore } from "../../store/useWorkflowStore";
+import type { ActorLayer, StageConfig, StageLive2DAsset, StagePreset } from "../../types/script";
 import { TimelineAudio, useDubClips } from "../TimelineAudio";
-
-declare global {
-  interface Window {
-    PIXI?: any;
-  }
-}
-
-const CORE_SCRIPT = "/live2d/live2dcubismcore.min.js";
-
-const DEFAULT_MODELS = LIVE2D_MODELS;
-
-let coreScriptLoader: Promise<boolean> | null = null;
-let live2dModuleLoader: Promise<
-  typeof import("pixi-live2d-display-lipsyncpatch/cubism4") | null
-> | null = null;
-
-/** Cubism Core 只能通过 <script> 注入（它是原生 WASM 胶水），插件本体走 npm 入口。 */
-function loadCoreScript(): Promise<boolean> {
-  if (coreScriptLoader) {
-    return coreScriptLoader;
-  }
-  coreScriptLoader = new Promise<boolean>((resolve) => {
-    if ((window as unknown as { Live2DCubismCore?: unknown }).Live2DCubismCore) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = CORE_SCRIPT;
-    script.async = false;
-    script.onload = () =>
-      resolve(Boolean((window as unknown as { Live2DCubismCore?: unknown }).Live2DCubismCore));
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-  return coreScriptLoader;
-}
-
-async function loadLive2DModule() {
-  if (!live2dModuleLoader) {
-    live2dModuleLoader = (async () => {
-      const coreReady = await loadCoreScript();
-      if (!coreReady) {
-        return null;
-      }
-      try {
-        return await import("pixi-live2d-display-lipsyncpatch/cubism4");
-      } catch (err) {
-        console.error("[stage] live2d module import failed", err);
-        return null;
-      }
-    })();
-  }
-  return live2dModuleLoader;
-}
-
-function loadLive2DRuntime(): Promise<boolean> {
-  return loadLive2DModule().then((module) => Boolean(module?.Live2DModel));
-}
-
-const FALLBACK_ACTIONS: Record<
-  string,
-  { params: Record<string, Array<[number, number]>>; duration: number }
-> = {
-  nod: {
-    duration: 0.85,
-    params: {
-      ParamAngleY: [
-        [0, 0],
-        [0.25, -0.3],
-        [0.5, 0.08],
-        [0.75, -0.2],
-        [1, 0],
-      ],
-    },
-  },
-  shake_head: {
-    duration: 0.9,
-    params: {
-      ParamAngleX: [
-        [0, 0],
-        [0.25, 0.25],
-        [0.5, -0.25],
-        [0.75, 0.15],
-        [1, 0],
-      ],
-    },
-  },
-  wave: {
-    duration: 1.4,
-    params: {
-      ParamAngleZ: [
-        [0, 0.2],
-        [0.3, 0.6],
-        [0.5, 0.35],
-        [0.7, 0.6],
-        [1, 0],
-      ],
-      ParamArmLA: [
-        [0, 0],
-        [0.25, 0.9],
-        [0.5, 0.6],
-        [0.75, 0.9],
-        [1, 0],
-      ],
-      ParamHandL: [
-        [0, 0],
-        [0.3, 0.6],
-        [0.6, -0.2],
-        [0.85, 0.6],
-        [1, 0],
-      ],
-    },
-  },
-  laugh: {
-    duration: 1.2,
-    params: {
-      ParamMouthForm: [
-        [0, 0],
-        [0.25, 0.85],
-        [0.75, 0.7],
-        [1, 0],
-      ],
-    },
-  },
-  cry: {
-    duration: 1.5,
-    params: {
-      ParamMouthForm: [
-        [0, 0],
-        [0.3, -0.75],
-        [0.8, -0.6],
-        [1, 0],
-      ],
-      ParamBrowLY: [
-        [0, 0],
-        [0.3, -0.6],
-        [1, 0],
-      ],
-    },
-  },
-  angry: {
-    duration: 1.1,
-    params: {
-      ParamBrowLY: [
-        [0, 0],
-        [0.2, 0.6],
-        [1, 0],
-      ],
-      ParamMouthForm: [
-        [0, 0],
-        [0.2, -0.7],
-        [1, 0],
-      ],
-    },
-  },
-};
-
-/** 参数名兼容层：新式 ParamAngleX 与旧式 PARAM_ANGLE_X 都能匹配到模型真实 ID。 */
-const PARAM_ALIASES: Record<string, string[]> = {
-  ParamArmLA: ["ParamArmL", "PARAM_ARM_L_A", "PARAM_ARM_L"],
-  ParamArmRA: ["ParamArmR", "PARAM_ARM_R_A", "PARAM_ARM_R"],
-  ParamHandL: ["PARAM_HAND_L", "ParamHandL_A"],
-  ParamHandR: ["PARAM_HAND_R", "ParamHandR_A"],
-  ParamEyeLOpen: ["PARAM_EYE_L_OPEN"],
-  ParamEyeROpen: ["PARAM_EYE_R_OPEN"],
-  ParamBrowLY: ["PARAM_BROW_L_Y"],
-  ParamBrowRY: ["PARAM_BROW_R_Y"],
-  ParamMouthOpenY: ["PARAM_MOUTH_OPEN_Y"],
-  ParamMouthForm: ["PARAM_MOUTH_FORM"],
-  ParamBodyAngleX: ["PARAM_BODY_ANGLE_X"],
-  ParamBodyAngleZ: ["PARAM_BODY_ANGLE_Z"],
-  ParamBreath: ["PARAM_BREATH"],
-};
-
-function normalizeParamId(id: string): string {
-  return id.replace(/_/g, "").toUpperCase();
-}
-
-function buildParamResolver(ids: string[]): (canonical: string) => string | null {
-  const index = new Map<string, string>();
-  for (const id of ids) {
-    index.set(normalizeParamId(id), id);
-  }
-  return (canonical: string) => {
-    const direct = index.get(normalizeParamId(canonical));
-    if (direct) {
-      return direct;
-    }
-    for (const alias of PARAM_ALIASES[canonical] ?? []) {
-      const hit = index.get(normalizeParamId(alias));
-      if (hit) {
-        return hit;
-      }
-    }
-    // 多段骨骼（如 Mao 的 ParamArmLA01/02/03）用前缀匹配兜底
-    const wanted = normalizeParamId(canonical);
-    for (const [key, id] of index) {
-      if (key.startsWith(wanted)) {
-        return id;
-      }
-    }
-    const short = wanted.replace(/A$/, "");
-    if (short !== wanted) {
-      for (const [key, id] of index) {
-        if (key.startsWith(short)) {
-          return id;
-        }
-      }
-    }
-    return null;
-  };
-}
-
-/** 语义动作/情绪 → 模型自带动作组/表情名的候选（按优先级尝试）。 */
-const ACTION_MOTION_CANDIDATES: Record<string, string[]> = {
-  wave: ["Tap", "Flick", "Idle"],
-  point: ["Tap", "Flick"],
-  nod: ["Flick", "Tap"],
-  shake_head: ["Flick"],
-  laugh: ["Tap", "Idle"],
-  cry: ["Flick", "Idle"],
-  angry: ["Tap", "Flick"],
-  sigh: ["Flick"],
-  bow: ["Flick", "Tap"],
-  tilt_left: ["Flick"],
-  tilt_right: ["Flick"],
-  look_left: ["Flick"],
-  look_right: ["Flick"],
-  surprised: ["Flick", "Tap"],
-  think: ["Idle"],
-  clap: ["Tap"],
-  stretch: ["Idle", "Flick"],
-  step_back: ["Flick"],
-  turn_left: ["Flick"],
-  turn_right: ["Flick"],
-  breath: ["Idle"],
-  idle: ["Idle"],
-};
-
-const EMOTION_EXPRESSION_CANDIDATES: Record<string, string[]> = {
-  happy: ["Happy", "Smile", "f01", "Normal"],
-  angry: ["Angry"],
-  sad: ["Sad"],
-  whisper: ["Normal"],
-  neutral: ["Normal"],
-};
-
-function pickCandidate(candidates: string[] | undefined, available: string[]): string | null {
-  if (!candidates?.length || !available.length) {
-    return null;
-  }
-  const lower = available.map((item) => item.toLowerCase());
-  for (const candidate of candidates) {
-    const index = lower.indexOf(candidate.toLowerCase());
-    if (index >= 0) {
-      return available[index];
-    }
-  }
-  return null;
-}
-
-/**
- * 把动作表里的归一化值（-1..1）映射到参数真实取值范围。
- * 不同模型的 ParamAngle* 可能是 -30..30，也可能是 -10..10，写死系数会偏小。
- */
-function scaleToParameterRange(
-  core: {
-    getParameterIndex?: (id: string) => number;
-    getParameterMinimumValue?: (index: number) => number;
-    getParameterMaximumValue?: (index: number) => number;
-  },
-  id: string,
-  value: number,
-): number {
-  // Cubism 的 min/max 接口按“参数索引”取值，传 id 会拿不到范围
-  let min: number | null = null;
-  let max: number | null = null;
-  try {
-    const index = core.getParameterIndex?.(id) ?? -1;
-    if (index >= 0) {
-      const rawMin = core.getParameterMinimumValue?.(index);
-      const rawMax = core.getParameterMaximumValue?.(index);
-      if (typeof rawMin === "number" && Number.isFinite(rawMin)) {
-        min = rawMin;
-      }
-      if (typeof rawMax === "number" && Number.isFinite(rawMax)) {
-        max = rawMax;
-      }
-    }
-  } catch {
-    /* 走启发式 */
-  }
-  if (min === null || max === null) {
-    const upper = id.toUpperCase();
-    if (upper.includes("ANGLE")) {
-      min = -30;
-      max = 30;
-    } else if (upper.includes("BODY")) {
-      min = -10;
-      max = 10;
-    } else {
-      min = -1;
-      max = 1;
-    }
-  }
-  return value >= 0 ? value * max : value * Math.abs(min);
-}
+import { StageGizmoOverlay } from "./StageGizmoOverlay";
 
 const EMOTION_LABEL: Record<string, string> = {
   neutral: "平静",
@@ -328,141 +35,121 @@ const EMOTION_LABEL: Record<string, string> = {
   whisper: "低语",
 };
 
-function lerpTrack(track: Array<[number, number]>, progress: number): number {
-  if (!track.length) {
-    return 0;
-  }
-  if (progress <= track[0][0]) {
-    return track[0][1];
-  }
-  const last = track[track.length - 1];
-  if (progress >= last[0]) {
-    return last[1];
-  }
-  for (let i = 1; i < track.length; i += 1) {
-    const [t1, v1] = track[i];
-    if (progress <= t1) {
-      const [t0, v0] = track[i - 1];
-      const span = t1 - t0 || 1;
-      const ratio = (progress - t0) / span;
-      return v0 + (v1 - v0) * ratio;
-    }
-  }
-  return last[1];
-}
+const QUICK_ACTIONS = [
+  ["nod", "点头"],
+  ["shake_head", "摇头"],
+  ["wave", "挥手"],
+  ["bow", "鞠躬"],
+  ["clap", "鼓掌"],
+  ["laugh", "笑"],
+  ["cry", "哭"],
+  ["angry", "生气"],
+  ["surprised", "惊讶"],
+  ["think", "思考"],
+  ["tilt_left", "歪头"],
+  ["look_left", "看左"],
+  ["look_right", "看右"],
+  ["stretch", "伸展"],
+  ["point", "指向"],
+  ["step_back", "后退"],
+  ["breath", "呼吸"],
+] as const;
 
-function activeCue(cues: AvatarActionCue[], time: number): AvatarActionCue | null {
-  if (!cues.length) {
-    return null;
-  }
-  const hit = cues.find((cue) => time >= cue.start && time <= cue.end);
-  if (hit) {
-    return hit;
-  }
-  // 落在句间：保留上一句的动作，避免形象瞬间僵住
-  let previous: AvatarActionCue | null = null;
-  for (const cue of cues) {
-    if (cue.start <= time) {
-      previous = cue;
-    } else {
-      break;
-    }
-  }
-  return previous ?? cues[0];
-}
-
-function mouthAt(cue: AvatarActionCue | null, time: number): number {
-  if (!cue || !cue.mouth?.length || !cue.mouth_fps) {
-    return 0;
-  }
-  const index = Math.floor((time - cue.start) * cue.mouth_fps);
-  if (index < 0 || index >= cue.mouth.length) {
-    return 0;
-  }
-  return cue.mouth[index] ?? 0;
-}
+const ASPECT_OPTIONS: Array<{ value: StageConfig["aspect_ratio"]; label: string }> = [
+  { value: "16:9", label: "16:9 横屏" },
+  { value: "9:16", label: "9:16 竖屏" },
+  { value: "1:1", label: "1:1 方屏" },
+];
 
 export const VirtualStage: React.FC = () => {
   const script = useProjectStore((s) => s.script);
   const currentTime = useProjectStore((s) => s.currentTime);
   const isPlaying = useProjectStore((s) => s.isPlaying);
+  const trackStates = useProjectStore((s) => s.trackStates);
+  const mediaVersion = useProjectStore((s) => s.mediaVersion);
+  const audioVersionMap = useProjectStore((s) => s.audioVersionMap);
+  const backendStatus = useProjectStore((s) => s.backendStatus);
   const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
+  const ensureStageInitialized = useProjectStore((s) => s.ensureStageInitialized);
+  const updateStage = useProjectStore((s) => s.updateStage);
+  const applyStageTemplate = useProjectStore((s) => s.applyStageTemplate);
+  const updateCharacter = useProjectStore((s) => s.updateCharacter);
+  const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
+  const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
+  const setScript = useProjectStore((s) => s.setScript);
+  const bumpMediaVersion = useProjectStore((s) => s.bumpMediaVersion);
+  const appendLog = useWorkflowStore((s) => s.appendLog);
 
-  const canvasRef = useRef<HTMLDivElement | null>(null);
-  const pixiRef = useRef<any>(null);
-  const modelRef = useRef<any>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<StageEngine | null>(null);
 
-  const [cues, setCues] = useState<AvatarCuesResponse | null>(null);
+  const [cuesResponse, setCuesResponse] = useState<AvatarCuesResponse | null>(null);
   const [cueError, setCueError] = useState<string | null>(null);
-  const [runtimeReady, setRuntimeReady] = useState(false);
-  const [modelUrl, setModelUrl] = useState<string>("");
-  const [modelInput, setModelInput] = useState("");
-  const [modelError, setModelError] = useState<string | null>(null);
-  const [modelLoaded, setModelLoaded] = useState(false);
-  const [stageStatus, setStageStatus] = useState("初始化");
-  const [debugInfo, setDebugInfo] = useState<string>("");
+  const [presets, setPresets] = useState<StagePreset[]>(BUILTIN_STAGE_PRESETS);
+  const [live2dAssets, setLive2dAssets] = useState<StageLive2DAsset[]>([]);
   const [catalog, setCatalog] = useState<
     Record<string, { params: Record<string, Array<[number, number]>>; duration: number }>
   >({});
-  const [forceAction, setForceAction] = useState<{
-    params: Record<string, Array<[number, number]>>;
-    startedAt: number;
-    duration: number;
-  } | null>(null);
-  const forceActionRef = useRef<typeof forceAction>(null);
-  const [motionsOff, setMotionsOff] = useState(false);
-  const [mouthTest, setMouthTest] = useState(false);
-  const mouthTestRef = useRef(false);
-  const [liveInfo, setLiveInfo] = useState("");
-  const [zoom, setZoom] = useState(1.15);
-  const [availableModels, setAvailableModels] = useState(LIVE2D_MODELS);
-  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
-  const sourceVideoUrl = script?.media.source_video ?? null;
-  const [bgMode, setBgMode] = useState<"none" | "video">(sourceVideoUrl ? "video" : "none");
-  const [bgLevel, setBgLevel] = useState(0);
-  const BG_PRESETS = [
-    { label: "弱", blur: 6, brightness: 0.62, scale: 1.05 },
-    { label: "中", blur: 16, brightness: 0.45, scale: 1.1 },
-    { label: "强", blur: 30, brightness: 0.33, scale: 1.14 },
-  ];
-  const zoomRef = useRef(1.15);
-  const lastCueKeyRef = useRef<string>("");
-  const expressionRef = useRef<string[]>([]);
-  const motionGroupRef = useRef<string[]>([]);
-  const [motionGroups, setMotionGroups] = useState<string[]>([]);
-  const [expressions, setExpressions] = useState<string[]>([]);
+
   const [controlsOpen, setControlsOpen] = useState(false);
-  const [manualAngle] = useState({ x: 0, y: 0, z: 0 });
-  const [manualArm] = useState(0);
-  const manualArmRef = useRef(0);
-  const manualRef = useRef(manualAngle);
-  mouthTestRef.current = mouthTest;
-  manualRef.current = manualAngle;
-  manualArmRef.current = manualArm;
-  forceActionRef.current = forceAction;
+  const [cleanPresentMode, setCleanPresentMode] = useState(false);
+  const [directing, setDirecting] = useState(false);
+  const [directorNotice, setDirectorNotice] = useState<string | null>(null);
+  const [gizmoEnabled, setGizmoEnabled] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [mouthTest, setMouthTest] = useState(false);
+  const [motionsOff, setMotionsOff] = useState(false);
+  const [forceAction, setForceAction] = useState<ForcedStageAction | null>(null);
+  const [frameSummary, setFrameSummary] = useState<StageFrameSummary | null>(null);
+  const [diagnostics, setDiagnostics] = useState<StageEngineDiagnostics>({
+    runtimeReady: false,
+    layerCount: 0,
+    actorDiagnostics: [],
+    warnings: [],
+  });
 
   const projectId = script?.project_id ?? null;
   const dubClips = useDubClips(currentTime);
 
-  const cueList = cues?.cues ?? [];
-  const cue = useMemo(() => activeCue(cueList, currentTime), [cueList, currentTime]);
-  const mouth = mouthAt(cue, currentTime);
-
-  const speakerName = cue ? (script?.characters[cue.speaker]?.display_name ?? cue.speaker) : "";
-  const speakerColor = cue ? (script?.characters[cue.speaker]?.color ?? "#3b82f6") : "#3b82f6";
-
-  // 读取舞台时间轴
+  // 为尚未持久化 stage 的旧项目自动初始化默认舞台配置
   useEffect(() => {
-    if (!projectId) {
-      setCues(null);
+    if (script && !script.stage) {
+      ensureStageInitialized();
+    }
+  }, [script, ensureStageInitialized]);
+
+  const effectiveStage = useMemo<StageConfig | null>(() => {
+    if (!script) return null;
+    return script.stage ?? createDefaultStageForProject(script);
+  }, [script]);
+
+  const actorLayers = useMemo<ActorLayer[]>(() => {
+    if (!effectiveStage) return [];
+    return effectiveStage.layers.filter((layer): layer is ActorLayer => layer.type === "actor");
+  }, [effectiveStage]);
+
+  // 汇总音频版本签名，单句重合成后自动刷新口型与 16 频段频谱包络
+  const audioRefreshKey = useMemo(() => {
+    const segCount = script?.segments.length ?? 0;
+    const readyCount = script?.segments.filter((seg) => seg.status === "ready").length ?? 0;
+    const maxVer = Object.values(audioVersionMap).reduce((acc, val) => Math.max(acc, val), 0);
+    return `${projectId ?? ""}:${segCount}:${readyCount}:${mediaVersion}:${maxVer}`;
+  }, [projectId, script?.segments, mediaVersion, audioVersionMap]);
+
+  // 拉取舞台 Cue（口型包络 + 确定性 16 频段频谱）
+  useEffect(() => {
+    if (!projectId || !audioRefreshKey) {
+      setCuesResponse(null);
       return;
     }
     let cancelled = false;
-    fetchAvatarCues(projectId)
+    fetchAvatarCues(projectId, { includeMouth: true, includeSpectrum: true, fps: 25 })
       .then((data) => {
         if (!cancelled) {
-          setCues(data);
+          setCuesResponse(data);
           setCueError(null);
         }
       })
@@ -474,79 +161,30 @@ export const VirtualStage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, audioRefreshKey]);
 
-  // 解析形象模型：优先当前说话人的配置，其次任一已配置角色
-  const configuredModel = useMemo(() => {
-    if (!script) {
-      return "";
-    }
-    if (cue && script.characters[cue.speaker]?.avatar?.model_url) {
-      return script.characters[cue.speaker]?.avatar?.model_url ?? "";
-    }
-    for (const character of Object.values(script.characters)) {
-      if (character.avatar?.model_url) {
-        return character.avatar.model_url;
-      }
-    }
-    return "";
-  }, [script, cue]);
-
+  // 拉取模板列表、资产库与动作目录
   useEffect(() => {
     let cancelled = false;
-    const resolve = async () => {
-      const saved = projectId ? window.localStorage.getItem(`stage-model-v3:${projectId}`) : null;
-      const candidates = [configuredModel, saved, DEFAULT_MODELS[0].url].filter(
-        (value): value is string => Boolean(value),
-      );
-      for (const candidate of candidates) {
-        try {
-          const response = await fetch(candidate, { method: "HEAD" });
-          if (response.ok) {
-            if (!cancelled) {
-              setModelUrl(candidate);
-              setModelInput(candidate);
-            }
-            return;
-          }
-        } catch {
-          /* 试下一个候选 */
-        }
-      }
-      if (!cancelled) {
-        setModelUrl(candidates[0] ?? "");
-        setModelInput(candidates[0] ?? "");
-        setModelError("配置的模型地址不可访问，已尝试回退到内置模型");
-      }
-    };
-    void resolve();
-    return () => {
-      cancelled = true;
-    };
-  }, [configuredModel, projectId]);
-
-  useEffect(() => {
-    void loadLive2DRuntime().then((ok) => setRuntimeReady(ok));
-  }, []);
-
-  useEffect(() => {
-    fetchAvatarModels()
-      .then((models) => {
-        const mapped = models.map((item) => ({
-          label: item.id,
-          url: item.url,
-          note: `${item.size_mb} MB`,
-        }));
-        if (mapped.length) {
-          setAvailableModels(mapped);
+    fetchStagePresets()
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          setPresets(list);
         }
       })
       .catch(() => undefined);
-  }, []);
 
-  useEffect(() => {
+    fetchStageAssets(projectId)
+      .then((assets) => {
+        if (!cancelled) {
+          setLive2dAssets(assets.live2d ?? []);
+        }
+      })
+      .catch(() => undefined);
+
     fetchAvatarCatalog()
       .then((data) => {
+        if (cancelled) return;
         const map: Record<
           string,
           { params: Record<string, Array<[number, number]>>; duration: number }
@@ -556,915 +194,697 @@ export const VirtualStage: React.FC = () => {
         }
         setCatalog(map);
       })
-      .catch(() => setCatalog(FALLBACK_ACTIONS));
-  }, []);
+      .catch(() => undefined);
 
-  useEffect(() => {
-    const video = bgVideoRef.current;
-    if (!video) {
-      return;
-    }
-    if (isPlaying) {
-      video.play().catch(() => undefined);
-    } else {
-      video.pause();
-    }
-  }, [isPlaying, bgMode]);
-
-  useEffect(() => {
-    const video = bgVideoRef.current;
-    if (!video || isPlaying) {
-      return;
-    }
-    if (Math.abs(video.currentTime - currentTime) > 0.3) {
-      video.currentTime = currentTime;
-    }
-  }, [currentTime, isPlaying, bgMode]);
-
-  const cueRef = useRef<AvatarActionCue | null>(null);
-  const baseScaleRef = useRef(1);
-  const blinkRef = useRef({ next: 2 + Math.random() * 3, value: 0 });
-  const mouthSmoothedRef = useRef(0);
-
-  const cueText = cue
-    ? (script?.segments.find((segment) => segment.id === cue.segment_id)?.target_text ?? "")
-    : "";
-
-  const visemeTrackRef = useRef<Array<{ open: number; form: number }> | null>(null);
-  const visemeCueKeyRef = useRef("");
-  useEffect(() => {
-    const currentCue = cue;
-    if (!currentCue || !currentCue.mouth?.length || !cueText) {
-      visemeTrackRef.current = null;
-      return;
-    }
-    const key = `${String(currentCue.segment_id)}:${cueText.length}`;
-    if (visemeCueKeyRef.current === key) {
-      return;
-    }
-    visemeCueKeyRef.current = key;
-    visemeTrackRef.current = buildVisemeTrack(
-      cueText,
-      currentCue.mouth,
-      currentCue.mouth_fps || 25,
-    );
-  }, [cue, cueText]);
-  const mouthRef = useRef(0);
-  const paramResolverRef = useRef<(canonical: string) => string | null>(() => null);
-  const lipSyncIdsRef = useRef<string[]>([]);
-  const timeRef = useRef(0);
-
-  zoomRef.current = zoom;
-  expressionRef.current = expressions;
-  motionGroupRef.current = motionGroups;
-  cueRef.current = cue;
-  mouthRef.current = mouth;
-  timeRef.current = currentTime;
-
-  const applyLive2D = useCallback(() => {
-    const model = modelRef.current;
-    const core = model?.internalModel?.coreModel;
-    if (!core) {
-      return;
-    }
-    const resolveParam = paramResolverRef.current;
-    const forced = forceActionRef.current;
-    const forcedActive = Boolean(
-      forced && performance.now() - forced.startedAt < forced.duration * 1000,
-    );
-    if (forced && forcedActive) {
-      const progress = Math.min(
-        1,
-        (performance.now() - forced.startedAt) / (forced.duration * 1000),
-      );
-      for (const [name, track] of Object.entries(forced.params)) {
-        try {
-          const resolved = resolveParam(name);
-          if (resolved) {
-            core.setParameterValueById(
-              resolved,
-              scaleToParameterRange(core, resolved, lerpTrack(track, progress)),
-              1,
-            );
-          }
-        } catch {
-          /* 忽略未知参数 */
-        }
-      }
-    }
-    const frame = forcedActive ? null : cueRef.current;
-    const rawMouth = mouthTestRef.current
-      ? 0.5 + 0.5 * Math.sin(performance.now() / 90)
-      : mouthRef.current;
-    // 口型平滑：起音快、收音慢，避免逐帧抖动
-    const previousMouth = mouthSmoothedRef.current;
-    const smoothing = rawMouth > previousMouth ? 0.55 : 0.22;
-    const mouthValue = previousMouth + (rawMouth - previousMouth) * smoothing;
-    mouthSmoothedRef.current = mouthValue;
-    const time = timeRef.current;
-    if (frame) {
-      for (const [name, value] of Object.entries(frame.params)) {
-        try {
-          const resolved = resolveParam(name);
-          if (resolved) {
-            core.setParameterValueById(resolved, scaleToParameterRange(core, resolved, value), 1);
-          }
-        } catch {
-          /* 模型没有该参数时忽略 */
-        }
-      }
-      const progress = frame.action_duration
-        ? Math.min(1, Math.max(0, (time - frame.start) / frame.action_duration))
-        : 1;
-      for (const [name, track] of Object.entries(frame.action_params)) {
-        try {
-          const mapped = scaleToParameterRange(core, name, lerpTrack(track, progress));
-          core.setParameterValueById(name, mapped, 1);
-        } catch {
-          /* 忽略未知参数 */
-        }
-      }
-    }
-    // 自动眨眼（动作显式控制眼睛时让位）
-    // 只有动作轨道显式控眼时才让位；情绪里的眼睛开合要保留，眨眼乘在其上
-    const actionControlsEyes = Boolean(frame && "ParamEyeLOpen" in frame.action_params);
-    const emotionEyeOpen = frame ? Number(frame.params.ParamEyeLOpen ?? 1) : 1;
-    if (!actionControlsEyes) {
-      const nowTs = performance.now();
-      const blink = blinkRef.current;
-      if (nowTs >= blink.next) {
-        blink.value = 1;
-        blink.next = nowTs + 2200 + Math.random() * 3200;
-        window.setTimeout(() => {
-          blinkRef.current.value = 0;
-        }, 90);
-      }
-      const openL = resolveParam("ParamEyeLOpen");
-      const openR = resolveParam("ParamEyeROpen");
-      if (openL) {
-        try {
-          const openness = Math.max(0, emotionEyeOpen * (1 - blink.value));
-          core.setParameterValueById(openL, openness, 1);
-          if (openR) {
-            core.setParameterValueById(openR, openness, 1);
-          }
-        } catch {
-          /* 无此参数 */
-        }
-      }
-    }
-
-    const visemeTrack = visemeTrackRef.current;
-    const visemeFrame =
-      visemeTrack && cue
-        ? visemeTrack[
-            Math.min(
-              visemeTrack.length - 1,
-              Math.max(0, Math.floor((time - cue.start) * (cue.mouth_fps || 25))),
-            )
-          ]
-        : null;
-
-    try {
-      const lipIds = lipSyncIdsRef.current;
-      if (lipIds.length) {
-        for (const id of lipIds) {
-          core.setParameterValueById(
-            id,
-            mouthValue * (core.getParameterMaximumValue?.(id) ?? 1),
-            1,
-          );
-        }
-      } else {
-        const mouthId = resolveParam("ParamMouthOpenY");
-        if (mouthId) {
-          core.setParameterValueById(mouthId, mouthValue * (visemeFrame ? visemeFrame.open : 1), 1);
-        } else {
-          const upId = resolveParam("ParamMouthUp");
-          const downId = resolveParam("ParamMouthDown");
-          if (upId) {
-            core.setParameterValueById(upId, mouthValue * (visemeFrame ? visemeFrame.open : 1), 1);
-          }
-          if (downId) {
-            core.setParameterValueById(downId, mouthValue * 0.6, 1);
-          }
-        }
-      }
-    } catch {
-      /* 无此参数 */
-    }
-    const armValue = manualArmRef.current;
-    if (armValue) {
-      const armId = resolveParam("ParamArmRA") ?? resolveParam("ParamArmLA");
-      if (armId) {
-        try {
-          core.setParameterValueById(armId, armValue, 1);
-        } catch {
-          /* 忽略 */
-        }
-      }
-    }
-    const manual = manualRef.current;
-    if (manual.x || manual.y || manual.z) {
-      try {
-        for (const [id, value] of [
-          ["ParamAngleX", manual.x],
-          ["ParamAngleY", manual.y],
-          ["ParamAngleZ", manual.z],
-        ] as const) {
-          const resolved = resolveParam(id);
-          if (resolved) {
-            core.setParameterValueById(resolved, value, 1);
-          }
-        }
-      } catch {
-        /* 无此参数 */
-      }
-    }
-    const actionProvidesMouthForm = Boolean(
-      (frame && ("ParamMouthForm" in frame.action_params || "ParamMouthForm" in frame.params)) ||
-        (forcedActive && forced && "ParamMouthForm" in forced.params),
-    );
-    if (!actionProvidesMouthForm) {
-      try {
-        const formId = resolveParam("ParamMouthForm");
-        if (formId) {
-          core.setParameterValueById(
-            formId,
-            visemeFrame ? visemeFrame.form : 0.2 + mouthValue * 0.4,
-            1,
-          );
-        }
-      } catch {
-        /* 无此参数 */
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const model = modelRef.current;
-    const manager = (model?.internalModel as unknown as { motionManager?: Record<string, unknown> })
-      ?.motionManager;
-    if (!manager) {
-      return;
-    }
-    const holder = manager as unknown as {
-      update?: (...args: unknown[]) => boolean;
-      __original?: (...args: unknown[]) => boolean;
-    };
-    if (motionsOff) {
-      holder.__original = holder.update;
-      holder.update = () => false;
-    } else if (holder.__original) {
-      holder.update = holder.__original;
-    }
-  }, [motionsOff, modelLoaded]);
-
-  // 加载 Live2D 模型
-  useEffect(() => {
-    if (!runtimeReady || !modelUrl || !canvasRef.current) {
-      return;
-    }
-    let disposed = false;
-    const boot = async () => {
-      const host = canvasRef.current;
-      if (!host) {
-        return;
-      }
-      try {
-        setStageStatus("加载运行时");
-        const live2dModule = await loadLive2DModule();
-        if (!live2dModule?.Live2DModel) {
-          setModelError(
-            "Live2D 运行时未就绪（模块加载失败，检查 /live2d/live2dcubismcore.min.js 与依赖）",
-          );
-          return;
-        }
-        if (!pixiRef.current) {
-          const app = new PIXI.Application({
-            backgroundAlpha: 0,
-            resizeTo: host,
-            antialias: true,
-            autoDensity: true,
-            resolution: Math.min(2, window.devicePixelRatio || 1),
-          });
-          host.appendChild(app.view as HTMLCanvasElement);
-          pixiRef.current = app;
-        }
-        const app = pixiRef.current;
-        if (modelRef.current) {
-          const previous = modelRef.current;
-          modelRef.current = null;
-          const handler = (previous as unknown as { __stageHandler?: () => void }).__stageHandler;
-          const internalPrevious = previous.internalModel as unknown as
-            | { off?: (event: string, cb: () => void) => void }
-            | undefined;
-          try {
-            if (handler && internalPrevious && typeof internalPrevious.off === "function") {
-              internalPrevious.off("beforeModelUpdate", handler);
-            }
-          } catch {
-            /* 旧模型的钩子解绑失败不影响切换 */
-          }
-          try {
-            app.stage.removeChild(previous);
-          } catch {
-            /* 已不在舞台上也忽略 */
-          }
-          try {
-            previous.destroy();
-          } catch (err) {
-            console.warn("[stage] destroy previous model failed", err);
-          }
-        }
-        setStageStatus("加载模型");
-        const Live2DModel = live2dModule.Live2DModel;
-        const model = await Live2DModel.from(modelUrl, { autoInteract: false });
-        if (disposed) {
-          model.destroy();
-          return;
-        }
-        model.anchor.set(0.5, 0.5);
-        const fit = () => {
-          const width = app.renderer.width / (app.renderer.resolution || 1);
-          const height = app.renderer.height / (app.renderer.resolution || 1);
-          const scale = Math.min(width / model.width, height / model.height) * zoomRef.current;
-          model.scale.set(scale);
-          baseScaleRef.current = scale;
-          model.position.set(width / 2, height / 2 + height * 0.06);
-        };
-        const aspect = model.height / Math.max(1, model.width);
-        const autoZoom = aspect > 1.6 ? 1.0 : aspect > 1.1 ? 1.2 : 1.45;
-        setZoom(autoZoom);
-        zoomRef.current = autoZoom;
-        fit();
-        app.stage.addChild(model);
-        (model as unknown as { autoUpdate: boolean }).autoUpdate = false;
-        modelRef.current = model;
-        // 停用模型自带动作，否则它每帧覆盖头部/眼睛参数，表现层只能看到口型
-        try {
-          const manager = (
-            model.internalModel as unknown as {
-              motionManager?: { stopAllMotions?: () => void; groups?: Record<string, unknown> };
-            }
-          ).motionManager;
-          manager?.stopAllMotions?.();
-          if (manager?.groups) {
-            for (const key of Object.keys(manager.groups)) {
-              delete manager.groups[key];
-            }
-          }
-        } catch {
-          /* 忽略：没有动作系统也能靠参数驱动 */
-        }
-        // 关掉模型自带的眨眼，否则它每帧重置眼睛参数，我们的眨眼看不见
-        try {
-          const internalModelAny = model.internalModel as unknown as {
-            eyeBlink?: unknown;
-            _eyeBlink?: unknown;
-          };
-          internalModelAny.eyeBlink = undefined;
-          internalModelAny._eyeBlink = undefined;
-        } catch {
-          /* 忽略 */
-        }
-        // 参数必须在模型每次 update 之前写入，否则会被动作/物理覆盖
-        const internal = model.internalModel as unknown as
-          | {
-              on?: (event: string, cb: () => void) => void;
-              off?: (event: string, cb: () => void) => void;
-            }
-          | undefined;
-        if (internal && typeof internal.on === "function") {
-          const handler = () => applyLive2D();
-          internal.on("beforeModelUpdate", handler);
-          (model as unknown as { __stageHandler?: () => void }).__stageHandler = handler;
-        }
-        try {
-          const internalAny = model.internalModel as unknown as {
-            motionManager?: { definitions?: Record<string, unknown[]> };
-            expressionManager?: { definitions?: Array<{ Name?: string }> };
-          };
-          const groups = Object.keys(internalAny.motionManager?.definitions ?? {});
-          setMotionGroups(groups);
-          const exps = (internalAny.expressionManager?.definitions ?? [])
-            .map((item) => item?.Name ?? "")
-            .filter(Boolean);
-          setExpressions(exps);
-        } catch {
-          /* 没有动作/表情系统时忽略 */
-        }
-        setModelLoaded(true);
-        setStageStatus("已加载");
-        setModelError(null);
-        const core = model.internalModel?.coreModel as
-          | { _parameterIds?: string[]; getParameterCount?: () => number }
-          | undefined;
-        const params: string[] = core?._parameterIds ? Array.from(core._parameterIds) : [];
-        paramResolverRef.current = buildParamResolver(params);
-        try {
-          const groups =
-            (
-              model.internalModel as unknown as {
-                settings?: { groups?: Array<{ Name?: string; Ids?: string[] }> };
-              }
-            )?.settings?.groups ?? [];
-          const lip = groups.find((group) => group?.Name === "LipSync");
-          lipSyncIdsRef.current = Array.isArray(lip?.Ids) ? lip!.Ids!.filter(Boolean) : [];
-        } catch {
-          lipSyncIdsRef.current = [];
-        }
-        const hasArm = params.some((id) => id.startsWith("ParamArm"));
-        const bodyShape = model.height > model.width * 1.4 ? "全身" : "半身";
-        setDebugInfo(
-          `参数 ${params.length} 个｜口型 ${params.includes("ParamMouthOpenY") ? "有" : "缺"}｜手臂 ${hasArm ? "有" : "缺"}｜体型 ${bodyShape}｜${Math.round(model.width)}×${Math.round(model.height)}`,
-        );
-        // Mark 等模型参数很少（42 个），没有头部/表情绑定，自动换到参数完整的样例
-        const richModel = availableModels[0]?.url ?? DEFAULT_MODELS[0].url;
-        if (params.length > 0 && params.length < 60 && modelUrl !== richModel) {
-          if (projectId) {
-            window.localStorage.setItem(`stage-model-v2:${projectId}`, richModel);
-          }
-          setModelInput(richModel);
-          setModelError(
-            `当前模型只有 ${params.length} 个参数，缺少头部/表情绑定，已自动切换到 Haru`,
-          );
-          setModelUrl(richModel);
-          return;
-        }
-      } catch (err) {
-        console.error("[stage] model load failed", err);
-        setModelLoaded(false);
-        setStageStatus("加载失败");
-        const detail =
-          err instanceof Error
-            ? err.stack
-              ? `${err.message} @ ${(err.stack.split("\n")[1] || "").trim()}`
-              : err.message
-            : "模型加载失败";
-        setModelError(detail);
-      }
-    };
-    void boot();
     return () => {
-      disposed = true;
+      cancelled = true;
     };
-  }, [runtimeReady, modelUrl]);
+  }, [projectId]);
 
-  // 每帧驱动参数
+  // 初始化统一 2.5D PixiJS StageEngine（组件卸载时彻底销毁 WebGL 与视频资源）
   useEffect(() => {
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      // pixi 的 update 期望毫秒；传秒会让动作慢 1000 倍，看起来完全静止
-      const deltaMs = Math.min(100, Math.max(0, now - last));
-      last = now;
-      applyLive2D();
-      const liveModelForBreath = modelRef.current;
-      if (liveModelForBreath && baseScaleRef.current) {
-        const t = performance.now() / 1000;
-        liveModelForBreath.scale.set(baseScaleRef.current * (1 + Math.sin(t * 0.6) * 0.006));
-      }
-      // 句切换时触发一次模型自带动作/表情（原生动画优先，参数轨道作为兜底）
-      const activeCue = cueRef.current;
-      const liveModelForCue = modelRef.current;
-      if (activeCue && liveModelForCue) {
-        const cueKey = `${String(activeCue.segment_id)}:${activeCue.action}:${activeCue.emotion}`;
-        if (lastCueKeyRef.current !== cueKey) {
-          lastCueKeyRef.current = cueKey;
-          try {
-            const expressionName = pickCandidate(
-              EMOTION_EXPRESSION_CANDIDATES[activeCue.emotion],
-              expressionRef.current,
-            );
-            if (expressionName) {
-              liveModelForCue.expression(expressionName);
-            } else {
-              try {
-                liveModelForCue.internalModel?.expressionManager?.resetExpression?.();
-              } catch {
-                /* 忽略 */
-              }
-            }
-          } catch {
-            /* 忽略 */
-          }
-          try {
-            const motionGroup = pickCandidate(
-              ACTION_MOTION_CANDIDATES[activeCue.action ?? ""],
-              motionGroupRef.current,
-            );
-            if (motionGroup) {
-              liveModelForCue.motion(motionGroup, 0);
-            }
-          } catch {
-            /* 忽略 */
-          }
-        }
-      }
-
-      const liveModel = modelRef.current;
-      if (liveModel && Math.floor(now / 400) !== Math.floor((now - 16) / 400)) {
-        const liveCore = (
-          liveModel.internalModel as unknown as {
-            coreModel?: {
-              getParameterValueById?: (id: string) => number;
-              _parameterIds?: string[];
-            };
-          }
-        )?.coreModel;
-        const resolver = paramResolverRef.current;
-        const read = (canonical: string) => {
-          const id = resolver(canonical);
-          if (!id || !liveCore?.getParameterValueById) {
-            return `${canonical}=n/a`;
-          }
-          try {
-            return `${id}=${liveCore.getParameterValueById(id).toFixed(2)}`;
-          } catch {
-            return `${id}=err`;
-          }
-        };
-        setLiveInfo(`${read("ParamArmRA")} ${read("ParamAngleY")} ${read("ParamMouthOpenY")}`);
-      }
-      const model = modelRef.current;
-      if (model && typeof model.update === "function") {
-        try {
-          model.update(deltaMs);
-        } catch {
-          /* 单帧更新失败不应中断循环 */
-        }
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [applyLive2D]);
-
-  const commitModel = () => {
-    const value = modelInput.trim();
-    if (!value) {
+    const host = canvasHostRef.current;
+    if (!host) {
       return;
     }
-    if (projectId) {
-      window.localStorage.setItem(`stage-model-v2:${projectId}`, value);
+    const engine = new StageEngine({ width: 1920, height: 1080 });
+    engine.mount(host);
+    engineRef.current = engine;
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  // 同步 stage 与 script 到 StageEngine
+  useEffect(() => {
+    if (!engineRef.current || !effectiveStage || !script) {
+      return;
     }
-    setModelUrl(value);
+    engineRef.current.setStageConfig(effectiveStage, script);
+  }, [effectiveStage, script]);
+
+  // 同步 cues 到 StageEngine
+  useEffect(() => {
+    if (!engineRef.current) {
+      return;
+    }
+    engineRef.current.setCues(cuesResponse?.cues ?? []);
+  }, [cuesResponse]);
+
+  // 同步调试开关到 StageEngine
+  useEffect(() => {
+    if (!engineRef.current) {
+      return;
+    }
+    engineRef.current.setDebugOptions({ mouthTest, motionsOff, forceAction });
+  }, [mouthTest, motionsOff, forceAction]);
+
+  // 纯净演播窗口快捷键（Esc 退出，同步监听浏览器原生全屏退出）
+  useEffect(() => {
+    if (!cleanPresentMode) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setCleanPresentMode(false);
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
+      }
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setCleanPresentMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, [cleanPresentMode]);
+
+  const enterCleanPresentMode = () => {
+    setCleanPresentMode(true);
+    const root = stageRootRef.current;
+    if (root && typeof root.requestFullscreen === "function" && !document.fullscreenElement) {
+      void root.requestFullscreen().catch(() => undefined);
+    }
   };
 
-  if (!script) {
+  const exitCleanPresentMode = () => {
+    setCleanPresentMode(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+  };
+
+  const handleAutoDirect = async () => {
+    if (!projectId || directing || backendStatus !== "online") {
+      return;
+    }
+    setDirecting(true);
+    setDirectorNotice(null);
+    try {
+      const store = useProjectStore.getState();
+      if (store.isDirty) {
+        await saveProjectScript();
+      }
+      const res = await autoDirectStage(projectId, {
+        replace_cues: true,
+        update_actions: true,
+        min_camera_hold_sec: 3.0,
+      });
+      if (useProjectStore.getState().script?.project_id === projectId) {
+        commitHistoryCheckpoint();
+        setScript(res.script);
+        bumpMediaVersion();
+      }
+      setDirectorNotice(res.summary);
+      appendLog("env_backend", res.summary, "success");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "AI 导演排演失败";
+      setDirectorNotice(msg);
+      appendLog("env_backend", msg, "error");
+    } finally {
+      setDirecting(false);
+    }
+  };
+
+  // 统一 RAF 渲染循环：实时预览驱动 StageEngine.renderAt(currentTime, deltaMs)
+  useEffect(() => {
+    let rafId = 0;
+    let lastNow = performance.now();
+    let lastUiSync = 0;
+    let rendering = false;
+
+    const tick = (now: number) => {
+      const deltaMs = Math.min(100, Math.max(1, now - lastNow));
+      lastNow = now;
+      const engine = engineRef.current;
+      if (engine && !rendering) {
+        const store = useProjectStore.getState();
+        rendering = true;
+        void engine
+          .renderAt(store.currentTime, deltaMs, {
+            isPlaying: store.isPlaying,
+            isExportMode: false,
+          })
+          .then((summary) => {
+            if (summary && now - lastUiSync >= 120) {
+              lastUiSync = now;
+              setFrameSummary(summary);
+              setDiagnostics(engine.getDiagnostics());
+            }
+          })
+          .finally(() => {
+            rendering = false;
+          });
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const modelOptions = useMemo(() => {
+    if (live2dAssets.length > 0) {
+      return live2dAssets.map((item) => ({
+        label: item.label,
+        url: item.url,
+        note: `${item.size_mb} MB`,
+      }));
+    }
+    return LIVE2D_MODELS;
+  }, [live2dAssets]);
+
+  if (!script || !effectiveStage) {
     return (
-      <div className="flex h-full items-center justify-center bg-[#111111] text-[12px] text-neutral-500">
-        载入项目后显示虚拟舞台
+      <div className="flex h-full items-center justify-center bg-[#141414] text-[12px] text-neutral-500">
+        载入项目后显示 2.5D 虚拟舞台
       </div>
     );
   }
 
-  const emotionLabel = cue ? (EMOTION_LABEL[cue.emotion] ?? cue.emotion) : "—";
-  const actionLabel = cue?.action ?? "—";
+  const duration = Math.max(
+    1,
+    script.media.duration ?? 1,
+    ...script.segments.map((seg) => seg.end),
+  );
+  const activeCue = frameSummary?.activeCue ?? null;
+  const activeSpeakerKey = frameSummary?.activeSpeaker ?? activeCue?.speaker ?? null;
+  const activeSpeakerName = activeSpeakerKey
+    ? (script.characters[activeSpeakerKey]?.display_name ?? activeSpeakerKey)
+    : "句间";
+  const emotionLabel = activeCue ? (EMOTION_LABEL[activeCue.emotion] ?? activeCue.emotion) : "—";
+  const actionLabel = activeCue?.action ?? "—";
+  const activeCameraLabel = frameSummary?.camera.label ?? "全景";
+
+  const firstLive2DDiag = diagnostics.actorDiagnostics.find(
+    (item) =>
+      item.avatarType === "live2d" &&
+      ((item.motionGroups?.length ?? 0) > 0 || (item.expressions?.length ?? 0) > 0),
+  );
+
+  const aspectRatioCss =
+    effectiveStage.aspect_ratio === "9:16"
+      ? "9 / 16"
+      : effectiveStage.aspect_ratio === "1:1"
+        ? "1 / 1"
+        : "16 / 9";
+
+  const handleSelectTemplate = (presetId: string) => {
+    const preset = presets.find((item) => item.preset_id === presetId);
+    if (preset) {
+      applyStageTemplate(preset.stage, effectiveStage.aspect_ratio);
+    }
+  };
+
+  const handleAspectChange = (aspect: StageConfig["aspect_ratio"]) => {
+    const dims = getAspectDimensions(aspect);
+    updateStage({
+      aspect_ratio: aspect,
+      width: dims.width,
+      height: dims.height,
+    });
+  };
+
+  const handleSelectCamera = (cameraId: string) => {
+    updateStage({ active_camera_id: cameraId });
+  };
+
+  const handleSeekBarClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    setCurrentTime(Number((ratio * duration).toFixed(2)));
+  };
+
+  const bgmUrl = getCacheBustedUrl(script.media.bgm_wav, mediaVersion);
+  const stems = script.media.cinematic_stems
+    ? {
+        dialogue:
+          getCacheBustedUrl(script.media.cinematic_stems.dialogue, mediaVersion) ??
+          script.media.cinematic_stems.dialogue,
+        singing:
+          getCacheBustedUrl(script.media.cinematic_stems.singing, mediaVersion) ??
+          script.media.cinematic_stems.singing,
+        music:
+          getCacheBustedUrl(script.media.cinematic_stems.music, mediaVersion) ??
+          script.media.cinematic_stems.music,
+        effects:
+          getCacheBustedUrl(script.media.cinematic_stems.effects, mediaVersion) ??
+          script.media.cinematic_stems.effects,
+      }
+    : null;
 
   return (
-    <div className="relative flex h-full min-w-0 flex-col overflow-hidden bg-[#0d0d0d]">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#242424] bg-[#141414] px-3 text-[11px] text-neutral-400">
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <span className="shrink-0 whitespace-nowrap rounded bg-[#1c1c1c] px-1.5 py-0.5 text-[10px] text-neutral-300">
-            虚拟舞台
-          </span>
-          <select
-            value={modelUrl}
-            onChange={(event) => {
-              const value = event.target.value;
-              setModelUrl(value);
-              setModelInput(value);
-              if (projectId) {
-                window.localStorage.setItem(`stage-model-v2:${projectId}`, value);
+    <div
+      ref={stageRootRef}
+      className={
+        cleanPresentMode
+          ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0d0d0d] text-[#e5e5e5]"
+          : "relative flex h-full min-w-0 flex-col overflow-hidden bg-[#141414] text-[#e5e5e5]"
+      }
+    >
+      {/* 顶栏（36px NLE 紧凑工具条；纯净演播窗口下完全隐藏便于 OBS 采集） */}
+      {!cleanPresentMode && (
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#2a2a2a] bg-[#1a1a1a] px-2.5 text-[11px] text-[#a3a3a3]">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2f2f2f] bg-[#212121] px-1.5 py-0.5 text-[10px] font-medium text-[#e5e5e5]">
+              2.5D 舞台
+            </span>
+            <select
+              aria-label="舞台模板"
+              value={effectiveStage.template_id ?? ""}
+              onChange={(event) => handleSelectTemplate(event.target.value)}
+              className="h-6 max-w-[140px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+            >
+              {presets.map((preset) => (
+                <option key={preset.preset_id} value={preset.preset_id}>
+                  {preset.name}
+                </option>
+              ))}
+              {effectiveStage.template_id &&
+                !presets.some((item) => item.preset_id === effectiveStage.template_id) && (
+                  <option value={effectiveStage.template_id}>自定义舞台</option>
+                )}
+            </select>
+
+            <select
+              aria-label="画幅比例"
+              value={effectiveStage.aspect_ratio}
+              onChange={(event) =>
+                handleAspectChange(event.target.value as StageConfig["aspect_ratio"])
               }
-            }}
-            className="h-5 max-w-[160px] shrink-0 truncate rounded border border-[#2a2a2a] bg-[#151515] px-1 text-[10px] text-neutral-300 outline-none"
-          >
-            {availableModels.map((item) => (
-              <option key={item.url} value={item.url}>
-                {item.label}
-              </option>
-            ))}
-            {modelUrl && !availableModels.some((item) => item.url === modelUrl) && (
-              <option value={modelUrl}>自定义模型</option>
+              className="h-6 shrink-0 rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+            >
+              {ASPECT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            {effectiveStage.cameras.length > 0 && (
+              <select
+                aria-label="当前机位"
+                value={effectiveStage.active_camera_id}
+                onChange={(event) => handleSelectCamera(event.target.value)}
+                className="h-6 max-w-[125px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+              >
+                {effectiveStage.cameras.map((cam) => (
+                  <option key={cam.id} value={cam.id}>
+                    机位：{cam.label}
+                  </option>
+                ))}
+              </select>
             )}
-          </select>
-          <button
-            type="button"
-            onClick={() => setBgMode((value) => (value === "video" ? "none" : "video"))}
-            disabled={!sourceVideoUrl}
-            className="h-5 shrink-0 whitespace-nowrap rounded bg-[#1a1a1a] px-1.5 text-[10px] text-neutral-400 hover:text-neutral-200 disabled:opacity-40"
-            title="用原片画面做背景"
-          >
-            背景：{bgMode === "video" ? "视频" : "纯色"}
-          </button>
-          {bgMode === "video" && sourceVideoUrl && (
+
             <button
               type="button"
-              onClick={() => setBgLevel((value) => (value + 1) % BG_PRESETS.length)}
-              className="h-5 shrink-0 whitespace-nowrap rounded bg-[#1a1a1a] px-1.5 text-[10px] text-neutral-400 hover:text-neutral-200"
-              title="虚化强度"
+              onClick={() =>
+                updateStage({ auto_focus_speaker: !effectiveStage.auto_focus_speaker })
+              }
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                effectiveStage.auto_focus_speaker
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="自动平滑推近当前说话人"
             >
-              虚化：{BG_PRESETS[bgLevel].label}
+              跟焦：{effectiveStage.auto_focus_speaker ? "开" : "关"}
             </button>
-          )}
-          <span
-            className="shrink-0 whitespace-nowrap text-neutral-500"
-            title={debugInfo || undefined}
-          >
-            状态：{stageStatus}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
-          <span>情绪：{emotionLabel}</span>
-          <span>动作：{actionLabel}</span>
-          <span className="tabular-nums">{currentTime.toFixed(2)}s</span>
-        </div>
-      </div>
 
-      <div className="relative flex-1 overflow-hidden">
-        {/* 舞台背景：聚光渐变 + 地台 + 暗角 */}
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(60% 55% at 50% 42%, rgba(255,255,255,0.07) 0%, rgba(10,12,18,0) 62%)," +
-              "linear-gradient(180deg, #0b0f17 0%, #0d1119 55%, #07090d 100%)",
-          }}
-        />
-        {bgMode === "video" && sourceVideoUrl && (
-          <video
-            ref={bgVideoRef}
-            src={sourceVideoUrl}
-            muted
-            playsInline
-            loop
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-            style={{
-              filter: `blur(${BG_PRESETS[bgLevel].blur}px) brightness(${BG_PRESETS[bgLevel].brightness}) saturate(1.05) contrast(1.05)`,
-              transform: `scale(${BG_PRESETS[bgLevel].scale})`,
-            }}
-          />
-        )}
-        <div
-          className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%]"
-          style={{
-            bottom: "6%",
-            width: "46%",
-            height: "9%",
-            background: "radial-gradient(closest-side, rgba(0,0,0,0.55), rgba(0,0,0,0))",
-            filter: "blur(6px)",
-          }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{ boxShadow: "inset 0 0 120px 40px rgba(0,0,0,0.55)" }}
-        />
-
-        <div ref={canvasRef} className="absolute inset-0" />
-
-        {!modelLoaded && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-            <div
-              className="relative flex h-40 w-40 items-center justify-center rounded-full border border-white/10"
-              style={{
-                background: `radial-gradient(circle at 50% 35%, ${speakerColor}55, #101010 70%)`,
-              }}
+            <button
+              type="button"
+              onClick={() => setGizmoEnabled((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                gizmoEnabled
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="开启或关闭画布拖拽/缩放框选"
             >
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex gap-3">
-                  <span
-                    className="block rounded-full bg-white/85 transition-all"
-                    style={{
-                      width: 14,
-                      height: cue?.params.ParamEyeLOpen ? 6 + 8 * cue.params.ParamEyeLOpen : 12,
-                    }}
-                  />
-                  <span
-                    className="block rounded-full bg-white/85 transition-all"
-                    style={{
-                      width: 14,
-                      height: cue?.params.ParamEyeROpen ? 6 + 8 * cue.params.ParamEyeROpen : 12,
-                    }}
-                  />
-                </div>
-                <span
-                  className="block rounded-full bg-white/80 transition-all"
-                  style={{ width: 34, height: 6 + mouth * 22 }}
-                />
-              </div>
-            </div>
-            <div className="text-[12px] text-neutral-300">{speakerName || "等待台词"}</div>
-            <div className="max-w-md text-[11px] leading-relaxed text-neutral-400">
-              {!runtimeReady
-                ? "正在加载 Live2D 运行时（Cubism Core + pixi 插件）…"
-                : modelError
-                  ? `模型加载失败：${modelError}`
-                  : modelUrl
-                    ? `正在加载模型：${modelUrl}`
-                    : "尚未配置 Live2D 模型。把模型放到 assets/models/<名称>/，然后在下方填入 .model3.json 的地址。"}
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                value={modelInput}
-                onChange={(event) => setModelInput(event.target.value)}
-                placeholder="/assets/models/Haru/Haru.model3.json"
-                className="h-7 w-80 rounded border border-[#2a2a2a] bg-[#151515] px-2 text-[11px] text-neutral-200 outline-none focus:border-[#3a3a3a]"
-              />
-              <button
-                type="button"
-                onClick={commitModel}
-                className="h-7 rounded bg-[#2a2a2a] px-2 text-[11px] text-neutral-200 hover:bg-[#333]"
-              >
-                加载
-              </button>
-            </div>
-            <div className="text-[10px] text-neutral-600">
-              运行时：{runtimeReady ? "就绪" : "未就绪"}｜状态：{stageStatus}｜
-              {debugInfo || "无诊断信息"}
-            </div>
-            {modelError && <div className="text-[10px] text-rose-400">{modelError}</div>}
+              框选：{gizmoEnabled ? "开" : "关"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGrid((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                showGrid
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="显示三分线与中心构图网格"
+            >
+              网格
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSnapEnabled((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                snapEnabled
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="拖动图层时自动吸附中线、三分线与其他图层（按住 Alt 可临时关闭）"
+            >
+              吸附：{snapEnabled ? "开" : "关"}
+            </button>
+
+            <button
+              type="button"
+              disabled={directing || backendStatus !== "online"}
+              onClick={() => void handleAutoDirect()}
+              className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[3px] border border-[#3a3a3a] bg-[#242424] px-2 text-[10px] text-[#e5e5e5] transition-colors hover:bg-[#303030] disabled:opacity-45"
+              title="结合剧本设定、台词情绪与大屏素材备注，一键生成全片动作、克制切镜与切图编排（支持 Ctrl+Z 撤回）"
+            >
+              {directing ? (
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Sparkles className="h-3 w-3 text-[#a3a3a3]" strokeWidth={1.5} />
+              )}
+              <span>{directing ? "排演中…" : "AI 导演排演"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={enterCleanPresentMode}
+              className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#161616] px-2 text-[10px] text-[#a3a3a3] transition-colors hover:border-[#444444] hover:text-[#e5e5e5]"
+              title="进入无边框纯净演播窗口（适合演示与 OBS 采集，按 Esc 退出）"
+            >
+              <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+              <span>纯净窗口</span>
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[10px]">
+            <span className="text-[#8a8a8a]">图层 {diagnostics.layerCount}</span>
+            <span>情绪：{emotionLabel}</span>
+            <span>动作：{actionLabel}</span>
+            <span className="font-mono tabular-nums text-[#d4d4d4]">{currentTime.toFixed(2)}s</span>
+          </div>
+        </div>
+      )}
+
+      {/* 居中按画幅自适应的统一 PixiJS 画布区 */}
+      <div
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
+          cleanPresentMode ? "bg-[#0d0d0d] p-0" : "bg-[#111111] p-2"
+        }`}
+      >
+        <div
+          className={
+            cleanPresentMode
+              ? "relative max-h-full max-w-full overflow-hidden bg-[#0d0d0d]"
+              : "relative max-h-full max-w-full overflow-hidden rounded-[3px] border border-[#262626] bg-[#0d0d0d]"
+          }
+          style={{
+            aspectRatio: aspectRatioCss,
+            height: effectiveStage.aspect_ratio === "9:16" ? "100%" : undefined,
+            width: effectiveStage.aspect_ratio === "9:16" ? undefined : "100%",
+          }}
+        >
+          <div ref={canvasHostRef} className="h-full w-full" />
+          {!cleanPresentMode && (
+            <StageGizmoOverlay
+              stage={effectiveStage}
+              camera={
+                frameSummary?.camera ?? {
+                  x: 0.5,
+                  y: 0.5,
+                  zoom: 1.0,
+                  cameraId: effectiveStage.active_camera_id,
+                  label: "全景",
+                }
+              }
+              enabled={gizmoEnabled}
+              showGrid={showGrid}
+              snapEnabled={snapEnabled}
+            />
+          )}
+        </div>
+
+        {/* 纯净窗口悬停右上角才显露的极简播控/退出条（不干扰 OBS 采集） */}
+        {cleanPresentMode && (
+          <div className="absolute right-3 top-3 z-50 flex items-center gap-1.5 rounded-[4px] border border-white/[0.12] bg-[#141414]/85 px-2 py-1 opacity-0 transition-opacity hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setIsPlaying(!isPlaying)}
+              className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2a2a2a] px-2 text-[11px] text-[#e5e5e5] hover:bg-[#383838]"
+            >
+              {isPlaying ? (
+                <Pause className="h-3 w-3" strokeWidth={1.5} />
+              ) : (
+                <Play className="h-3 w-3" strokeWidth={1.5} />
+              )}
+              <span>{isPlaying ? "暂停" : "播放"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitCleanPresentMode}
+              className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2a2a2a] px-2 text-[11px] text-[#e5e5e5] hover:bg-[#383838]"
+            >
+              <Minimize2 className="h-3 w-3" strokeWidth={1.5} />
+              <span>退出 (Esc)</span>
+            </button>
           </div>
         )}
 
-        {modelUrl && modelError && (
-          <div className="absolute bottom-3 left-3 rounded bg-black/60 px-2 py-1 text-[10px] text-rose-300">
-            {modelError}
+        {directorNotice && !cleanPresentMode && (
+          <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-[3px] border border-[#3f3f3f] bg-[#1a1a1a]/95 px-2.5 py-1 text-[10px] text-[#e4e4e4]">
+            <span>{directorNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDirectorNotice(null)}
+              className="text-[#888888] hover:text-[#e4e4e4]"
+            >
+              ×
+            </button>
           </div>
         )}
 
         {cueError && (
-          <div className="absolute bottom-3 right-3 rounded bg-black/60 px-2 py-1 text-[10px] text-amber-300">
+          <div className="absolute right-3 bottom-3 rounded-[3px] border border-[#3a3a3a] bg-[#1a1a1a]/90 px-2 py-1 text-[10px] text-amber-300">
             {cueError}
           </div>
         )}
 
-        {cueText && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-8">
-            <div
-              className="max-w-[75%] rounded-lg border border-white/10 px-3 py-1.5 text-center text-[13px] leading-relaxed text-neutral-100"
-              style={{ background: "rgba(8,10,14,0.72)", textShadow: "0 1px 2px rgba(0,0,0,0.8)" }}
-            >
-              {cueText}
-            </div>
+        {diagnostics.warnings.length > 0 && (
+          <div className="absolute bottom-3 left-3 max-w-md rounded-[3px] border border-[#3a3a3a] bg-[#1a1a1a]/90 px-2 py-1 text-[10px] text-amber-300">
+            {diagnostics.warnings[0]}
           </div>
         )}
       </div>
 
-      <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[#242424] bg-[#141414] px-3">
-        <button
-          type="button"
-          onClick={() => setIsPlaying(!isPlaying)}
-          className="h-6 shrink-0 whitespace-nowrap rounded bg-[#2a2a2a] px-3 text-[11px] text-neutral-200 hover:bg-[#343434]"
-        >
-          {isPlaying ? "暂停" : "播放"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setCurrentTime(0)}
-          className="h-6 shrink-0 whitespace-nowrap rounded bg-[#1e1e1e] px-2.5 text-[11px] text-neutral-400 hover:bg-[#2a2a2a]"
-        >
-          回到开头
-        </button>
-        <div className="relative h-1 min-w-[48px] flex-1 overflow-hidden rounded bg-[#1c1c1c]">
-          <div
-            className="absolute inset-y-0 left-0 bg-[#3b82f6]"
-            style={{ width: `${(currentTime / Math.max(1, script.media.duration ?? 1)) * 100}%` }}
-          />
-        </div>
-        <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-400">
-          {cue ? `#${cue.segment_id} ${speakerName}` : "句间"}
-        </span>
-        <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-neutral-500">
-          缩放
-          <input
-            type="range"
-            min={0.6}
-            max={3}
-            step={0.1}
-            value={zoom}
-            onChange={(event) => setZoom(Number(event.target.value))}
-            className="w-16"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => setControlsOpen((value) => !value)}
-          className={`h-6 shrink-0 whitespace-nowrap rounded px-2 text-[10px] transition-colors ${
-            controlsOpen
-              ? "bg-[#333333] text-white"
-              : "bg-[#1e1e1e] text-neutral-400 hover:bg-[#2a2a2a] hover:text-neutral-200"
-          }`}
-        >
-          动作与调试
-        </button>
-      </div>
+      {/* 底部播控条 */}
+      {!cleanPresentMode && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[#2a2a2a] bg-[#1a1a1a] px-2.5">
+          <button
+            type="button"
+            onClick={() => setIsPlaying(!isPlaying)}
+            className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#383838] bg-[#2a2a2a] px-2.5 text-[11px] text-[#f5f5f5] hover:bg-[#333333]"
+          >
+            {isPlaying ? "暂停" : "播放"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentTime(0)}
+            className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#1f1f1f] px-2 text-[11px] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+          >
+            归零
+          </button>
 
-      {controlsOpen && (
-        <div className="shrink-0 space-y-1.5 border-t border-[#242424] bg-[#111111] px-3 py-2 text-[10px]">
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="slider"
+            aria-label="舞台进度"
+            aria-valuemin={0}
+            aria-valuemax={duration}
+            aria-valuenow={currentTime}
+            tabIndex={0}
+            onClick={handleSeekBarClick}
+            className="relative h-1.5 min-w-[48px] flex-1 cursor-pointer overflow-hidden rounded-[2px] bg-[#262626]"
+          >
+            <div
+              className="absolute inset-y-0 left-0 bg-[#d4d4d4]"
+              style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+            />
+          </div>
+
+          <span className="shrink-0 whitespace-nowrap text-[10px] text-[#a3a3a3]">
+            {activeCue ? `#${activeCue.segment_id} ${activeSpeakerName}` : "待机"}
+          </span>
+          <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2c2c2c] bg-[#151515] px-1.5 py-0.5 text-[10px] text-[#8a8a8a]">
+            {activeCameraLabel}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setControlsOpen((value) => !value)}
+            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+              controlsOpen
+                ? "border-[#525252] bg-[#303030] text-[#ffffff]"
+                : "border-[#2a2a2a] bg-[#1f1f1f] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+            }`}
+          >
+            动作与调试
+          </button>
+        </div>
+      )}
+
+      {/* 折叠式调试与形象速配抽屉 */}
+      {!cleanPresentMode && controlsOpen && (
+        <div className="shrink-0 space-y-2 border-t border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[10px]">
+          {/* 各演员角色形象速配（直接持久化至 script.characters，彻底替代旧 localStorage） */}
+          {actorLayers.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[#737373]">演员形象：</span>
+              {actorLayers.map((actor) => {
+                const char = script.characters[actor.speaker];
+                const avatar = actor.avatar_override ?? char?.avatar ?? null;
+                const currentUrl = avatar?.type === "live2d" ? avatar.model_url : "";
+                return (
+                  <label
+                    key={actor.id}
+                    className="flex items-center gap-1 rounded-[3px] border border-[#2a2a2a] bg-[#1a1a1a] px-1.5 py-0.5 text-[#a3a3a3]"
+                  >
+                    <span className="max-w-[72px] truncate text-[#d4d4d4]">
+                      {char?.display_name ?? actor.name}
+                    </span>
+                    <select
+                      value={currentUrl}
+                      onChange={(event) => {
+                        const url = event.target.value;
+                        updateCharacter(actor.speaker, {
+                          avatar: url
+                            ? {
+                                type: "live2d",
+                                model_url: url,
+                                sprite_pack: char?.avatar?.sprite_pack ?? null,
+                                expression_overrides: char?.avatar?.expression_overrides ?? {},
+                                motion_overrides: char?.avatar?.motion_overrides ?? {},
+                              }
+                            : null,
+                        });
+                      }}
+                      className="h-5 max-w-[130px] rounded-[2px] border border-[#2e2e2e] bg-[#121212] px-1 text-[10px] text-[#d4d4d4] outline-none"
+                    >
+                      <option value="">
+                        {avatar?.type === "sprite_2d" ? "2D 立绘模式" : "占位形象"}
+                      </option>
+                      {modelOptions.map((item) => (
+                        <option key={item.url} value={item.url}>
+                          {item.label}
+                        </option>
+                      ))}
+                      {currentUrl && !modelOptions.some((item) => item.url === currentUrl) && (
+                        <option value={currentUrl}>自定义 Live2D</option>
+                      )}
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setMouthTest((value) => !value)}
-              className="h-6 shrink-0 whitespace-nowrap rounded bg-[#1e1e1e] px-2 text-neutral-300 hover:bg-[#2a2a2a]"
+              className={`h-6 rounded-[3px] border px-2 ${
+                mouthTest
+                  ? "border-[#525252] bg-[#303030] text-white"
+                  : "border-[#2a2a2a] bg-[#1d1d1d] text-[#a3a3a3] hover:bg-[#272727]"
+              }`}
             >
               {mouthTest ? "口型测试中" : "口型测试"}
             </button>
             <button
               type="button"
               onClick={() => setMotionsOff((value) => !value)}
-              className="h-6 shrink-0 whitespace-nowrap rounded bg-[#1e1e1e] px-2 text-neutral-300 hover:bg-[#2a2a2a]"
+              className={`h-6 rounded-[3px] border px-2 ${
+                motionsOff
+                  ? "border-[#525252] bg-[#303030] text-white"
+                  : "border-[#2a2a2a] bg-[#1d1d1d] text-[#a3a3a3] hover:bg-[#272727]"
+              }`}
             >
               {motionsOff ? "自带动作已停" : "停用自带动作"}
             </button>
-            {motionGroups.length > 0 && (
+
+            {(firstLive2DDiag?.motionGroups?.length ?? 0) > 0 && (
               <select
                 defaultValue=""
                 onChange={(event) => {
                   const group = event.target.value;
                   if (!group) return;
-                  try {
-                    modelRef.current?.motion(group, 0);
-                  } catch {
-                    /* 忽略 */
-                  }
+                  engineRef.current?.triggerLive2DAction(activeSpeakerKey, { motionGroup: group });
                   event.target.value = "";
                 }}
-                className="h-6 max-w-[160px] rounded border border-[#2a2a2a] bg-[#151515] px-1.5 text-[10px] text-sky-200 outline-none"
+                className="h-6 max-w-[150px] rounded-[3px] border border-[#2e2e2e] bg-[#151515] px-1.5 text-[10px] text-[#d4d4d4] outline-none"
               >
-                <option value="">模型动作 ({motionGroups.length})</option>
-                {motionGroups.map((group) => (
+                <option value="">模型动作 ({firstLive2DDiag?.motionGroups?.length ?? 0})</option>
+                {(firstLive2DDiag?.motionGroups ?? []).map((group) => (
                   <option key={group} value={group}>
                     {group}
                   </option>
                 ))}
               </select>
             )}
-            {expressions.length > 0 && (
+
+            {(firstLive2DDiag?.expressions?.length ?? 0) > 0 && (
               <select
                 defaultValue=""
                 onChange={(event) => {
                   const name = event.target.value;
                   if (!name) return;
-                  try {
-                    modelRef.current?.expression(name);
-                  } catch {
-                    /* 忽略 */
-                  }
+                  engineRef.current?.triggerLive2DAction(activeSpeakerKey, { expression: name });
                   event.target.value = "";
                 }}
-                className="h-6 max-w-[160px] rounded border border-[#2a2a2a] bg-[#151515] px-1.5 text-[10px] text-purple-200 outline-none"
+                className="h-6 max-w-[150px] rounded-[3px] border border-[#2e2e2e] bg-[#151515] px-1.5 text-[10px] text-[#d4d4d4] outline-none"
               >
-                <option value="">模型表情 ({expressions.length})</option>
-                {expressions.map((name) => (
+                <option value="">模型表情 ({firstLive2DDiag?.expressions?.length ?? 0})</option>
+                {(firstLive2DDiag?.expressions ?? []).map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
                 ))}
               </select>
             )}
-            {debugInfo && <span className="truncate text-neutral-500">{debugInfo}</span>}
-            {liveInfo && <span className="truncate text-amber-500/80">{liveInfo}</span>}
+
+            <span className="truncate font-mono text-[#737373]">
+              Live2D 运行时：{diagnostics.runtimeReady ? "就绪" : "按需加载"}
+              {diagnostics.actorDiagnostics.length > 0
+                ? ` ｜ ${diagnostics.actorDiagnostics
+                    .map((item) => `${item.speaker ?? item.layerId}:${item.status}`)
+                    .join(" / ")}`
+                : ""}
+            </span>
           </div>
+
           <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-            {(
-              [
-                ["nod", "点头"],
-                ["shake_head", "摇头"],
-                ["wave", "挥手"],
-                ["bow", "鞠躬"],
-                ["clap", "鼓掌"],
-                ["laugh", "笑"],
-                ["cry", "哭"],
-                ["angry", "生气"],
-                ["surprised", "惊讶"],
-                ["think", "思考"],
-                ["tilt_left", "歪头"],
-                ["look_left", "看左"],
-                ["look_right", "看右"],
-                ["stretch", "伸展"],
-                ["point", "指向"],
-                ["step_back", "后退"],
-                ["breath", "呼吸"],
-              ] as const
-            ).map(([id, label]) => {
+            {QUICK_ACTIONS.map(([id, label]) => {
               const item = catalog[id];
               return (
                 <button
                   key={id}
                   type="button"
-                  disabled={!item}
                   onClick={() =>
-                    item &&
                     setForceAction({
-                      params: item.params,
-                      startedAt: performance.now(),
-                      duration: Math.max(0.8, item.duration),
+                      actionId: id,
+                      params: item?.params ?? {},
+                      startedAtSec: useProjectStore.getState().currentTime,
+                      duration: Math.max(0.85, item?.duration ?? 1.0),
+                      speaker: activeSpeakerKey,
                     })
                   }
-                  className="h-6 shrink-0 whitespace-nowrap rounded bg-[#1e1e1e] px-2 text-[10px] text-neutral-400 hover:bg-[#2a2a2a] disabled:opacity-40"
+                  className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#1d1d1d] px-2 text-[10px] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
                 >
                   {label}
                 </button>
@@ -1478,11 +898,15 @@ export const VirtualStage: React.FC = () => {
         clips={dubClips.upcomingClips}
         time={currentTime}
         playing={isPlaying}
-        dubMuted={false}
+        dubMuted={trackStates.dubMuted}
         vocals={null}
         muteVocals
-        bgm={null}
-        muteBgm
+        bgm={bgmUrl}
+        muteBgm={trackStates.bgmMuted}
+        bgmVolume={script.media.bgm_volume}
+        autoDucking={script.media.auto_ducking}
+        stems={stems}
+        stemVolumes={script.media.stem_volumes ?? null}
         replacesSource={dubClips.replacesSource}
       />
     </div>

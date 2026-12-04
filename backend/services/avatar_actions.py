@@ -18,6 +18,7 @@ can import it without a cycle.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 
@@ -416,16 +417,113 @@ def mouth_envelope_from_wav(path, fps: int = 25, ceiling: float = 0.92) -> list[
     return [round(float(value) * ceiling, 3) for value in values]
 
 
+_SPECTRUM_CACHE: dict[tuple[str, int, int, int, int], list[list[float]]] = {}
+_MAX_SPECTRUM_CACHE_ENTRIES = 512
+
+
+def spectrum_envelope_from_wav(
+    path,
+    fps: int = 25,
+    bands: int = 16,
+    *,
+    use_cache: bool = True,
+) -> list[list[float]] | None:
+    """Deterministic multi-band normalized audio spectrum (0..1) sampled at ``fps``.
+
+    Used by both live Canvas visualizer preview and offline MP4 frame-stepping export
+    so the spectrum matches 1:1 without relying on WebAudio real-time jitter.
+    """
+    try:
+        import numpy as np
+        import soundfile as sf
+    except ImportError:
+        return None
+
+    wav_path = Path(path)
+    cache_key: tuple[str, int, int, int, int] | None = None
+    if use_cache:
+        try:
+            st = wav_path.stat()
+            cache_key = (str(wav_path.resolve()), st.st_mtime_ns, st.st_size, int(fps), int(bands))
+            cached = _SPECTRUM_CACHE.get(cache_key)
+            if cached is not None:
+                return [list(frame) for frame in cached]
+        except OSError:
+            cache_key = None
+
+    try:
+        audio, rate = sf.read(str(wav_path), dtype="float32", always_2d=True)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if audio.size == 0 or rate <= 0:
+        return None
+
+    mono = audio.mean(axis=1)
+    safe_fps = max(1, int(fps))
+    safe_bands = max(4, min(64, int(bands)))
+    step = max(1, int(round(rate / safe_fps)))
+    n_frames = len(mono) // step
+    if n_frames < 1:
+        return None
+
+    fft_size = 1024 if rate <= 24000 else 2048
+    half_win = fft_size // 2
+    window = np.hanning(fft_size).astype(np.float32)
+    freqs = np.fft.rfftfreq(fft_size, d=1.0 / float(rate))
+    min_freq = 60.0
+    max_freq = min(7500.0, float(rate) * 0.45)
+    if max_freq <= min_freq:
+        max_freq = float(rate) * 0.45
+    edges = np.geomspace(min_freq, max_freq, safe_bands + 1)
+
+    band_slices: list[tuple[int, int]] = []
+    for b in range(safe_bands):
+        lo = int(np.searchsorted(freqs, edges[b], side="left"))
+        hi = int(np.searchsorted(freqs, edges[b + 1], side="right"))
+        if hi <= lo:
+            hi = min(len(freqs), lo + 1)
+        band_slices.append((lo, hi))
+
+    padded = np.pad(mono, (half_win, half_win), mode="constant")
+    raw_matrix = np.zeros((n_frames, safe_bands), dtype=np.float32)
+    for frame_idx in range(n_frames):
+        center = frame_idx * step + half_win
+        chunk = padded[center - half_win : center - half_win + fft_size]
+        if len(chunk) < fft_size:
+            chunk = np.pad(chunk, (0, fft_size - len(chunk)), mode="constant")
+        mag = np.abs(np.fft.rfft(chunk * window)) / float(fft_size)
+        for band_idx, (lo, hi) in enumerate(band_slices):
+            band_energy = float(np.sqrt(np.mean(mag[lo:hi] ** 2))) if hi > lo else 0.0
+            raw_matrix[frame_idx, band_idx] = np.log1p(band_energy * 24.0)
+
+    positive = raw_matrix[raw_matrix > 0.0]
+    reference = float(np.percentile(positive, 95)) if positive.size else 1.0
+    if reference <= 1e-6:
+        reference = float(raw_matrix.max()) or 1.0
+    normalized = np.clip(raw_matrix / reference, 0.0, 1.0) ** 0.8
+    normalized[normalized < 0.03] = 0.0
+
+    result = [[round(float(val), 3) for val in row] for row in normalized]
+    if cache_key is not None:
+        if len(_SPECTRUM_CACHE) >= _MAX_SPECTRUM_CACHE_ENTRIES:
+            _SPECTRUM_CACHE.clear()
+        _SPECTRUM_CACHE[cache_key] = [list(frame) for frame in result]
+    return result
+
+
 def compile_cues(
     *,
     segments: Iterable[Any],
     mouth_fps: int = 25,
     mouth_provider=None,
+    spectrum_provider=None,
 ) -> list[dict[str, Any]]:
-    """Build per-segment stage cues with an optional mouth envelope.
+    """Build per-segment stage cues with optional mouth and 16-band spectrum envelopes.
 
     ``mouth_provider(segment) -> Sequence[float] | None`` returns a 0..1 envelope
     sampled at ``mouth_fps``; when absent the engine keeps the mouth closed.
+    ``spectrum_provider(segment) -> Sequence[Sequence[float]] | None`` returns
+    per-frame multi-band spectrum energies sampled at ``mouth_fps``.
     """
     cues: list[dict[str, Any]] = []
     for seg in segments:
@@ -442,26 +540,34 @@ def compile_cues(
                 mouth = list(mouth_provider(seg) or [])
             except Exception:
                 mouth = None
-        cues.append(
-            {
-                "segment_id": getattr(seg, "id", None),
-                "speaker": getattr(seg, "speaker", ""),
-                "start": round(start, 3),
-                "end": round(end, 3),
-                "emotion": emotion,
-                "action": action,
-                "action_duration": spec.duration if spec else 0.0,
-                "curve": spec.curve if spec else "linear",
-                "intensity": spec.intensity if spec else 1.0,
-                "params": dict(EMOTION_PARAMS[emotion]),
-                "action_params": (
-                    {name: [list(pair) for pair in track] for name, track in spec.live2d.items()}
-                    if spec
-                    else {}
-                ),
-                "vrm_expression": (spec.vrm_expression if spec else VRM_EMOTIONS.get(emotion, "neutral")),
-                "mouth_fps": mouth_fps if mouth else 0,
-                "mouth": mouth,
-            }
-        )
+        spectrum = None
+        if spectrum_provider is not None and not getattr(seg, "keep_original", False):
+            try:
+                raw_spec = spectrum_provider(seg)
+                spectrum = [list(frame) for frame in raw_spec] if raw_spec else None
+            except Exception:
+                spectrum = None
+        cue_entry: dict[str, Any] = {
+            "segment_id": getattr(seg, "id", None),
+            "speaker": getattr(seg, "speaker", ""),
+            "start": round(start, 3),
+            "end": round(end, 3),
+            "emotion": emotion,
+            "action": action,
+            "action_duration": spec.duration if spec else 0.0,
+            "curve": spec.curve if spec else "linear",
+            "intensity": spec.intensity if spec else 1.0,
+            "params": dict(EMOTION_PARAMS[emotion]),
+            "action_params": (
+                {name: [list(pair) for pair in track] for name, track in spec.live2d.items()}
+                if spec
+                else {}
+            ),
+            "vrm_expression": (spec.vrm_expression if spec else VRM_EMOTIONS.get(emotion, "neutral")),
+            "mouth_fps": mouth_fps if mouth else 0,
+            "mouth": mouth,
+            "spectrum_fps": mouth_fps if spectrum else 0,
+            "spectrum": spectrum,
+        }
+        cues.append(cue_entry)
     return cues

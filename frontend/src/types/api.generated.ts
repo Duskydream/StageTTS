@@ -4,6 +4,193 @@
  */
 
 export interface paths {
+    "/api/cluster-training/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects */
+        get: operations["projects_api_cluster_training_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cluster-training/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_cluster_training__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cluster-training/{project_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive */
+        post: operations["archive_api_cluster_training__project_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cluster-training/{project_id}/recluster/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recluster */
+        post: operations["recluster_api_cluster_training__project_id__recluster_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cluster-training/{project_id}/{cluster}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Train */
+        post: operations["train_api_cluster_training__project_id___cluster__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cluster-training/{project_id}/{cluster}/alias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Alias */
+        put: operations["alias_api_cluster_training__project_id___cluster__alias_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dubbing-workflow/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_dubbing_workflow__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dubbing-workflow/{project_id}/stage/{stage}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Stage */
+        post: operations["run_stage_api_dubbing_workflow__project_id__stage__stage__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dubbing-workflow/{project_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan */
+        post: operations["plan_api_dubbing_workflow__project_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dubbing-workflow/{project_id}/train": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Train Required */
+        post: operations["train_required_api_dubbing_workflow__project_id__train_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dubbing-workflow/{project_id}/dub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dub */
+        post: operations["dub_api_dubbing_workflow__project_id__dub_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/training": {
         parameters: {
             query?: never;
@@ -141,6 +328,23 @@ export interface paths {
         get: operations["health_check_api_health_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/stop-listeners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Tts Listeners */
+        post: operations["stop_tts_listeners_api_runtime_stop_listeners_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -288,6 +492,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/recluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recluster Project */
+        post: operations["recluster_project_api_projects__project_id__recluster_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/match-dubbing-loudness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Match Project Dubbing Loudness */
+        post: operations["match_project_dubbing_loudness_api_projects__project_id__match_dubbing_loudness_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/references": {
         parameters: {
             query?: never;
@@ -407,6 +645,40 @@ export interface paths {
          * @description 接收用户上传视频/音频，初始化 workspace/{project_id}/ 与初始 script.json。
          */
         post: operations["upload_project_media_api_projects_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/upload-videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Project Videos */
+        post: operations["upload_project_videos_api_projects_upload_videos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/subtitle-reference/{language}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Subtitle Reference */
+        post: operations["upload_subtitle_reference_api_projects__project_id__subtitle_reference__language__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -762,7 +1034,7 @@ export interface paths {
         };
         /**
          * Get Avatar Cues
-         * @description 把脚本文本编译成舞台 cue：情绪、动作、参数轨道与口型包络。
+         * @description 把脚本文本编译成舞台 cue：情绪、动作、参数轨道、口型与确定性 16 频段频谱包络。
          */
         get: operations["get_avatar_cues_api_projects__project_id__avatar_cues_get"];
         put?: never;
@@ -787,6 +1059,170 @@ export interface paths {
         get: operations["list_avatar_models_api_avatar_models_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Stage Assets
+         * @description 列出全局与指定项目的 Live2D、2D 立绘包、上传媒体及内置 SVG 演播室道具。
+         */
+        get: operations["get_stage_assets_api_stage_assets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/assets/live2d": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Stage Live2D
+         * @description 上传并安全解压 Live2D .zip 模型包到全局资产库。
+         */
+        post: operations["upload_stage_live2d_api_stage_assets_live2d_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/assets/sprite-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Stage Sprite Pack
+         * @description 上传单张或多状态 2D 立绘 PNG 并注册为 SpritePackConfig。
+         */
+        post: operations["upload_stage_sprite_pack_api_stage_assets_sprite_pack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/assets/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Stage Media Asset
+         * @description 上传舞台背景图、透明道具、台标或演播大屏讲解素材。
+         */
+        post: operations["upload_stage_media_asset_api_stage_assets_media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/assets/{kind}/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Stage Asset
+         * @description 删除用户上传的舞台资产（保护内置演播室资产不可删除）。
+         */
+        delete: operations["remove_stage_asset_api_stage_assets__kind___asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Stage Presets
+         * @description 列出 4 套内置舞台模板以及用户保存的跨项目自定义模板。
+         */
+        get: operations["get_stage_presets_api_stage_presets_get"];
+        put?: never;
+        /**
+         * Save Stage Preset
+         * @description 将当前舞台配置另存为跨项目可复用模板。
+         */
+        post: operations["save_stage_preset_api_stage_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage/presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Stage Preset
+         * @description 删除指定用户自定义舞台模板（内置模板受保护）。
+         */
+        delete: operations["remove_stage_preset_api_stage_presets__preset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/stage/auto-direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto Direct Project Stage
+         * @description 触发 AI 舞台导演一键自动编排动作、克制切镜、大屏切图与氛围灯光。
+         */
+        post: operations["auto_direct_project_stage_api_projects__project_id__stage_auto_direct_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -842,6 +1278,61 @@ export interface components {
             updated_at: number;
         };
         /**
+         * ActorLayer
+         * @description 舞台角色演员层（关联 script.characters[speaker]，常驻同台不重载）。
+         */
+        ActorLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "actor";
+            /** Speaker */
+            speaker: string;
+            avatar_override?: components["schemas"]["AvatarConfig"] | null;
+            /**
+             * Speaking Scale Boost
+             * @default 1.04
+             */
+            speaking_scale_boost: number;
+            /**
+             * Idle Dim
+             * @default 0.72
+             */
+            idle_dim: number;
+            /**
+             * Idle Breath
+             * @default true
+             */
+            idle_breath: boolean;
+            /**
+             * Show Shadow
+             * @default true
+             */
+            show_shadow: boolean;
+            /**
+             * Enter Mode
+             * @default always_on
+             * @enum {string}
+             */
+            enter_mode: "always_on" | "on_speak" | "cue_controlled";
+        };
+        /**
          * AgentAutoQaRequest
          * @description 触发全片 Agent 自动诊断与调优闭环请求。
          */
@@ -895,7 +1386,7 @@ export interface components {
              * @default []
              */
             synthesized_ids: number[];
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
         };
         /** AlignedWord */
         AlignedWord: {
@@ -918,33 +1409,164 @@ export interface components {
         };
         /** AutoEmotionRefsResponse */
         AutoEmotionRefsResponse: {
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
             /** Populated Emotions */
             populated_emotions?: string[];
         };
         /**
          * AvatarConfig
-         * @description 虚拟舞台角色形象配置（模式 B）。
+         * @description 虚拟舞台角色形象配置（支持 Live2D、2D 立绘与预留 VRM）。
          */
         AvatarConfig: {
             /**
              * Type
-             * @description 虚拟形象渲染类型：live2d 或 vrm
+             * @description 虚拟形象渲染类型：live2d、sprite_2d 或 vrm
+             * @default live2d
              * @enum {string}
              */
-            type: "live2d" | "vrm";
+            type: "live2d" | "sprite_2d" | "vrm";
             /**
              * Model Url
-             * @description 模型入口文件 URL（如 .model3.json 或 .vrm）
+             * @description 模型入口文件 URL（Live2D 为 .model3.json，sprite_2d 可留空或为封面图）
+             * @default
              */
             model_url: string;
+            /** @description 2D 立绘 / PNGTuber 配置包 */
+            sprite_pack?: components["schemas"]["SpritePackConfig"] | null;
+            /**
+             * Expression Overrides
+             * @description 情绪标签到 Live2D 原生表情名的覆盖映射
+             * @default {}
+             */
+            expression_overrides: {
+                [key: string]: string;
+            };
+            /**
+             * Motion Overrides
+             * @description 动作 ID 到 Live2D 原生动作组的覆盖映射
+             * @default {}
+             */
+            motion_overrides: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * BackdropLayer
+         * @description 舞台背景层（纯色 / 渐变 / 图片 / 视频 / 原视频 / 绿幕）。
+         */
+        BackdropLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "backdrop";
+            /**
+             * Kind
+             * @default gradient
+             * @enum {string}
+             */
+            kind: "color" | "gradient" | "image" | "video" | "source_video" | "chroma_key";
+            /**
+             * Color
+             * @default #0d1119
+             */
+            color: string;
+            /**
+             * Gradient End
+             * @default #07090d
+             */
+            gradient_end: string;
+            /**
+             * Gradient Angle
+             * @default 180
+             */
+            gradient_angle: number;
+            /** Asset Url */
+            asset_url?: string | null;
+            /**
+             * Fit
+             * @default cover
+             * @enum {string}
+             */
+            fit: "cover" | "contain" | "stretch";
+            /**
+             * Blur
+             * @default 0
+             */
+            blur: number;
+            /**
+             * Brightness
+             * @default 1
+             */
+            brightness: number;
+            /**
+             * Contrast
+             * @default 1
+             */
+            contrast: number;
+            /**
+             * Saturate
+             * @default 1
+             */
+            saturate: number;
+            /**
+             * Vignette
+             * @default 0.35
+             */
+            vignette: number;
+        };
+        /**
+         * BadgeHudConfig
+         * @description 台标与 AI 合成语音合规标识 HUD 配置。
+         */
+        BadgeHudConfig: {
+            /**
+             * Show Ai Compliance
+             * @default true
+             */
+            show_ai_compliance: boolean;
+            /**
+             * Ai Badge Position
+             * @default top_right
+             * @enum {string}
+             */
+            ai_badge_position: "top_right" | "top_left" | "bottom_right";
+            /** Logo Url */
+            logo_url?: string | null;
+            /**
+             * Logo X
+             * @default 0.07
+             */
+            logo_x: number;
+            /**
+             * Logo Y
+             * @default 0.08
+             */
+            logo_y: number;
+            /**
+             * Logo Scale
+             * @default 0.12
+             */
+            logo_scale: number;
         };
         /** Body_upload_project_media_api_projects_upload_post */
         Body_upload_project_media_api_projects_upload_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /**
              * Mode
@@ -960,10 +1582,76 @@ export interface components {
         };
         /** Body_upload_project_reference_api_projects__project_id__references_post */
         Body_upload_project_reference_api_projects__project_id__references_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_project_videos_api_projects_upload_videos_post */
+        Body_upload_project_videos_api_projects_upload_videos_post: {
+            /** Files */
+            files: string[];
+        };
+        /** Body_upload_stage_live2d_api_stage_assets_live2d_post */
+        Body_upload_stage_live2d_api_stage_assets_live2d_post: {
+            /** File */
+            file: string;
             /**
-             * File
-             * Format: binary
+             * Label
+             * @default
              */
+            label: string;
+        };
+        /** Body_upload_stage_media_asset_api_stage_assets_media_post */
+        Body_upload_stage_media_asset_api_stage_assets_media_post: {
+            /** File */
+            file: string;
+            /**
+             * Scope
+             * @default global
+             * @enum {string}
+             */
+            scope: "global" | "project";
+            /**
+             * Category
+             * @default prop
+             * @enum {string}
+             */
+            category: "backdrop" | "prop" | "screen" | "logo";
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+        };
+        /** Body_upload_stage_sprite_pack_api_stage_assets_sprite_pack_post */
+        Body_upload_stage_sprite_pack_api_stage_assets_sprite_pack_post: {
+            /** Label */
+            label: string;
+            /** Files */
+            files: string[];
+            /**
+             * Slots
+             * @default []
+             */
+            slots: string[];
+            /**
+             * Talk Bounce
+             * @default 0.015
+             */
+            talk_bounce: number;
+            /**
+             * Mouth Threshold
+             * @default 0.12
+             */
+            mouth_threshold: number;
+        };
+        /** Body_upload_subtitle_reference_api_projects__project_id__subtitle_reference__language__post */
+        Body_upload_subtitle_reference_api_projects__project_id__subtitle_reference__language__post: {
+            /** File */
             file: string;
         };
         /** BoundaryEvidence */
@@ -1061,8 +1749,22 @@ export interface components {
             /** Effects */
             effects: string;
         };
+        /** ClusterAlias */
+        ClusterAlias: {
+            /** Alias */
+            alias: string;
+        };
+        /** ClusterParameters */
+        ClusterParameters: {
+            /** Ahc Threshold */
+            ahc_threshold: number;
+            /** Fa */
+            Fa: number;
+            /** Fb */
+            Fb: number;
+        };
         /** DiarizationSpan */
-        "DiarizationSpan-Input": {
+        DiarizationSpan: {
             /** Start */
             start: number;
             /** End */
@@ -1073,17 +1775,12 @@ export interface components {
             speaker: string;
             review?: components["schemas"]["EvidenceReview"];
         };
-        /** DiarizationSpan */
-        "DiarizationSpan-Output": {
+        /** DubbingRange */
+        DubbingRange: {
             /** Start */
             start: number;
             /** End */
             end: number;
-            /** Id */
-            id: string;
-            /** Speaker */
-            speaker: string;
-            review?: components["schemas"]["EvidenceReview"];
         };
         /**
          * EmotionRef
@@ -1301,6 +1998,36 @@ export interface components {
             assets_dir: string;
             readiness: components["schemas"]["ReadinessInfo"];
         };
+        /**
+         * HudLayer
+         * @description 统一 Canvas 顶层 HUD（字幕 / 名牌 / 频谱 / 台标与合规标识）。
+         */
+        HudLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hud";
+            subtitle?: components["schemas"]["SubtitleHudConfig"];
+            nameplate?: components["schemas"]["NameplateHudConfig"];
+            visualizer?: components["schemas"]["VisualizerHudConfig"];
+            badge?: components["schemas"]["BadgeHudConfig"];
+        };
         /** InferenceModelUpdate */
         InferenceModelUpdate: {
             /**
@@ -1390,6 +2117,138 @@ export interface components {
             clear_director_api_key: boolean;
         };
         /**
+         * LayerTransform
+         * @description 2.5D 虚拟舞台图层归一化空间变换。
+         */
+        LayerTransform: {
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.5
+             */
+            y: number;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Flip X
+             * @default false
+             */
+            flip_x: boolean;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Parallax
+             * @default 0
+             */
+            parallax: number;
+        };
+        /**
+         * LightingLayer
+         * @description 2.5D 灯光、聚光追焦与确定性氛围粒子层。
+         */
+        LightingLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "lighting";
+            /**
+             * Ambient Tint
+             * @default #ffffff
+             */
+            ambient_tint: string;
+            /**
+             * Ambient Strength
+             * @default 0
+             */
+            ambient_strength: number;
+            /**
+             * Spotlight Enabled
+             * @default true
+             */
+            spotlight_enabled: boolean;
+            /**
+             * Spotlight Follow Speaker
+             * @default true
+             */
+            spotlight_follow_speaker: boolean;
+            /**
+             * Spotlight X
+             * @default 0.5
+             */
+            spotlight_x: number;
+            /**
+             * Spotlight Y
+             * @default 0.35
+             */
+            spotlight_y: number;
+            /**
+             * Spotlight Radius
+             * @default 0.55
+             */
+            spotlight_radius: number;
+            /**
+             * Spotlight Intensity
+             * @default 0.22
+             */
+            spotlight_intensity: number;
+            /**
+             * Spotlight Color
+             * @default #fff7e6
+             */
+            spotlight_color: string;
+            /**
+             * Follow Emotion
+             * @default false
+             */
+            follow_emotion: boolean;
+            /**
+             * Particles
+             * @default none
+             * @enum {string}
+             */
+            particles: "none" | "dust" | "bokeh" | "stars";
+            /**
+             * Particle Density
+             * @default 0.4
+             */
+            particle_density: number;
+        };
+        /**
          * MediaInfo
          * @description 项目关联音视频资源与全局混音参数。
          */
@@ -1437,6 +2296,156 @@ export interface components {
             auto_ducking: boolean;
         };
         /**
+         * MediaScreenLayer
+         * @description 演播大屏层（同步原视频或展示用户上传的图片/视频素材列表）。
+         */
+        MediaScreenLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "media_screen";
+            /**
+             * Source Mode
+             * @default source_video
+             * @enum {string}
+             */
+            source_mode: "source_video" | "media_list";
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["ScreenMediaItem"][];
+            /** Active Item Id */
+            active_item_id?: string | null;
+            /**
+             * Fit
+             * @default contain
+             * @enum {string}
+             */
+            fit: "contain" | "cover";
+            /**
+             * Frame Style
+             * @default monitor
+             * @enum {string}
+             */
+            frame_style: "none" | "card" | "monitor" | "cinema";
+            /**
+             * Border Radius
+             * @default 12
+             */
+            border_radius: number;
+            /**
+             * Border Color
+             * @default #383838
+             */
+            border_color: string;
+            /**
+             * Border Width
+             * @default 2
+             */
+            border_width: number;
+            /**
+             * Shadow
+             * @default true
+             */
+            shadow: boolean;
+            /**
+             * Transition
+             * @default fade
+             * @enum {string}
+             */
+            transition: "cut" | "fade" | "slide_left";
+        };
+        /**
+         * ModelParameters
+         * @description Optional project overrides. Empty values inherit the runtime defaults.
+         */
+        ModelParameters: {
+            /** Banquet Hop Seconds */
+            banquet_hop_seconds?: number | null;
+            /** Asr Vad Threshold */
+            asr_vad_threshold?: number | null;
+            /** Asr Recheck Vad Threshold */
+            asr_recheck_vad_threshold?: number | null;
+            /** Diarizen Ahc Threshold */
+            diarizen_ahc_threshold?: number | null;
+            /** Diarizen Fa */
+            diarizen_fa?: number | null;
+            /** Diarizen Fb */
+            diarizen_fb?: number | null;
+            /** Tts Temperature */
+            tts_temperature?: number | null;
+            /** Tts Top K */
+            tts_top_k?: number | null;
+            /** Tts Top P */
+            tts_top_p?: number | null;
+            /** Tts Repetition Penalty */
+            tts_repetition_penalty?: number | null;
+        };
+        /**
+         * NameplateHudConfig
+         * @description 当前说话人角色名牌 HUD 配置。
+         */
+        NameplateHudConfig: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Style
+             * @default broadcast_bar
+             * @enum {string}
+             */
+            style: "minimal" | "broadcast_bar" | "pill_tag";
+            /**
+             * Placement
+             * @default auto_actor
+             * @enum {string}
+             */
+            placement: "auto_actor" | "bottom_left" | "top_left";
+            /**
+             * X
+             * @default 0.08
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.82
+             */
+            y: number;
+            /**
+             * Font Size
+             * @default 24
+             */
+            font_size: number;
+        };
+        /** OverlapTurn */
+        OverlapTurn: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Speaker */
+            speaker: string;
+        };
+        /**
          * ParseRequest
          * @description 触发上游 parse_worker.py 解析请求参数。
          */
@@ -1452,6 +2461,8 @@ export interface components {
              * @default zh
              */
             target_lang: string;
+            /** Parse Backend */
+            parse_backend?: ("moss" | "whisperx_diarizen") | null;
             /**
              * Natural Polish
              * @description 是否启用全片剧本分析与口语润色
@@ -1520,22 +2531,10 @@ export interface components {
             review_reasons?: string[];
             /** Errors */
             errors?: string[];
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
         };
         /** PerformanceUnit */
-        "PerformanceUnit-Input": {
-            /** Id */
-            id: string;
-            /** Translation Unit Ids */
-            translation_unit_ids?: string[];
-            /** Source Turn Ids */
-            source_turn_ids?: string[];
-            /** Segment Ids */
-            segment_ids?: number[];
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** PerformanceUnit */
-        "PerformanceUnit-Output": {
+        PerformanceUnit: {
             /** Id */
             id: string;
             /** Translation Unit Ids */
@@ -1599,7 +2598,7 @@ export interface components {
          * ProjectScript
          * @description 全链路唯一真相源：script.json 顶层契约模型。
          */
-        "ProjectScript-Input": {
+        ProjectScript: {
             /**
              * Project Id
              * @description 项目唯一标识
@@ -1612,6 +2611,13 @@ export interface components {
              * @enum {string}
              */
             mode: "video_dubbing" | "virtual_stage";
+            /**
+             * Parse Backend
+             * @default moss
+             * @enum {string}
+             */
+            parse_backend: "moss" | "whisperx_diarizen";
+            model_parameters?: components["schemas"]["ModelParameters"] | null;
             media: components["schemas"]["MediaInfo"];
             /** Source Lang */
             source_lang?: string | null;
@@ -1636,60 +2642,60 @@ export interface components {
             characters: {
                 [key: string]: components["schemas"]["CharacterConfig"];
             };
-            evidence?: components["schemas"]["SourceEvidence-Input"] | null;
+            evidence?: components["schemas"]["SourceEvidence"] | null;
             /**
              * Segments
              * @default []
              */
             segments: components["schemas"]["Segment"][];
+            /** @description 2.5D 可自定义虚拟舞台场景与编排配置 */
+            stage?: components["schemas"]["StageConfig"] | null;
         };
         /**
-         * ProjectScript
-         * @description 全链路唯一真相源：script.json 顶层契约模型。
+         * PropLayer
+         * @description 前景/中景道具层（自定义图片、循环视频或内置 SVG 演播室道具）。
          */
-        "ProjectScript-Output": {
+        PropLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
             /**
-             * Project Id
-             * @description 项目唯一标识
+             * Visible
+             * @default true
              */
-            project_id: string;
+            visible: boolean;
             /**
-             * Mode
-             * @description 工作模式
-             * @default video_dubbing
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            transform?: components["schemas"]["LayerTransform"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            mode: "video_dubbing" | "virtual_stage";
-            media: components["schemas"]["MediaInfo"];
-            /** Source Lang */
-            source_lang?: string | null;
+            type: "prop";
+            /** Asset Url */
+            asset_url: string;
             /**
-             * Glossary
-             * @default {}
+             * Kind
+             * @default image
+             * @enum {string}
              */
-            glossary: {
-                [key: string]: string;
-            };
+            kind: "image" | "video" | "builtin_svg";
             /**
-             * Show Bible
-             * @description 导演分析生成的全片设定表（供后续改写与自动质检复用）
+             * Fit
+             * @default contain
+             * @enum {string}
              */
-            show_bible?: {
-                [key: string]: unknown;
-            } | null;
+            fit: "contain" | "cover";
             /**
-             * Characters
-             * @default {}
+             * Idle Motion
+             * @default none
+             * @enum {string}
              */
-            characters: {
-                [key: string]: components["schemas"]["CharacterConfig"];
-            };
-            evidence?: components["schemas"]["SourceEvidence-Output"] | null;
-            /**
-             * Segments
-             * @default []
-             */
-            segments: components["schemas"]["Segment"][];
+            idle_motion: "none" | "float" | "pulse";
         };
         /** ProsodyMeasurement */
         ProsodyMeasurement: {
@@ -1742,7 +2748,7 @@ export interface components {
             chained_timestamps: boolean;
             /** Notes */
             notes?: string[];
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
         };
         /**
          * ReadinessInfo
@@ -1774,7 +2780,7 @@ export interface components {
             analyzed_segments: number;
             /** Ser Active */
             ser_active: boolean;
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
         };
         /** ReferencePreview */
         ReferencePreview: {
@@ -1895,6 +2901,29 @@ export interface components {
             subtitle_saved_path?: string | null;
         };
         /**
+         * ScreenMediaItem
+         * @description 演播大屏可切换素材项（图片或短视频）。
+         */
+        ScreenMediaItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Asset Url */
+            asset_url: string;
+            /**
+             * Kind
+             * @default image
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /**
          * ScriptSnapshotListResponse
          * @description 项目历史快照列表响应。
          */
@@ -1944,6 +2973,32 @@ export interface components {
              * @description 结束时间（秒）
              */
             end: number;
+            /**
+             * Source Audio Start
+             * @description 原声试听起始时间（秒）
+             */
+            source_audio_start?: number | null;
+            /**
+             * Source Audio End
+             * @description 原声试听结束时间（秒）
+             */
+            source_audio_end?: number | null;
+            speech_cue?: components["schemas"]["SpeechCue"] | null;
+            /**
+             * Overlap Status
+             * @default unchecked
+             * @enum {string}
+             */
+            overlap_status: "unchecked" | "clear" | "detected";
+            /** Overlap Turns */
+            overlap_turns?: components["schemas"]["OverlapTurn"][];
+            /**
+             * Training Excluded
+             * @default false
+             */
+            training_excluded: boolean;
+            /** Training Exclusion Reasons */
+            training_exclusion_reasons?: string[];
             /**
              * Speaker
              * @description 关联 characters 的说话人 Key
@@ -1999,6 +3054,8 @@ export interface components {
              * @default true
              */
             speaker_needs_review: boolean;
+            /** Speaker Reviewed By User */
+            speaker_reviewed_by_user?: boolean | null;
             /**
              * Speaker Fallback Reason
              * @description 说话人证据缺失或聚类回退原因；UNKNOWN 仅为待确认占位，不代表同一人
@@ -2045,6 +3102,8 @@ export interface components {
              * @description 合成后单句音频 URL
              */
             tts_wav?: string | null;
+            /** Tts Source Rms Dbfs */
+            tts_source_rms_dbfs?: number | null;
             /**
              * Applied Speed Factor
              * @description 已写入 WAV 的倍率，旧音频为空
@@ -2089,35 +3148,7 @@ export interface components {
             needs_reflection: boolean;
         };
         /** SourceAnnotation */
-        "SourceAnnotation-Input": {
-            /** Start */
-            start: number;
-            /** End */
-            end: number;
-            /** Id */
-            id: string;
-            /** Status */
-            status?: ("ok" | "partial" | "not_run" | "not_configured" | "blocked" | "error") | null;
-            /** Model */
-            model?: {
-                [key: string]: string;
-            } | null;
-            /** Source Token Ids */
-            source_token_ids?: string[];
-            /** Source Turn Ids */
-            source_turn_ids?: string[];
-            /** Emotions */
-            emotions?: components["schemas"]["EvidenceLabel"][];
-            /** Delivery */
-            delivery?: components["schemas"]["EvidenceLabel"][];
-            /** Events */
-            events?: components["schemas"]["EvidenceLabel"][];
-            /** Prosody */
-            prosody?: components["schemas"]["ProsodyMeasurement"][];
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** SourceAnnotation */
-        "SourceAnnotation-Output": {
+        SourceAnnotation: {
             /** Start */
             start: number;
             /** End */
@@ -2148,7 +3179,7 @@ export interface components {
          * SourceEvidence
          * @description Versioned source evidence, independent of translated or synthesized performance.
          */
-        "SourceEvidence-Input": {
+        SourceEvidence: {
             /**
              * Version
              * @default 1.0
@@ -2164,84 +3195,29 @@ export interface components {
             /** Provenance */
             provenance?: components["schemas"]["EvidenceProvenance"][];
             /** Source Utterances */
-            source_utterances?: components["schemas"]["SourceUtterance-Input"][];
+            source_utterances?: components["schemas"]["SourceUtterance"][];
             /** Source Tokens */
-            source_tokens?: components["schemas"]["SourceToken-Input"][];
+            source_tokens?: components["schemas"]["SourceToken"][];
             /** Diarization Spans */
-            diarization_spans?: components["schemas"]["DiarizationSpan-Input"][];
+            diarization_spans?: components["schemas"]["DiarizationSpan"][];
             /**
              * Exclusive Spans
              * @description Derived exclusive convenience track; never replaces original activity spans
              */
-            exclusive_spans?: components["schemas"]["DiarizationSpan-Input"][];
+            exclusive_spans?: components["schemas"]["DiarizationSpan"][];
             /** Source Turns */
-            source_turns?: components["schemas"]["SourceTurn-Input"][];
+            source_turns?: components["schemas"]["SourceTurn"][];
             /** Translation Units */
-            translation_units?: components["schemas"]["TranslationUnit-Input"][];
+            translation_units?: components["schemas"]["TranslationUnit"][];
             /** Performance Units */
-            performance_units?: components["schemas"]["PerformanceUnit-Input"][];
+            performance_units?: components["schemas"]["PerformanceUnit"][];
             /** Annotations */
-            annotations?: components["schemas"]["SourceAnnotation-Input"][];
-            /** Review Reasons */
-            review_reasons?: string[];
-        };
-        /**
-         * SourceEvidence
-         * @description Versioned source evidence, independent of translated or synthesized performance.
-         */
-        "SourceEvidence-Output": {
-            /**
-             * Version
-             * @default 1.0
-             * @constant
-             */
-            version: "1.0";
-            /** Source Id */
-            source_id: string;
-            /** Raw Generation */
-            raw_generation?: string | null;
-            /** Speaker Scope */
-            speaker_scope?: string | null;
-            /** Provenance */
-            provenance?: components["schemas"]["EvidenceProvenance"][];
-            /** Source Utterances */
-            source_utterances?: components["schemas"]["SourceUtterance-Output"][];
-            /** Source Tokens */
-            source_tokens?: components["schemas"]["SourceToken-Output"][];
-            /** Diarization Spans */
-            diarization_spans?: components["schemas"]["DiarizationSpan-Output"][];
-            /**
-             * Exclusive Spans
-             * @description Derived exclusive convenience track; never replaces original activity spans
-             */
-            exclusive_spans?: components["schemas"]["DiarizationSpan-Output"][];
-            /** Source Turns */
-            source_turns?: components["schemas"]["SourceTurn-Output"][];
-            /** Translation Units */
-            translation_units?: components["schemas"]["TranslationUnit-Output"][];
-            /** Performance Units */
-            performance_units?: components["schemas"]["PerformanceUnit-Output"][];
-            /** Annotations */
-            annotations?: components["schemas"]["SourceAnnotation-Output"][];
+            annotations?: components["schemas"]["SourceAnnotation"][];
             /** Review Reasons */
             review_reasons?: string[];
         };
         /** SourceToken */
-        "SourceToken-Input": {
-            /** Id */
-            id: string;
-            /** Text */
-            text: string;
-            /** Start */
-            start?: number | null;
-            /** End */
-            end?: number | null;
-            /** Speaker Candidates */
-            speaker_candidates?: components["schemas"]["SpeakerCandidate"][];
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** SourceToken */
-        "SourceToken-Output": {
+        SourceToken: {
             /** Id */
             id: string;
             /** Text */
@@ -2255,23 +3231,7 @@ export interface components {
             review?: components["schemas"]["EvidenceReview"];
         };
         /** SourceTurn */
-        "SourceTurn-Input": {
-            /** Start */
-            start: number;
-            /** End */
-            end: number;
-            /** Id */
-            id: string;
-            /** Speaker */
-            speaker?: string | null;
-            /** Source Token Ids */
-            source_token_ids?: string[];
-            /** Diarization Span Ids */
-            diarization_span_ids?: string[];
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** SourceTurn */
-        "SourceTurn-Output": {
+        SourceTurn: {
             /** Start */
             start: number;
             /** End */
@@ -2287,25 +3247,7 @@ export interface components {
             review?: components["schemas"]["EvidenceReview"];
         };
         /** SourceUtterance */
-        "SourceUtterance-Input": {
-            /** Id */
-            id: string;
-            /** Text */
-            text: string;
-            /** Generated Start */
-            generated_start?: number | null;
-            /** Generated End */
-            generated_end?: number | null;
-            /** Start */
-            start?: number | null;
-            /** End */
-            end?: number | null;
-            /** Source Token Ids */
-            source_token_ids?: string[];
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** SourceUtterance */
-        "SourceUtterance-Output": {
+        SourceUtterance: {
             /** Id */
             id: string;
             /** Text */
@@ -2383,7 +3325,7 @@ export interface components {
             marked_review_ids?: number[];
             /** Errors */
             errors?: string[];
-            script?: components["schemas"]["ProjectScript-Output"] | null;
+            script?: components["schemas"]["ProjectScript"] | null;
         };
         /** SpeakerVerifySegment */
         SpeakerVerifySegment: {
@@ -2401,6 +3343,477 @@ export interface components {
             margin: number;
             /** Suspicious */
             suspicious: boolean;
+        };
+        /**
+         * SpeechCue
+         * @description Audio-derived anchor and optional text evidence for one dubbing line.
+         */
+        SpeechCue: {
+            /** Speech Start */
+            speech_start: number;
+            /** Speech End */
+            speech_end: number;
+            /** Latest End */
+            latest_end: number;
+            /** Rms Dbfs */
+            rms_dbfs?: number | null;
+            /** Reference Ja */
+            reference_ja?: string | null;
+            /** Reference Zh */
+            reference_zh?: string | null;
+            /** Corrected Source Text */
+            corrected_source_text?: string | null;
+        };
+        /**
+         * SpriteEmotionFrames
+         * @description 单一情绪下的 2D 立绘帧（最简只需提供 idle_closed 1 张图即可工作）。
+         */
+        SpriteEmotionFrames: {
+            /**
+             * Idle Closed
+             * @description 闭嘴睁眼立绘 URL（最简单图模式入口）
+             */
+            idle_closed: string;
+            /**
+             * Idle Open
+             * @description 张嘴睁眼立绘 URL
+             */
+            idle_open?: string | null;
+            /**
+             * Blink Closed
+             * @description 闭嘴闭眼立绘 URL
+             */
+            blink_closed?: string | null;
+            /**
+             * Blink Open
+             * @description 张嘴闭眼立绘 URL
+             */
+            blink_open?: string | null;
+        };
+        /**
+         * SpritePackConfig
+         * @description 2D 立绘 / PNGTuber 配置包。
+         */
+        SpritePackConfig: {
+            /**
+             * Pack Id
+             * @description 立绘包唯一标识
+             */
+            pack_id?: string | null;
+            /**
+             * Emotions
+             * @description 按情绪标签映射的 2D 立绘帧组（至少包含 neutral）
+             * @default {}
+             */
+            emotions: {
+                [key: string]: components["schemas"]["SpriteEmotionFrames"];
+            };
+            /**
+             * Talk Bounce
+             * @description 说话微弹跳幅度
+             * @default 0.015
+             */
+            talk_bounce: number;
+            /**
+             * Mouth Threshold
+             * @description 张嘴切换阈值
+             * @default 0.12
+             */
+            mouth_threshold: number;
+        };
+        /**
+         * StageAssetDeleteResponse
+         * @description 删除舞台资产响应。
+         */
+        StageAssetDeleteResponse: {
+            /** Deleted Kind */
+            deleted_kind: string;
+            /** Deleted Id */
+            deleted_id: string;
+        };
+        /**
+         * StageAssetsResponse
+         * @description 舞台资产库总览响应。
+         */
+        StageAssetsResponse: {
+            /**
+             * Live2D
+             * @default []
+             */
+            live2d: components["schemas"]["StageLive2DAsset"][];
+            /**
+             * Sprites
+             * @default []
+             */
+            sprites: components["schemas"]["StageSpritePackAsset"][];
+            /**
+             * Media
+             * @default []
+             */
+            media: components["schemas"]["StageMediaAsset"][];
+            /**
+             * Builtin Props
+             * @default []
+             */
+            builtin_props: components["schemas"]["StageMediaAsset"][];
+        };
+        /**
+         * StageAutoDirectRequest
+         * @description 一键 AI 舞台导演自动排演请求。
+         */
+        StageAutoDirectRequest: {
+            /**
+             * Replace Cues
+             * @default true
+             */
+            replace_cues: boolean;
+            /**
+             * Update Actions
+             * @default true
+             */
+            update_actions: boolean;
+            /**
+             * Min Camera Hold Sec
+             * @default 3
+             */
+            min_camera_hold_sec: number;
+            /**
+             * Style Hint
+             * @default
+             */
+            style_hint: string;
+        };
+        /**
+         * StageAutoDirectResponse
+         * @description 一键 AI 舞台导演自动排演返回结果。
+         */
+        StageAutoDirectResponse: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Used Llm
+             * @default true
+             */
+            used_llm: boolean;
+            /**
+             * Updated Actions
+             * @default 0
+             */
+            updated_actions: number;
+            /**
+             * Camera Cues
+             * @default 0
+             */
+            camera_cues: number;
+            /**
+             * Media Cues
+             * @default 0
+             */
+            media_cues: number;
+            /**
+             * Lighting Cues
+             * @default 0
+             */
+            lighting_cues: number;
+            /** Summary */
+            summary: string;
+            script: components["schemas"]["ProjectScript"];
+        };
+        /**
+         * StageCameraPreset
+         * @description 舞台预设机位（支持全景、角色特写、大屏特写）。
+         */
+        StageCameraPreset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.5
+             */
+            y: number;
+            /**
+             * Zoom
+             * @default 1
+             */
+            zoom: number;
+        };
+        /**
+         * StageConfig
+         * @description 2.5D 可自定义虚拟舞台场景图与编排总契约。
+         */
+        StageConfig: {
+            /**
+             * Version
+             * @default 1.0
+             * @constant
+             */
+            version: "1.0";
+            /** Template Id */
+            template_id?: string | null;
+            /**
+             * Aspect Ratio
+             * @default 16:9
+             * @enum {string}
+             */
+            aspect_ratio: "16:9" | "9:16" | "1:1";
+            /**
+             * Width
+             * @default 1920
+             */
+            width: number;
+            /**
+             * Height
+             * @default 1080
+             */
+            height: number;
+            /**
+             * Layers
+             * @default []
+             */
+            layers: (components["schemas"]["BackdropLayer"] | components["schemas"]["MediaScreenLayer"] | components["schemas"]["ActorLayer"] | components["schemas"]["PropLayer"] | components["schemas"]["LightingLayer"] | components["schemas"]["HudLayer"])[];
+            /**
+             * Cameras
+             * @default []
+             */
+            cameras: components["schemas"]["StageCameraPreset"][];
+            /**
+             * Active Camera Id
+             * @default wide
+             */
+            active_camera_id: string;
+            /**
+             * Auto Focus Speaker
+             * @default false
+             */
+            auto_focus_speaker: boolean;
+            /**
+             * Auto Focus Zoom
+             * @default 1.18
+             */
+            auto_focus_zoom: number;
+            /**
+             * Default Transition Sec
+             * @default 0.45
+             */
+            default_transition_sec: number;
+            /**
+             * Cues
+             * @default []
+             */
+            cues: components["schemas"]["StageCue"][];
+        };
+        /**
+         * StageCue
+         * @description 舞台时间轴事件节点（切机位 / 大屏切图 / 图层补丁 / 灯光氛围）。
+         */
+        StageCue: {
+            /** Id */
+            id: string;
+            /** Time */
+            time: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "camera" | "media_switch" | "layer_patch" | "lighting_mood";
+            /** Camera Id */
+            camera_id?: string | null;
+            camera_override?: components["schemas"]["StageCameraPreset"] | null;
+            /**
+             * Transition Sec
+             * @default 0.45
+             */
+            transition_sec: number;
+            /** Layer Id */
+            layer_id?: string | null;
+            /** Media Item Id */
+            media_item_id?: string | null;
+            /**
+             * Patch
+             * @default {}
+             */
+            patch: {
+                [key: string]: unknown;
+            };
+            /** Mood */
+            mood?: ("neutral" | "warm" | "cool" | "dramatic" | "dim") | null;
+        };
+        /**
+         * StageLive2DAsset
+         * @description 已扫描或用户上传的 Live2D 模型资产元数据。
+         */
+        StageLive2DAsset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+            /**
+             * Format
+             * @default cubism4
+             * @enum {string}
+             */
+            format: "cubism4" | "cubism2";
+            /**
+             * Size Mb
+             * @default 0
+             */
+            size_mb: number;
+            /**
+             * Expressions
+             * @default []
+             */
+            expressions: string[];
+            /**
+             * Motion Groups
+             * @default []
+             */
+            motion_groups: string[];
+            /**
+             * Parameter Count
+             * @default 0
+             */
+            parameter_count: number;
+        };
+        /**
+         * StageMediaAsset
+         * @description 舞台背景、道具、台标或演播大屏媒体资产元数据。
+         */
+        StageMediaAsset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+            /**
+             * Kind
+             * @default image
+             * @enum {string}
+             */
+            kind: "image" | "video" | "builtin_svg";
+            /**
+             * Category
+             * @default prop
+             * @enum {string}
+             */
+            category: "backdrop" | "prop" | "screen" | "logo";
+            /**
+             * Scope
+             * @default global
+             * @enum {string}
+             */
+            scope: "global" | "project" | "builtin";
+            /**
+             * Size Mb
+             * @default 0
+             */
+            size_mb: number;
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+        };
+        /**
+         * StagePreset
+         * @description 内置或用户保存的跨项目虚拟舞台模板。
+         */
+        StagePreset: {
+            /** Preset Id */
+            preset_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+            stage: components["schemas"]["StageConfig"];
+        };
+        /**
+         * StagePresetCreateRequest
+         * @description 将当前项目舞台另存为全局模板请求。
+         */
+        StagePresetCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            stage: components["schemas"]["StageConfig"];
+            /**
+             * Detach Speakers
+             * @default true
+             */
+            detach_speakers: boolean;
+        };
+        /**
+         * StagePresetDeleteResponse
+         * @description 删除用户自定义舞台模板响应。
+         */
+        StagePresetDeleteResponse: {
+            /** Deleted Id */
+            deleted_id: string;
+        };
+        /**
+         * StagePresetListResponse
+         * @description 舞台模板列表响应（内置模板 + 用户自定义模板）。
+         */
+        StagePresetListResponse: {
+            /**
+             * Presets
+             * @default []
+             */
+            presets: components["schemas"]["StagePreset"][];
+        };
+        /**
+         * StageSpritePackAsset
+         * @description 2D 立绘 / PNGTuber 资源包资产元数据。
+         */
+        StageSpritePackAsset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Preview Url */
+            preview_url: string;
+            sprite_pack: components["schemas"]["SpritePackConfig"];
+            /**
+             * Size Mb
+             * @default 0
+             */
+            size_mb: number;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
         };
         /**
          * StemVolumes
@@ -2425,6 +3838,114 @@ export interface components {
              * @default 1
              */
             effects: number;
+        };
+        /** StopListenersResponse */
+        StopListenersResponse: {
+            /** Message */
+            message: string;
+        };
+        /**
+         * SubtitleHudConfig
+         * @description Canvas 统一渲染字幕样式配置。
+         */
+        SubtitleHudConfig: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Mode
+             * @default target
+             * @enum {string}
+             */
+            mode: "target" | "bilingual" | "source";
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.89
+             */
+            y: number;
+            /**
+             * Max Width
+             * @default 0.78
+             */
+            max_width: number;
+            /**
+             * Font Family
+             * @default Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif
+             */
+            font_family: string;
+            /**
+             * Font Size
+             * @default 38
+             */
+            font_size: number;
+            /**
+             * Secondary Font Size
+             * @default 24
+             */
+            secondary_font_size: number;
+            /**
+             * Color
+             * @default #F5F5F5
+             */
+            color: string;
+            /**
+             * Secondary Color
+             * @default #C4C4C4
+             */
+            secondary_color: string;
+            /**
+             * Outline Color
+             * @default #000000
+             */
+            outline_color: string;
+            /**
+             * Outline Width
+             * @default 4
+             */
+            outline_width: number;
+            /**
+             * Bg Color
+             * @default #0B0D12
+             */
+            bg_color: string;
+            /**
+             * Bg Opacity
+             * @default 0.68
+             */
+            bg_opacity: number;
+            /**
+             * Border Radius
+             * @default 8
+             */
+            border_radius: number;
+            /**
+             * Padding X
+             * @default 24
+             */
+            padding_x: number;
+            /**
+             * Padding Y
+             * @default 12
+             */
+            padding_y: number;
+            /**
+             * Align
+             * @default center
+             * @enum {string}
+             */
+            align: "left" | "center" | "right";
+            /**
+             * Show Speaker Prefix
+             * @default false
+             */
+            show_speaker_prefix: boolean;
         };
         /**
          * SynthesizeRequest
@@ -2470,7 +3991,7 @@ export interface components {
              * @description 合成后 Agent 自动质检与调优摘要
              */
             qa_summary?: string | null;
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
         };
         /**
          * ToolCallLog
@@ -2558,7 +4079,7 @@ export interface components {
         };
         /** TranslationResponse */
         TranslationResponse: {
-            script: components["schemas"]["ProjectScript-Output"];
+            script: components["schemas"]["ProjectScript"];
             /** Translated Ids */
             translated_ids: number[];
             /** Skipped Count */
@@ -2570,24 +4091,7 @@ export interface components {
             errors: string[];
         };
         /** TranslationUnit */
-        "TranslationUnit-Input": {
-            /** Id */
-            id: string;
-            /** Source Turn Ids */
-            source_turn_ids?: string[];
-            /** Source Token Ids */
-            source_token_ids?: string[];
-            /** Segment Ids */
-            segment_ids?: number[];
-            /**
-             * Source Text
-             * @default
-             */
-            source_text: string;
-            review?: components["schemas"]["EvidenceReview"];
-        };
-        /** TranslationUnit */
-        "TranslationUnit-Output": {
+        TranslationUnit: {
             /** Id */
             id: string;
             /** Source Turn Ids */
@@ -2656,6 +4160,63 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /**
+         * VisualizerHudConfig
+         * @description 确定性 16 频段音频频谱 HUD 配置。
+         */
+        VisualizerHudConfig: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Style
+             * @default bars
+             * @enum {string}
+             */
+            style: "bars" | "wave";
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.96
+             */
+            y: number;
+            /**
+             * Width
+             * @default 0.36
+             */
+            width: number;
+            /**
+             * Height
+             * @default 0.05
+             */
+            height: number;
+            /**
+             * Color Mode
+             * @default speaker
+             * @enum {string}
+             */
+            color_mode: "speaker" | "custom";
+            /**
+             * Custom Color
+             * @default #E4E4E4
+             */
+            custom_color: string;
+            /**
+             * Opacity
+             * @default 0.8
+             */
+            opacity: number;
         };
         /**
          * VoicePreset
@@ -2737,6 +4298,359 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    projects_api_cluster_training_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    status_api_cluster_training__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_api_cluster_training__project_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recluster_api_cluster_training__project_id__recluster_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterParameters"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    train_api_cluster_training__project_id___cluster__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                cluster: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alias_api_cluster_training__project_id___cluster__alias_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                cluster: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterAlias"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_dubbing_workflow__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_stage_api_dubbing_workflow__project_id__stage__stage__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                stage: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_api_dubbing_workflow__project_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DubbingRange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    train_required_api_dubbing_workflow__project_id__train_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DubbingRange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dub_api_dubbing_workflow__project_id__dub_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DubbingRange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_training_settings_api_settings_training_get: {
         parameters: {
             query?: never;
@@ -3066,6 +4980,44 @@ export interface operations {
             };
         };
     };
+    stop_tts_listeners_api_runtime_stop_listeners_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-stagetts-action": "stop-listeners";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopListenersResponse"];
+                };
+            };
+            /** @description GPU busy or port still listening */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     gpu_status_api_gpu_get: {
         parameters: {
             query?: never;
@@ -3176,7 +5128,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectScript-Output"];
+                    "application/json": components["schemas"]["ProjectScript"];
                 };
             };
             /** @description Validation Error */
@@ -3201,7 +5153,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProjectScript-Input"];
+                "application/json": components["schemas"]["ProjectScript"];
             };
         };
         responses: {
@@ -3211,7 +5163,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectScript-Output"];
+                    "application/json": components["schemas"]["ProjectScript"];
                 };
             };
             /** @description Validation Error */
@@ -3274,7 +5226,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectScript-Output"];
+                    "application/json": components["schemas"]["ProjectScript"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recluster_project_api_projects__project_id__recluster_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ModelParameters"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectScript"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    match_project_dubbing_loudness_api_projects__project_id__match_dubbing_loudness_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectScript"];
                 };
             };
             /** @description Validation Error */
@@ -3528,6 +5546,77 @@ export interface operations {
             };
         };
     };
+    upload_project_videos_api_projects_upload_videos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_project_videos_api_projects_upload_videos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_subtitle_reference_api_projects__project_id__subtitle_reference__language__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                language: "ja" | "zh";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_subtitle_reference_api_projects__project_id__subtitle_reference__language__post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_project_parse_status_api_projects__project_id__parse_status_get: {
         parameters: {
             query?: never;
@@ -3611,7 +5700,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectScript-Output"];
+                    "application/json": components["schemas"]["ProjectScript"];
                 };
             };
             /** @description Validation Error */
@@ -4079,6 +6168,9 @@ export interface operations {
             query?: {
                 include_mouth?: boolean;
                 mouth_fps?: number;
+                include_spectrum?: boolean;
+                fps?: number | null;
+                spectrum_bands?: number;
             };
             header?: never;
             path: {
@@ -4128,6 +6220,289 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    get_stage_assets_api_stage_assets_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageAssetsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_stage_live2d_api_stage_assets_live2d_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_stage_live2d_api_stage_assets_live2d_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageLive2DAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_stage_sprite_pack_api_stage_assets_sprite_pack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_stage_sprite_pack_api_stage_assets_sprite_pack_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSpritePackAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_stage_media_asset_api_stage_assets_media_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_stage_media_asset_api_stage_assets_media_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageMediaAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_stage_asset_api_stage_assets__kind___asset_id__delete: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                kind: "live2d" | "sprite" | "media" | "builtin";
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageAssetDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stage_presets_api_stage_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagePresetListResponse"];
+                };
+            };
+        };
+    };
+    save_stage_preset_api_stage_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StagePresetCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagePreset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_stage_preset_api_stage_presets__preset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagePresetDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auto_direct_project_stage_api_projects__project_id__stage_auto_direct_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StageAutoDirectRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageAutoDirectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

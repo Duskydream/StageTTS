@@ -96,6 +96,12 @@ assets/models/*
 !assets/models/.gitkeep
 assets/refs/*
 !assets/refs/.gitkeep
+assets/stage_assets/sprites/*
+!assets/stage_assets/sprites/.gitkeep
+assets/stage_assets/media/*
+!assets/stage_assets/media/.gitkeep
+assets/stage_presets/*
+!assets/stage_presets/.gitkeep
 
 # ==========================================
 # IDE & OS Artifacts

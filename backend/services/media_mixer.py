@@ -6,8 +6,8 @@ import functools
 import math
 import os
 import re
-import statistics
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -132,6 +132,43 @@ def _video_encoder_candidates() -> Tuple[List[str], ...]:
     if sys.platform == "darwin":
         return (["-c:v", "h264_videotoolbox", "-q:v", "65"], fallback)
     return (["-c:v", "h264_nvenc", "-preset", "p4"], fallback)
+
+
+@functools.lru_cache(maxsize=1)
+def pick_streaming_video_encoder() -> List[str]:
+    """预先探测当前环境可用的最优 H.264 编码器，供流式 pipe 编码直接使用避免中途重试。"""
+    fallback = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19"]
+    if not check_ffmpeg_available():
+        return list(fallback)
+    for candidate in _video_encoder_candidates():
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=64x64:d=0.04:r=25",
+            *candidate,
+            "-pix_fmt",
+            "yuv420p",
+            "-f",
+            "null",
+            "-",
+        ]
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+            )
+            if proc.returncode == 0:
+                return list(candidate)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return list(fallback)
 
 
 def _measure_source_dialogue_profile(script: ProjectScript) -> tuple[float, float]:
@@ -737,6 +774,88 @@ def _copy_file_atomic(src: Path, dest_dir: Path, filename: str) -> Path:
     return target
 
 
+def build_mixed_audio_track(
+    script: ProjectScript,
+    output_wav_path: Path,
+    *,
+    auto_ducking: Optional[bool] = None,
+    auto_fit_overflow: bool = True,
+    range_start: Optional[float] = None,
+    range_end: Optional[float] = None,
+    timeline_duration: Optional[float] = None,
+) -> Tuple[Path, float, float, float]:
+    """构建完整混音音频轨（四轨 BGM + 自动闪避 + 人声拼轨），返回 (wav_path, eff_start, eff_end, duration)。
+
+    视频配音纯音频导出与 2.5D 虚拟舞台 MP4 导出 100% 共用此混音管线。
+    """
+    if not check_ffmpeg_available():
+        raise RuntimeError("未在系统 PATH 中检测到 ffmpeg，请确认已安装 FFmpeg 6.x+。")
+
+    max_seg_end = max((float(seg.end) for seg in script.segments), default=0.0)
+    resolved_duration = max(
+        float(timeline_duration if timeline_duration is not None else script.media.duration),
+        max_seg_end,
+    )
+    if resolved_duration <= 0:
+        raise ValueError("项目时长必须大于 0 才能构建混音轨")
+
+    eff_start, eff_end, is_ranged = _resolve_render_window(resolved_duration, range_start, range_end)
+    clip_dur = round(eff_end - eff_start, 3)
+
+    project_dir: Path = config.WORKSPACE_DIR / script.project_id
+    project_dir.mkdir(parents=True, exist_ok=True)
+    stems_paths, bgm_path = _resolve_background_tracks(script)
+
+    dubbed_vocals_path = _build_vocal_track(
+        script,
+        project_dir,
+        timeline_duration=resolved_duration,
+        auto_fit_overflow=auto_fit_overflow,
+        range_start=eff_start if is_ranged else 0.0,
+        range_end=eff_end if is_ranged else None,
+    )
+    vocal_sr = _probe_wav_sample_rate(dubbed_vocals_path, default=44100)
+    _, room_wetness = _measure_source_dialogue_profile(script)
+
+    def _bg_input_args(path: Path) -> List[str]:
+        if is_ranged:
+            return ["-ss", f"{eff_start:.3f}", "-t", f"{clip_dur:.3f}", "-i", str(path)]
+        return ["-i", str(path)]
+
+    output_wav_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output_wav_path.parent, prefix=".stagetts_audio_") as tmp_dir:
+        tmp_wav = Path(tmp_dir) / output_wav_path.name
+        if stems_paths is not None or bgm_path is not None:
+            cmd = ["ffmpeg", "-y", "-i", str(dubbed_vocals_path)]
+            if stems_paths is not None:
+                for p in stems_paths:
+                    cmd.extend(_bg_input_args(p))
+                bg_inputs: Tuple[int, ...] = (1, 2, 3)
+            else:
+                assert bgm_path is not None
+                cmd.extend(_bg_input_args(bgm_path))
+                bg_inputs = (1,)
+            chains, out_label, _ = _build_audio_mix_graph(
+                vocal_idx=0,
+                bg_inputs=bg_inputs,
+                sample_rate=vocal_sr,
+                script=script,
+                auto_ducking=auto_ducking,
+                room_wetness=room_wetness,
+            )
+            cmd.extend(["-filter_complex", ";".join(chains), "-map", out_label, str(tmp_wav)])
+            proc = _run_ffmpeg_cmd(cmd)
+            if proc.returncode != 0:
+                raise RuntimeError(f"FFmpeg 音频混音失败: {proc.stderr[-600:]}")
+        else:
+            shutil.copyfile(dubbed_vocals_path, tmp_wav)
+        if tmp_wav.is_file():
+            tmp_wav.replace(output_wav_path)
+
+    out_duration = probe_media_duration(output_wav_path) or clip_dur
+    return output_wav_path, eff_start, eff_end, out_duration
+
+
 def mix_and_render(
     script: ProjectScript,
     burn_watermark: bool = False,
@@ -795,6 +914,19 @@ def mix_and_render(
     if Path(target_filename).stem.lower() == "input" or output_path in protected_paths:
         raise ValueError(f"输出文件名 {target_filename} 与项目源文件或分轨文件冲突，请更换文件名")
 
+    # 模式 B 虚拟舞台若无源视频文件，导出完整混音音频（复用 build_mixed_audio_track）
+    if is_audio_export:
+        _, _, _, out_duration = build_mixed_audio_track(
+            script,
+            output_path,
+            auto_ducking=auto_ducking,
+            auto_fit_overflow=auto_fit_overflow,
+            range_start=eff_start if is_ranged else None,
+            range_end=eff_end if is_ranged else None,
+            timeline_duration=timeline_duration,
+        )
+        return f"/workspace/{script.project_id}/{target_filename}", out_duration
+
     dubbed_vocals_path = _build_vocal_track(
         script,
         project_dir,
@@ -810,41 +942,6 @@ def mix_and_render(
         if is_ranged:
             return ["-ss", f"{eff_start:.3f}", "-t", f"{clip_dur:.3f}", "-i", str(path)]
         return ["-i", str(path)]
-
-    # 模式 B 虚拟舞台若无源视频文件，导出完整混音音频
-    if is_audio_export:
-        output_wav = output_path
-        with tempfile.TemporaryDirectory(dir=project_dir, prefix=".stagetts_render_") as render_tmp:
-            tmp_wav = Path(render_tmp) / target_filename
-            if stems_paths is not None or bgm_path is not None:
-                cmd = ["ffmpeg", "-y", "-i", str(dubbed_vocals_path)]
-                if stems_paths is not None:
-                    for p in stems_paths:
-                        cmd.extend(_bg_input_args(p))
-                    bg_inputs: Tuple[int, ...] = (1, 2, 3)
-                else:
-                    assert bgm_path is not None
-                    cmd.extend(_bg_input_args(bgm_path))
-                    bg_inputs = (1,)
-                chains, out_label, _ = _build_audio_mix_graph(
-                    vocal_idx=0,
-                    bg_inputs=bg_inputs,
-                    sample_rate=vocal_sr,
-                    script=script,
-                    auto_ducking=auto_ducking,
-                    room_wetness=room_wetness,
-                )
-                cmd.extend(["-filter_complex", ";".join(chains), "-map", out_label, str(tmp_wav)])
-                proc = _run_ffmpeg_cmd(cmd)
-                if proc.returncode != 0:
-                    raise RuntimeError(f"FFmpeg 音频混音失败: {proc.stderr[-600:]}")
-            else:
-                shutil.copyfile(dubbed_vocals_path, tmp_wav)
-            if tmp_wav.is_file():
-                tmp_wav.replace(output_wav)
-
-        out_duration = probe_media_duration(output_wav) or clip_dur
-        return f"/workspace/{script.project_id}/{target_filename}", out_duration
 
     assert source_video_path is not None
     output_mp4 = output_path

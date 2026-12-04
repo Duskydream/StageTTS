@@ -16,30 +16,12 @@ from pathlib import Path
 from typing import AsyncIterator, Dict, List, Literal
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from backend.services.llm_settings import (
-    LLMSettingsResponse, LLMSettingsUpdate, get_llm_snapshot, save_llm_settings,
-    LLMSettingsTestRequest, LLMSettingsTestResult, test_llm_connection,
-)
-from backend.services.training_settings import (
-    InferenceModelUpdate, TrainingSettings, TrainingSettingsResponse,
-    apply_inference_base_model, training_settings_response, save_training_settings,
-)
-from backend.services.tts_settings import (
-    TtsSettings,
-    TtsSettingsResponse,
-    read_tts_engine,
-    save_tts_engine,
-    tts_settings_response,
-)
-from backend.services.voice_presets import (
-    create_voice_preset, delete_voice_preset, list_voice_presets,
-)
 from backend import config
 from backend.agent.orchestrator import run_agent_chat, run_auto_qa_loop
 from backend.agent.tools import (
@@ -50,6 +32,7 @@ from backend.agent.tools import (
     synthesize_project,
 )
 from backend.schemas import (
+    ActivityLogResponse,
     AgentAutoQaRequest,
     AgentChatRequest,
     AgentChatResponse,
@@ -63,19 +46,29 @@ from backend.schemas import (
     ParseStatusResponse,
     ProjectListResponse,
     ProjectMetricsResponse,
-    ActivityLogResponse,
     ProjectMode,
     ProjectScript,
     ReanalyzeAcousticsResponse,
     ReferencePreview,
     ReferenceUploadResponse,
-    ReRefineRequest,
-    ReRefineResponse,
     RenderRequest,
     RenderResponse,
+    ReRefineRequest,
+    ReRefineResponse,
     ScriptSnapshotListResponse,
     SpeakerVerifyRequest,
     SpeakerVerifyResponse,
+    StageAssetDeleteResponse,
+    StageAssetsResponse,
+    StageAutoDirectRequest,
+    StageAutoDirectResponse,
+    StageLive2DAsset,
+    StageMediaAsset,
+    StagePreset,
+    StagePresetCreateRequest,
+    StagePresetDeleteResponse,
+    StagePresetListResponse,
+    StageSpritePackAsset,
     SubtitleLayout,
     SynthesizeRequest,
     SynthesizeResponse,
@@ -87,11 +80,10 @@ from backend.schemas import (
     VoicePresetDeleteResponse,
     VoicePresetListResponse,
 )
+from backend.services import stage_assets, stage_director, stage_exporter
 from backend.services.cache_cleanup import cleanup_stage_caches
 from backend.services.cluster_training import router as cluster_training_router
 from backend.services.dubbing_workflow import router as dubbing_workflow_router
-from backend.services.media_mixer import check_ffmpeg_available
-from backend.services.subtitles import generate_ass_subtitles
 from backend.services.emotion_routing import build_character_emotion_refs
 from backend.services.gsv_finetune import (
     FinetuneJobStatus,
@@ -99,19 +91,38 @@ from backend.services.gsv_finetune import (
     get_finetune_status,
     start_finetune_job,
 )
+from backend.services.llm_settings import (
+    LLMSettingsResponse,
+    LLMSettingsTestRequest,
+    LLMSettingsTestResult,
+    LLMSettingsUpdate,
+    get_llm_snapshot,
+    save_llm_settings,
+    test_llm_connection,
+)
+from backend.services.media_mixer import check_ffmpeg_available
 from backend.services.references import automatic_reference, store_reference_audio
-from backend.services.text_normalization import normalize_tts_lang
+from backend.services.subtitles import generate_ass_subtitles
 from backend.services.task_runner import (
     GpuBusyError,
     ParseWorkerError,
+    ensure_tts_stopped,
     get_parse_progress,
     gpu_task_guard,
-    ensure_tts_stopped,
     is_gpu_busy,
     probe_media_duration,
     read_gpu_memory,
     run_parse_worker,
     stop_local_tts_listeners,
+)
+from backend.services.text_normalization import normalize_tts_lang
+from backend.services.training_settings import (
+    InferenceModelUpdate,
+    TrainingSettings,
+    TrainingSettingsResponse,
+    apply_inference_base_model,
+    save_training_settings,
+    training_settings_response,
 )
 from backend.services.translation import (
     LLMNotConfiguredError,
@@ -123,6 +134,18 @@ from backend.services.translation import (
 from backend.services.tts_client import (
     TTSServiceUnavailableError,
     check_tts_service,
+)
+from backend.services.tts_settings import (
+    TtsSettings,
+    TtsSettingsResponse,
+    read_tts_engine,
+    save_tts_engine,
+    tts_settings_response,
+)
+from backend.services.voice_presets import (
+    create_voice_preset,
+    delete_voice_preset,
+    list_voice_presets,
 )
 
 # 确保挂载目录存在，避免 StaticFiles 初始化报错
@@ -1241,36 +1264,58 @@ def get_avatar_catalog() -> dict:
 
 
 @app.get("/api/projects/{project_id}/avatar/cues")
-def get_avatar_cues(project_id: str, include_mouth: bool = True, mouth_fps: int = 25) -> dict:
-    """把脚本文本编译成舞台 cue：情绪、动作、参数轨道与口型包络。"""
+def get_avatar_cues(
+    project_id: str,
+    include_mouth: bool = True,
+    mouth_fps: int = 25,
+    include_spectrum: bool = False,
+    fps: int | None = None,
+    spectrum_bands: int = 16,
+) -> dict:
+    """把脚本文本编译成舞台 cue：情绪、动作、参数轨道、口型与确定性 16 频段频谱包络。"""
     from backend.services import avatar_actions
 
     safe_id = _validate_project_id(project_id)
     script = load_project_script(safe_id)
-    fps = max(10, min(60, int(mouth_fps)))
+    effective_fps = max(10, min(60, int(fps if fps is not None else mouth_fps)))
+    bands = max(4, min(64, int(spectrum_bands)))
 
-    provider = None
+    def _resolve_seg_wav(seg) -> Path | None:
+        if not getattr(seg, "tts_wav", None):
+            return None
+        try:
+            path = config.resolve_media_path(seg.tts_wav)
+        except (OSError, ValueError):
+            return None
+        return path if path.is_file() else None
+
+    mouth_provider = None
     if include_mouth:
-        def provider(seg):
-            if not getattr(seg, "tts_wav", None):
+        def mouth_provider(seg):
+            path = _resolve_seg_wav(seg)
+            if path is None:
                 return None
-            try:
-                path = config.resolve_media_path(seg.tts_wav)
-            except (OSError, ValueError):
+            return avatar_actions.mouth_envelope_from_wav(path, fps=effective_fps)
+
+    spectrum_provider = None
+    if include_spectrum:
+        def spectrum_provider(seg):
+            path = _resolve_seg_wav(seg)
+            if path is None:
                 return None
-            if not path.is_file():
-                return None
-            return avatar_actions.mouth_envelope_from_wav(path, fps=fps)
+            return avatar_actions.spectrum_envelope_from_wav(path, fps=effective_fps, bands=bands)
 
     cues = avatar_actions.compile_cues(
         segments=script.segments,
-        mouth_fps=fps,
-        mouth_provider=provider,
+        mouth_fps=effective_fps,
+        mouth_provider=mouth_provider,
+        spectrum_provider=spectrum_provider,
     )
     return {
         "project_id": safe_id,
-        "fps": fps,
+        "fps": effective_fps,
         "duration": script.media.duration,
+        "spectrum_bands": bands if include_spectrum else 0,
         "cues": cues,
     }
 
@@ -1279,23 +1324,243 @@ def get_avatar_cues(project_id: str, include_mouth: bool = True, mouth_fps: int 
 def list_avatar_models() -> dict:
     """扫描 assets/models 下的 Live2D 模型，供前端下拉与角色绑定使用。"""
     root = config.ASSETS_DIR / "models"
-    items = []
-    if root.is_dir():
-        for folder in sorted(root.iterdir()):
-            if not folder.is_dir():
-                continue
-            entries = sorted(folder.glob("*.model3.json")) or sorted(folder.glob("*.model.json"))
-            if not entries:
-                continue
-            entry = entries[0]
-            total = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-            items.append(
-                {
-                    "id": folder.name,
-                    "label": folder.name,
-                    "url": f"/assets/models/{folder.name}/{entry.name}",
-                    "format": "cubism4" if entry.name.endswith(".model3.json") else "cubism2",
-                    "size_mb": round(total / 1024 / 1024, 1),
-                }
-            )
+    items = [item.model_dump(mode="json") for item in stage_assets.list_live2d_assets()]
     return {"models": items, "root": str(root)}
+
+
+@app.get("/api/stage/assets", response_model=StageAssetsResponse)
+def get_stage_assets(project_id: str | None = None) -> StageAssetsResponse:
+    """列出全局与指定项目的 Live2D、2D 立绘包、上传媒体及内置 SVG 演播室道具。"""
+    safe_project_id = _validate_project_id(project_id) if project_id else None
+    return stage_assets.list_all_stage_assets(project_id=safe_project_id)
+
+
+@app.post("/api/stage/assets/live2d", response_model=StageLive2DAsset)
+async def upload_stage_live2d(
+    file: UploadFile = File(...),
+    label: str = Form(default=""),
+) -> StageLive2DAsset:
+    """上传并安全解压 Live2D .zip 模型包到全局资产库。"""
+    raw = await file.read()
+    return stage_assets.import_live2d_zip(
+        filename=file.filename or "live2d.zip",
+        raw_bytes=raw,
+        label=label or None,
+    )
+
+
+@app.post("/api/stage/assets/sprite-pack", response_model=StageSpritePackAsset)
+async def upload_stage_sprite_pack(
+    label: str = Form(...),
+    files: List[UploadFile] = File(...),
+    slots: List[str] = Form(default=[]),
+    talk_bounce: float = Form(default=0.015),
+    mouth_threshold: float = Form(default=0.12),
+) -> StageSpritePackAsset:
+    """上传单张或多状态 2D 立绘 PNG 并注册为 SpritePackConfig。"""
+    if not files:
+        raise ValueError("请至少上传 1 张 2D 立绘图片")
+    if slots and len(slots) != len(files):
+        raise ValueError("立绘槽位数量与上传文件数量不一致")
+
+    slot_map: Dict[str, tuple[str, bytes]] = {}
+    for index, upload in enumerate(files):
+        slot_key = slots[index] if slots else ("neutral:idle_closed" if index == 0 else f"neutral:slot_{index}")
+        if not slots and index > 0:
+            raise ValueError("上传多张立绘时必须通过 slots 指定对应的情绪与口型槽位")
+        raw = await upload.read()
+        slot_map[slot_key] = (upload.filename or f"frame_{index}.png", raw)
+
+    return stage_assets.create_sprite_pack(
+        label=label,
+        slots=slot_map,
+        talk_bounce=max(0.0, min(0.1, float(talk_bounce))),
+        mouth_threshold=max(0.01, min(0.8, float(mouth_threshold))),
+    )
+
+
+@app.post("/api/stage/assets/media", response_model=StageMediaAsset)
+async def upload_stage_media_asset(
+    file: UploadFile = File(...),
+    scope: Literal["global", "project"] = Form(default="global"),
+    category: Literal["backdrop", "prop", "screen", "logo"] = Form(default="prop"),
+    project_id: str = Form(default=""),
+    label: str = Form(default=""),
+) -> StageMediaAsset:
+    """上传舞台背景图、透明道具、台标或演播大屏讲解素材。"""
+    safe_project_id: str | None = None
+    if scope == "project":
+        safe_project_id = _validate_project_id(project_id)
+        load_project_script(safe_project_id)
+    raw = await file.read()
+    return stage_assets.upload_stage_media(
+        filename=file.filename or "media.png",
+        raw_bytes=raw,
+        scope=scope,
+        category=category,
+        project_id=safe_project_id,
+        label=label or None,
+    )
+
+
+@app.delete("/api/stage/assets/{kind}/{asset_id}", response_model=StageAssetDeleteResponse)
+def remove_stage_asset(
+    kind: Literal["live2d", "sprite", "media", "builtin"],
+    asset_id: str,
+    project_id: str | None = None,
+) -> StageAssetDeleteResponse:
+    """删除用户上传的舞台资产（保护内置演播室资产不可删除）。"""
+    safe_project_id = _validate_project_id(project_id) if project_id else None
+    return stage_assets.delete_stage_asset(kind=kind, asset_id=asset_id, project_id=safe_project_id)
+
+
+@app.get("/api/stage/presets", response_model=StagePresetListResponse)
+def get_stage_presets() -> StagePresetListResponse:
+    """列出 4 套内置舞台模板以及用户保存的跨项目自定义模板。"""
+    return StagePresetListResponse(presets=stage_assets.list_stage_presets())
+
+
+@app.post("/api/stage/presets", response_model=StagePreset)
+def save_stage_preset(req: StagePresetCreateRequest) -> StagePreset:
+    """将当前舞台配置另存为跨项目可复用模板。"""
+    return stage_assets.create_stage_preset(req)
+
+
+@app.delete("/api/stage/presets/{preset_id}", response_model=StagePresetDeleteResponse)
+def remove_stage_preset(preset_id: str) -> StagePresetDeleteResponse:
+    """删除指定用户自定义舞台模板（内置模板受保护）。"""
+    return stage_assets.delete_stage_preset(preset_id)
+
+
+@app.post("/api/projects/{project_id}/stage/auto-direct", response_model=StageAutoDirectResponse)
+def auto_direct_project_stage(
+    project_id: str,
+    req: StageAutoDirectRequest | None = None,
+) -> StageAutoDirectResponse:
+    """触发 AI 舞台导演一键自动编排动作、克制切镜、大屏切图与氛围灯光。"""
+    from backend.services.activity_log import begin_stage, end_stage
+
+    safe_id = _validate_project_id(project_id)
+    payload = req or StageAutoDirectRequest()
+    begin_stage(safe_id, "stage", "AI 舞台导演正在分析剧本与素材并排演机位/动作…")
+    try:
+        result = stage_director.auto_direct_stage(safe_id, payload)
+        end_stage(safe_id, "stage", result.summary, level="success")
+        return result
+    except Exception as exc:
+        end_stage(safe_id, "stage", f"AI 舞台导演排演失败：{_err_detail(exc)}", level="error")
+        raise
+
+
+@app.websocket("/api/ws/projects/{project_id}/stage/render")
+async def render_stage_video_ws(websocket: WebSocket, project_id: str) -> None:
+    """2.5D 虚拟舞台确定性逐帧 MP4 导出 WebSocket 流端点（每 8 帧 ACK 背压 + 四轨混音合流）。"""
+    from backend.services.activity_log import begin_stage, end_stage
+
+    await websocket.accept()
+    session: stage_exporter.StageRenderSession | None = None
+    safe_id: str | None = None
+    stage_started = False
+
+    async def _send_json_safe(payload: dict) -> None:
+        try:
+            await websocket.send_json(payload)
+        except Exception:
+            pass
+
+    try:
+        safe_id = _validate_project_id(project_id)
+        raw_handshake = await websocket.receive_json()
+        req = stage_exporter.StageRenderHandshake.model_validate(raw_handshake)
+
+        with project_task_guard(safe_id):
+            script = load_project_script(safe_id)
+            begin_stage(
+                safe_id,
+                "export",
+                f"开始导出 2.5D 虚拟舞台 MP4（{req.width}×{req.height} @ {req.fps}fps）",
+            )
+            stage_started = True
+
+            session = stage_exporter.StageRenderSession(script, req)
+            ready_payload = await asyncio.to_thread(session.prepare)
+            await websocket.send_json(ready_payload)
+
+            ack_every = stage_exporter.STAGE_EXPORT_ACK_EVERY
+            finished_requested = False
+
+            while True:
+                msg = await websocket.receive()
+                msg_type = msg.get("type")
+                if msg_type == "websocket.disconnect":
+                    session.abort()
+                    end_stage(safe_id, "export", "虚拟舞台导出连接中断，已自动回收任务", level="warn")
+                    stage_started = False
+                    return
+
+                raw_bytes = msg.get("bytes")
+                if raw_bytes is not None:
+                    received = await asyncio.to_thread(session.write_frame, raw_bytes)
+                    if received % ack_every == 0:
+                        await websocket.send_json(
+                            {
+                                "type": "ack",
+                                "received": received,
+                                "total_frames": session.total_frames,
+                            }
+                        )
+                    continue
+
+                raw_text = msg.get("text")
+                if raw_text is not None:
+                    ctrl = json.loads(raw_text)
+                    ctrl_type = ctrl.get("type")
+                    if ctrl_type == "cancel":
+                        session.abort()
+                        await _send_json_safe({"type": "cancelled"})
+                        end_stage(safe_id, "export", "用户已取消虚拟舞台 MP4 导出", level="warn")
+                        stage_started = False
+                        return
+                    if ctrl_type == "finish":
+                        finished_requested = True
+                        break
+
+            if not finished_requested:
+                session.abort()
+                return
+
+            await websocket.send_json({"type": "encoding"})
+            result = await asyncio.to_thread(session.finish)
+            session = None
+
+            # 在当前持有 project_task_guard(RLock) 的事件循环线程回写 script.media.output_video
+            latest = load_project_script(safe_id)
+            latest.media.output_video = result["output_video"]
+            save_project_script(latest)
+
+            end_stage(
+                safe_id,
+                "export",
+                f"虚拟舞台 MP4 导出完成：{result['saved_path']}（{result['duration']:.1f}s）",
+                level="success",
+            )
+            stage_started = False
+            await websocket.send_json({"type": "complete", "result": result})
+    except WebSocketDisconnect:
+        if session is not None:
+            session.abort()
+        if safe_id and stage_started:
+            end_stage(safe_id, "export", "虚拟舞台导出客户端断连，已清理临时文件", level="warn")
+    except Exception as exc:
+        if session is not None:
+            session.abort()
+        if safe_id and stage_started:
+            end_stage(safe_id, "export", f"虚拟舞台导出失败：{_err_detail(exc)}", level="error")
+        await _send_json_safe({"type": "error", "detail": _err_detail(exc)})
+    finally:
+        if session is not None:
+            session.abort()
+        try:
+            await websocket.close()
+        except Exception:
+            pass

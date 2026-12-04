@@ -590,7 +590,15 @@ function SpeakerEditor({
           onChange={(event) => {
             const url = event.target.value;
             updateCharacter(speaker, {
-              avatar: url ? { type: "live2d", model_url: url } : null,
+              avatar: url
+                ? {
+                    type: "live2d",
+                    model_url: url,
+                    sprite_pack: character.avatar?.sprite_pack ?? null,
+                    expression_overrides: character.avatar?.expression_overrides ?? {},
+                    motion_overrides: character.avatar?.motion_overrides ?? {},
+                  }
+                : null,
             });
           }}
         >
@@ -695,7 +703,9 @@ function SpeakerEditor({
               placeholder="V5 SoVITS .pth"
               className={field}
               value={character.sovits_v5_weights ?? ""}
-              onChange={(e) => updateCharacter(speaker, { sovits_v5_weights: e.target.value || null })}
+              onChange={(e) =>
+                updateCharacter(speaker, { sovits_v5_weights: e.target.value || null })
+              }
             />
           </div>
         </details>

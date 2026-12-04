@@ -5,14 +5,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ProjectMode = Literal["video_dubbing", "virtual_stage"]
 EmotionType = Literal["neutral", "angry", "happy", "sad", "whisper"]
 SegmentStatus = Literal["pending", "synthesizing", "ready", "error"]
-AvatarType = Literal["live2d", "vrm"]
+AvatarType = Literal["live2d", "sprite_2d", "vrm"]
 SubtitleBurnMode = Literal["none", "source", "target", "bilingual"]
 SubtitleLayout = Literal["source", "target", "bilingual"]
 
@@ -54,11 +54,299 @@ class EmotionRef(BaseModel):
     lang: str = Field(default="zh", description="参考音频语种代码")
 
 
-class AvatarConfig(BaseModel):
-    """虚拟舞台角色形象配置（模式 B）。"""
+class SpriteEmotionFrames(BaseModel):
+    """单一情绪下的 2D 立绘帧（最简只需提供 idle_closed 1 张图即可工作）。"""
 
-    type: AvatarType = Field(description="虚拟形象渲染类型：live2d 或 vrm")
-    model_url: str = Field(description="模型入口文件 URL（如 .model3.json 或 .vrm）")
+    idle_closed: str = Field(min_length=1, description="闭嘴睁眼立绘 URL（最简单图模式入口）")
+    idle_open: Optional[str] = Field(default=None, description="张嘴睁眼立绘 URL")
+    blink_closed: Optional[str] = Field(default=None, description="闭嘴闭眼立绘 URL")
+    blink_open: Optional[str] = Field(default=None, description="张嘴闭眼立绘 URL")
+
+
+class SpritePackConfig(BaseModel):
+    """2D 立绘 / PNGTuber 配置包。"""
+
+    pack_id: Optional[str] = Field(default=None, description="立绘包唯一标识")
+    emotions: Dict[str, SpriteEmotionFrames] = Field(
+        default_factory=dict,
+        json_schema_extra={"default": {}},
+        description="按情绪标签映射的 2D 立绘帧组（至少包含 neutral）",
+    )
+    talk_bounce: float = Field(default=0.015, ge=0.0, le=0.1, description="说话微弹跳幅度")
+    mouth_threshold: float = Field(default=0.12, ge=0.01, le=0.8, description="张嘴切换阈值")
+
+
+class AvatarConfig(BaseModel):
+    """虚拟舞台角色形象配置（支持 Live2D、2D 立绘与预留 VRM）。"""
+
+    type: AvatarType = Field(default="live2d", description="虚拟形象渲染类型：live2d、sprite_2d 或 vrm")
+    model_url: str = Field(default="", description="模型入口文件 URL（Live2D 为 .model3.json，sprite_2d 可留空或为封面图）")
+    sprite_pack: Optional[SpritePackConfig] = Field(default=None, description="2D 立绘 / PNGTuber 配置包")
+    expression_overrides: Dict[str, str] = Field(
+        default_factory=dict,
+        json_schema_extra={"default": {}},
+        description="情绪标签到 Live2D 原生表情名的覆盖映射",
+    )
+    motion_overrides: Dict[str, str] = Field(
+        default_factory=dict,
+        json_schema_extra={"default": {}},
+        description="动作 ID 到 Live2D 原生动作组的覆盖映射",
+    )
+
+
+class LayerTransform(BaseModel):
+    """2.5D 虚拟舞台图层归一化空间变换。"""
+
+    x: float = Field(default=0.5, ge=-2.0, le=3.0)
+    y: float = Field(default=0.5, ge=-2.0, le=3.0)
+    scale: float = Field(default=1.0, gt=0.0, le=10.0)
+    width: Optional[float] = Field(default=None, gt=0.0, le=5.0)
+    height: Optional[float] = Field(default=None, gt=0.0, le=5.0)
+    rotation: float = Field(default=0.0, ge=-360.0, le=360.0)
+    flip_x: bool = False
+    opacity: float = Field(default=1.0, ge=0.0, le=1.0)
+    parallax: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class StageLayerBase(BaseModel):
+    """虚拟舞台图层公共基类。"""
+
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    visible: bool = True
+    locked: bool = False
+    transform: LayerTransform = Field(default_factory=LayerTransform)
+
+
+class BackdropLayer(StageLayerBase):
+    """舞台背景层（纯色 / 渐变 / 图片 / 视频 / 原视频 / 绿幕）。"""
+
+    type: Literal["backdrop"] = "backdrop"
+    kind: Literal["color", "gradient", "image", "video", "source_video", "chroma_key"] = "gradient"
+    color: str = "#0d1119"
+    gradient_end: str = "#07090d"
+    gradient_angle: float = 180.0
+    asset_url: Optional[str] = None
+    fit: Literal["cover", "contain", "stretch"] = "cover"
+    blur: float = Field(default=0.0, ge=0.0, le=40.0)
+    brightness: float = Field(default=1.0, ge=0.1, le=2.0)
+    contrast: float = Field(default=1.0, ge=0.2, le=2.0)
+    saturate: float = Field(default=1.0, ge=0.0, le=2.0)
+    vignette: float = Field(default=0.35, ge=0.0, le=1.0)
+
+
+class ScreenMediaItem(BaseModel):
+    """演播大屏可切换素材项（图片或短视频）。"""
+
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    asset_url: str = Field(min_length=1)
+    kind: Literal["image", "video"] = "image"
+    notes: str = ""
+
+
+class MediaScreenLayer(StageLayerBase):
+    """演播大屏层（同步原视频或展示用户上传的图片/视频素材列表）。"""
+
+    type: Literal["media_screen"] = "media_screen"
+    source_mode: Literal["source_video", "media_list"] = "source_video"
+    items: List[ScreenMediaItem] = Field(
+        default_factory=list, json_schema_extra={"default": []},
+    )
+    active_item_id: Optional[str] = None
+    fit: Literal["contain", "cover"] = "contain"
+    frame_style: Literal["none", "card", "monitor", "cinema"] = "monitor"
+    border_radius: float = Field(default=12.0, ge=0.0, le=64.0)
+    border_color: str = "#383838"
+    border_width: float = Field(default=2.0, ge=0.0, le=12.0)
+    shadow: bool = True
+    transition: Literal["cut", "fade", "slide_left"] = "fade"
+
+
+class ActorLayer(StageLayerBase):
+    """舞台角色演员层（关联 script.characters[speaker]，常驻同台不重载）。"""
+
+    type: Literal["actor"] = "actor"
+    speaker: str = Field(min_length=1)
+    avatar_override: Optional[AvatarConfig] = None
+    speaking_scale_boost: float = Field(default=1.04, ge=1.0, le=1.25)
+    idle_dim: float = Field(default=0.72, ge=0.2, le=1.0)
+    idle_breath: bool = True
+    show_shadow: bool = True
+    enter_mode: Literal["always_on", "on_speak", "cue_controlled"] = "always_on"
+
+
+class PropLayer(StageLayerBase):
+    """前景/中景道具层（自定义图片、循环视频或内置 SVG 演播室道具）。"""
+
+    type: Literal["prop"] = "prop"
+    asset_url: str = Field(min_length=1)
+    kind: Literal["image", "video", "builtin_svg"] = "image"
+    fit: Literal["contain", "cover"] = "contain"
+    idle_motion: Literal["none", "float", "pulse"] = "none"
+
+
+class LightingLayer(StageLayerBase):
+    """2.5D 灯光、聚光追焦与确定性氛围粒子层。"""
+
+    type: Literal["lighting"] = "lighting"
+    ambient_tint: str = "#ffffff"
+    ambient_strength: float = Field(default=0.0, ge=0.0, le=0.6)
+    spotlight_enabled: bool = True
+    spotlight_follow_speaker: bool = True
+    spotlight_x: float = 0.5
+    spotlight_y: float = 0.35
+    spotlight_radius: float = Field(default=0.55, ge=0.1, le=1.5)
+    spotlight_intensity: float = Field(default=0.22, ge=0.0, le=1.0)
+    spotlight_color: str = "#fff7e6"
+    follow_emotion: bool = False
+    particles: Literal["none", "dust", "bokeh", "stars"] = "none"
+    particle_density: float = Field(default=0.4, ge=0.0, le=1.0)
+
+
+class SubtitleHudConfig(BaseModel):
+    """Canvas 统一渲染字幕样式配置。"""
+
+    enabled: bool = True
+    mode: Literal["target", "bilingual", "source"] = "target"
+    x: float = 0.5
+    y: float = 0.89
+    max_width: float = Field(default=0.78, ge=0.2, le=0.98)
+    font_family: str = "Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif"
+    font_size: int = Field(default=38, ge=16, le=96)
+    secondary_font_size: int = Field(default=24, ge=12, le=64)
+    color: str = "#F5F5F5"
+    secondary_color: str = "#C4C4C4"
+    outline_color: str = "#000000"
+    outline_width: float = Field(default=4.0, ge=0.0, le=12.0)
+    bg_color: str = "#0B0D12"
+    bg_opacity: float = Field(default=0.68, ge=0.0, le=1.0)
+    border_radius: float = Field(default=8.0, ge=0.0, le=32.0)
+    padding_x: int = 24
+    padding_y: int = 12
+    align: Literal["left", "center", "right"] = "center"
+    show_speaker_prefix: bool = False
+
+
+class NameplateHudConfig(BaseModel):
+    """当前说话人角色名牌 HUD 配置。"""
+
+    enabled: bool = True
+    style: Literal["minimal", "broadcast_bar", "pill_tag"] = "broadcast_bar"
+    placement: Literal["auto_actor", "bottom_left", "top_left"] = "auto_actor"
+    x: float = 0.08
+    y: float = 0.82
+    font_size: int = Field(default=24, ge=12, le=56)
+
+
+class VisualizerHudConfig(BaseModel):
+    """确定性 16 频段音频频谱 HUD 配置。"""
+
+    enabled: bool = False
+    style: Literal["bars", "wave"] = "bars"
+    x: float = 0.5
+    y: float = 0.96
+    width: float = Field(default=0.36, ge=0.05, le=1.0)
+    height: float = Field(default=0.05, ge=0.01, le=0.3)
+    color_mode: Literal["speaker", "custom"] = "speaker"
+    custom_color: str = "#E4E4E4"
+    opacity: float = Field(default=0.8, ge=0.1, le=1.0)
+
+
+class BadgeHudConfig(BaseModel):
+    """台标与 AI 合成语音合规标识 HUD 配置。"""
+
+    show_ai_compliance: bool = True
+    ai_badge_position: Literal["top_right", "top_left", "bottom_right"] = "top_right"
+    logo_url: Optional[str] = None
+    logo_x: float = 0.07
+    logo_y: float = 0.08
+    logo_scale: float = Field(default=0.12, ge=0.02, le=0.5)
+
+
+class HudLayer(StageLayerBase):
+    """统一 Canvas 顶层 HUD（字幕 / 名牌 / 频谱 / 台标与合规标识）。"""
+
+    type: Literal["hud"] = "hud"
+    subtitle: SubtitleHudConfig = Field(default_factory=SubtitleHudConfig)
+    nameplate: NameplateHudConfig = Field(default_factory=NameplateHudConfig)
+    visualizer: VisualizerHudConfig = Field(default_factory=VisualizerHudConfig)
+    badge: BadgeHudConfig = Field(default_factory=BadgeHudConfig)
+
+
+StageLayer = Annotated[
+    Union[BackdropLayer, MediaScreenLayer, ActorLayer, PropLayer, LightingLayer, HudLayer],
+    Field(discriminator="type"),
+]
+
+
+class StageCameraPreset(BaseModel):
+    """舞台预设机位（支持全景、角色特写、大屏特写）。"""
+
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    x: float = 0.5
+    y: float = 0.5
+    zoom: float = Field(default=1.0, ge=0.5, le=3.0)
+
+
+class StageCue(BaseModel):
+    """舞台时间轴事件节点（切机位 / 大屏切图 / 图层补丁 / 灯光氛围）。"""
+
+    id: str = Field(min_length=1)
+    time: float = Field(ge=0.0)
+    kind: Literal["camera", "media_switch", "layer_patch", "lighting_mood"]
+    camera_id: Optional[str] = None
+    camera_override: Optional[StageCameraPreset] = None
+    transition_sec: float = Field(default=0.45, ge=0.0, le=3.0)
+    layer_id: Optional[str] = None
+    media_item_id: Optional[str] = None
+    patch: Dict[str, Any] = Field(
+        default_factory=dict, json_schema_extra={"default": {}},
+    )
+    mood: Optional[Literal["neutral", "warm", "cool", "dramatic", "dim"]] = None
+
+
+class StageConfig(BaseModel):
+    """2.5D 可自定义虚拟舞台场景图与编排总契约。"""
+
+    version: Literal["1.0"] = "1.0"
+    template_id: Optional[str] = None
+    aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+    width: int = Field(default=1920, ge=640, le=3840)
+    height: int = Field(default=1080, ge=640, le=3840)
+    layers: List[StageLayer] = Field(
+        default_factory=list, json_schema_extra={"default": []},
+    )
+    cameras: List[StageCameraPreset] = Field(
+        default_factory=list, json_schema_extra={"default": []},
+    )
+    active_camera_id: str = "wide"
+    auto_focus_speaker: bool = False
+    auto_focus_zoom: float = Field(default=1.18, ge=1.0, le=2.0)
+    default_transition_sec: float = Field(default=0.45, ge=0.0, le=2.0)
+    cues: List[StageCue] = Field(
+        default_factory=list, json_schema_extra={"default": []},
+    )
+
+    @model_validator(mode="after")
+    def _validate_unique_stage_ids(self) -> "StageConfig":
+        seen_layers: set[str] = set()
+        for layer in self.layers:
+            if layer.id in seen_layers:
+                raise ValueError(f"Duplicate stage layer id: {layer.id}")
+            seen_layers.add(layer.id)
+        seen_cameras: set[str] = set()
+        for cam in self.cameras:
+            if cam.id in seen_cameras:
+                raise ValueError(f"Duplicate stage camera id: {cam.id}")
+            seen_cameras.add(cam.id)
+        seen_cues: set[str] = set()
+        for cue in self.cues:
+            if cue.id in seen_cues:
+                raise ValueError(f"Duplicate stage cue id: {cue.id}")
+            seen_cues.add(cue.id)
+        return self
 
 
 class CharacterConfig(BaseModel):
@@ -447,6 +735,10 @@ class ProjectScript(BaseModel):
     )
     evidence: SourceEvidence | None = None
     segments: List[Segment] = Field(default_factory=list, json_schema_extra={"default": []})
+    stage: Optional[StageConfig] = Field(
+        default=None,
+        description="2.5D 可自定义虚拟舞台场景与编排配置",
+    )
 
     @model_validator(mode="after")
     def _validate_unique_segment_ids(self) -> "ProjectScript":
@@ -915,3 +1207,111 @@ class VoicePresetDeleteResponse(BaseModel):
     """删除音色预设响应。"""
 
     deleted_id: str
+
+
+class StageLive2DAsset(BaseModel):
+    """已扫描或用户上传的 Live2D 模型资产元数据。"""
+
+    id: str
+    label: str
+    url: str
+    format: Literal["cubism4", "cubism2"] = "cubism4"
+    size_mb: float = 0.0
+    expressions: List[str] = Field(default_factory=list, json_schema_extra={"default": []})
+    motion_groups: List[str] = Field(default_factory=list, json_schema_extra={"default": []})
+    parameter_count: int = 0
+
+
+class StageSpritePackAsset(BaseModel):
+    """2D 立绘 / PNGTuber 资源包资产元数据。"""
+
+    id: str
+    label: str
+    preview_url: str
+    sprite_pack: SpritePackConfig
+    size_mb: float = 0.0
+    created_at: str = ""
+
+
+class StageMediaAsset(BaseModel):
+    """舞台背景、道具、台标或演播大屏媒体资产元数据。"""
+
+    id: str
+    label: str
+    url: str
+    kind: Literal["image", "video", "builtin_svg"] = "image"
+    category: Literal["backdrop", "prop", "screen", "logo"] = "prop"
+    scope: Literal["global", "project", "builtin"] = "global"
+    size_mb: float = 0.0
+    builtin: bool = False
+    created_at: str = ""
+
+
+class StageAssetsResponse(BaseModel):
+    """舞台资产库总览响应。"""
+
+    live2d: List[StageLive2DAsset] = Field(default_factory=list, json_schema_extra={"default": []})
+    sprites: List[StageSpritePackAsset] = Field(default_factory=list, json_schema_extra={"default": []})
+    media: List[StageMediaAsset] = Field(default_factory=list, json_schema_extra={"default": []})
+    builtin_props: List[StageMediaAsset] = Field(default_factory=list, json_schema_extra={"default": []})
+
+
+class StageAssetDeleteResponse(BaseModel):
+    """删除舞台资产响应。"""
+
+    deleted_kind: str
+    deleted_id: str
+
+
+class StagePreset(BaseModel):
+    """内置或用户保存的跨项目虚拟舞台模板。"""
+
+    preset_id: str
+    name: str = Field(min_length=1)
+    description: str = ""
+    builtin: bool = False
+    created_at: str = ""
+    stage: StageConfig
+
+
+class StagePresetCreateRequest(BaseModel):
+    """将当前项目舞台另存为全局模板请求。"""
+
+    name: str = Field(min_length=1, max_length=80)
+    description: str = ""
+    stage: StageConfig
+    detach_speakers: bool = True
+
+
+class StagePresetListResponse(BaseModel):
+    """舞台模板列表响应（内置模板 + 用户自定义模板）。"""
+
+    presets: List[StagePreset] = Field(default_factory=list, json_schema_extra={"default": []})
+
+
+class StagePresetDeleteResponse(BaseModel):
+    """删除用户自定义舞台模板响应。"""
+
+    deleted_id: str
+
+
+class StageAutoDirectRequest(BaseModel):
+    """一键 AI 舞台导演自动排演请求。"""
+
+    replace_cues: bool = True
+    update_actions: bool = True
+    min_camera_hold_sec: float = Field(default=3.0, ge=1.0, le=15.0)
+    style_hint: str = ""
+
+
+class StageAutoDirectResponse(BaseModel):
+    """一键 AI 舞台导演自动排演返回结果。"""
+
+    project_id: str
+    used_llm: bool = True
+    updated_actions: int = 0
+    camera_cues: int = 0
+    media_cues: int = 0
+    lighting_cues: int = 0
+    summary: str
+    script: ProjectScript

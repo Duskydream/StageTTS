@@ -30,6 +30,12 @@ import { DubbingRange } from "./DubbingRange";
 import { confirmAction } from "./modals/ConfirmDialog";
 import { BatchSelectionBar } from "./timeline/BatchSelectionBar";
 import { ClipContextMenu } from "./timeline/ClipContextMenu";
+import {
+  StageCueInlineEditor,
+  StageCueTrackHeader,
+  StageCueTrackLane,
+  createStageCueAtTime,
+} from "./timeline/StageCueTrack";
 import { TimelineOverviewBar } from "./timeline/TimelineOverviewBar";
 
 type DragHUD =
@@ -147,6 +153,7 @@ export const TimelinePR: React.FC = () => {
   const backendStatus = useProjectStore((s) => s.backendStatus);
   const trackStates = useProjectStore((s) => s.trackStates);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
+  const previewMode = useProjectStore((s) => s.previewMode);
   const isLoading = useProjectStore((s) => s.isLoading);
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const isExporting = useProjectStore((s) => s.isExporting);
@@ -174,6 +181,9 @@ export const TimelinePR: React.FC = () => {
   const addSegment = useProjectStore((s) => s.addSegment);
   const deleteSegment = useProjectStore((s) => s.deleteSegment);
   const confirmAllPendingReviews = useProjectStore((s) => s.confirmAllPendingReviews);
+  const ensureStageInitialized = useProjectStore((s) => s.ensureStageInitialized);
+  const upsertStageCue = useProjectStore((s) => s.upsertStageCue);
+  const deleteStageCue = useProjectStore((s) => s.deleteStageCue);
 
   const outerBodyRef = useRef<HTMLDivElement>(null);
   const waveContainerRef = useRef<HTMLDivElement>(null);
@@ -182,6 +192,8 @@ export const TimelinePR: React.FC = () => {
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const justDraggedRef = useRef(false);
   const [waveReady, setWaveReady] = useState(false);
+  const [stageTrackCollapsed, setStageTrackCollapsed] = useState(false);
+  const [selectedStageCueId, setSelectedStageCueId] = useState<string | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [reRefining, setReRefining] = useState(false);
   const [reRefineNote, setReRefineNote] = useState("");
@@ -204,6 +216,39 @@ export const TimelinePR: React.FC = () => {
     if (!script?.segments.length) return 0;
     return Math.max(...script.segments.map((seg) => seg.end));
   }, [script?.segments]);
+
+  const showStageTrack = Boolean(
+    script && (previewMode === "stage" || script.mode === "virtual_stage" || script.stage),
+  );
+  const activeStage = script?.stage ?? null;
+  const selectedStageCue = useMemo(
+    () => activeStage?.cues.find((item) => item.id === selectedStageCueId) ?? null,
+    [activeStage, selectedStageCueId],
+  );
+
+  // 选中舞台编排节点时按 Delete 快捷删除（不误删台词片段）
+  useEffect(() => {
+    if (!selectedStageCueId || editsDisabled) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        event.stopPropagation();
+        deleteStageCue(selectedStageCueId);
+        setSelectedStageCueId(null);
+      } else if (event.key === "Escape") {
+        setSelectedStageCueId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [selectedStageCueId, editsDisabled, deleteStageCue]);
 
   const mediaDuration = useMemo(() => {
     const raw = script?.media.duration;
@@ -1358,6 +1403,28 @@ export const TimelinePR: React.FC = () => {
               伴奏 {Math.round(script.media.bgm_volume * 100)}%
             </span>
           </div>
+
+          {/* 可折叠舞台编排轨 S1 轨道头 */}
+          {showStageTrack && (
+            <StageCueTrackHeader
+              collapsed={stageTrackCollapsed}
+              cueCount={activeStage?.cues.length ?? 0}
+              editsDisabled={editsDisabled}
+              onToggleCollapse={() => setStageTrackCollapsed((v) => !v)}
+              onInsertCue={(kind) => {
+                const ensured = activeStage ?? ensureStageInitialized();
+                if (!ensured) return;
+                const created = createStageCueAtTime(
+                  kind,
+                  useProjectStore.getState().currentTime,
+                  ensured,
+                );
+                upsertStageCue(created);
+                setStageTrackCollapsed(false);
+                setSelectedStageCueId(created.id);
+              }}
+            />
+          )}
         </div>
 
         {/* 右侧可滚动轨道画布（#161616 深灰井） */}
@@ -1727,6 +1794,20 @@ export const TimelinePR: React.FC = () => {
               />
             </div>
 
+            {/* 可折叠舞台编排轨 S1（机位 / 大屏切图 / 灯光氛围 / 图层显隐） */}
+            {showStageTrack && activeStage && (
+              <StageCueTrackLane
+                stage={activeStage}
+                collapsed={stageTrackCollapsed}
+                timelineZoom={timelineZoom}
+                timelineDuration={timelineDuration}
+                selectedCueId={selectedStageCueId}
+                editsDisabled={editsDisabled}
+                onSelectCue={setSelectedStageCueId}
+                onScrubStart={beginPlayheadScrub}
+              />
+            )}
+
             {/* 磁吸吸附视觉参考线 */}
             {dragInfo?.kind === "clip" && dragInfo.snapTime != null && (
               <div
@@ -1744,6 +1825,15 @@ export const TimelinePR: React.FC = () => {
           </div>
         </div>
       </div>
+      {showStageTrack && activeStage && selectedStageCue && (
+        <StageCueInlineEditor
+          stage={activeStage}
+          cue={selectedStageCue}
+          timelineDuration={timelineDuration}
+          editsDisabled={editsDisabled}
+          onClose={() => setSelectedStageCueId(null)}
+        />
+      )}
       <DubbingRange />
       {contextMenu &&
         (() => {

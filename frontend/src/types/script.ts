@@ -9,11 +9,35 @@ export type CinematicStems = components["schemas"]["CinematicStems"];
 export type StemVolumes = components["schemas"]["StemVolumes"];
 export type MediaInfo = components["schemas"]["MediaInfo"];
 export type EmotionRef = components["schemas"]["EmotionRef"];
+export type SpriteEmotionFrames = components["schemas"]["SpriteEmotionFrames"];
+export type SpritePackConfig = components["schemas"]["SpritePackConfig"];
 export type AvatarConfig = components["schemas"]["AvatarConfig"];
+export type LayerTransform = components["schemas"]["LayerTransform"];
+export type BackdropLayer = components["schemas"]["BackdropLayer"];
+export type ScreenMediaItem = components["schemas"]["ScreenMediaItem"];
+export type MediaScreenLayer = components["schemas"]["MediaScreenLayer"];
+export type ActorLayer = components["schemas"]["ActorLayer"];
+export type PropLayer = components["schemas"]["PropLayer"];
+export type LightingLayer = components["schemas"]["LightingLayer"];
+export type SubtitleHudConfig = components["schemas"]["SubtitleHudConfig"];
+export type NameplateHudConfig = components["schemas"]["NameplateHudConfig"];
+export type VisualizerHudConfig = components["schemas"]["VisualizerHudConfig"];
+export type BadgeHudConfig = components["schemas"]["BadgeHudConfig"];
+export type HudLayer = components["schemas"]["HudLayer"];
+export type StageLayer =
+  | BackdropLayer
+  | MediaScreenLayer
+  | ActorLayer
+  | PropLayer
+  | LightingLayer
+  | HudLayer;
+export type StageCameraPreset = components["schemas"]["StageCameraPreset"];
+export type StageCue = components["schemas"]["StageCue"];
+export type StageConfig = components["schemas"]["StageConfig"];
 export type CharacterConfig = components["schemas"]["CharacterConfig"];
 export type AlignedWord = components["schemas"]["AlignedWord"];
 export type Segment = components["schemas"]["Segment"];
-export type ProjectScript = components["schemas"]["ProjectScript-Output"];
+export type ProjectScript = components["schemas"]["ProjectScript"];
 
 export type ProjectMode = ProjectScript["mode"];
 export type EmotionType = Segment["emotion"];
@@ -69,3 +93,14 @@ export type VoicePresetDeleteResponse = components["schemas"]["VoicePresetDelete
 export type AutoEmotionRefsResponse = components["schemas"]["AutoEmotionRefsResponse"];
 export type FinetuneStartRequest = components["schemas"]["FinetuneStartRequest"];
 export type FinetuneJobStatus = components["schemas"]["FinetuneJobStatus"];
+export type StageLive2DAsset = components["schemas"]["StageLive2DAsset"];
+export type StageSpritePackAsset = components["schemas"]["StageSpritePackAsset"];
+export type StageMediaAsset = components["schemas"]["StageMediaAsset"];
+export type StageAssetsResponse = components["schemas"]["StageAssetsResponse"];
+export type StageAssetDeleteResponse = components["schemas"]["StageAssetDeleteResponse"];
+export type StagePreset = components["schemas"]["StagePreset"];
+export type StagePresetCreateRequest = components["schemas"]["StagePresetCreateRequest"];
+export type StagePresetListResponse = components["schemas"]["StagePresetListResponse"];
+export type StagePresetDeleteResponse = components["schemas"]["StagePresetDeleteResponse"];
+export type StageAutoDirectRequest = components["schemas"]["StageAutoDirectRequest"];
+export type StageAutoDirectResponse = components["schemas"]["StageAutoDirectResponse"];

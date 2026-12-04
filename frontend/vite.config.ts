@@ -48,6 +48,7 @@ export default defineConfig({
       "/api": {
         target: backendTarget,
         changeOrigin: true,
+        ws: true,
         timeout: 1800000,
         proxyTimeout: 1800000,
       },
