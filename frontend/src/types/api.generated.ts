@@ -1030,6 +1030,16 @@ export interface components {
              */
             sovits_weights?: string | null;
             /**
+             * Gpt V5 Weights
+             * @description GPT-SoVITS V5 GPT 权重路径
+             */
+            gpt_v5_weights?: string | null;
+            /**
+             * Sovits V5 Weights
+             * @description GPT-SoVITS V5 SoVITS 权重路径
+             */
+            sovits_v5_weights?: string | null;
+            /**
              * Emotion Refs
              * @description 按情绪标签映射的参考音频字典
              * @default {}
@@ -2599,7 +2609,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "gpt_sovits" | "cosyvoice3";
+            id: "gpt_sovits" | "gpt_sovits_v5" | "cosyvoice3";
             /** Label */
             label: string;
             /** Available */
@@ -2614,7 +2624,7 @@ export interface components {
              * @default gpt_sovits
              * @enum {string}
              */
-            engine: "gpt_sovits" | "cosyvoice3";
+            engine: "gpt_sovits" | "gpt_sovits_v5" | "cosyvoice3";
         };
         /** TtsSettingsResponse */
         TtsSettingsResponse: {
@@ -2622,7 +2632,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "gpt_sovits" | "cosyvoice3";
+            engine: "gpt_sovits" | "gpt_sovits_v5" | "cosyvoice3";
             /** Engines */
             engines: components["schemas"]["TtsEngineOption"][];
         };

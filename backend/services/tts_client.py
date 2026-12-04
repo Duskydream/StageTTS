@@ -65,8 +65,8 @@ class TTSServiceUnavailableError(RuntimeError):
 
 
 # Only track components that StageTTS changed. None marks an uncertain switch.
-_active_weights: dict[str, str | None] = {}
-_restore_weights: dict[str, str] = {}
+_active_weights: dict[tuple[str, str], str | None] = {}
+_restore_weights: dict[tuple[str, str], str] = {}
 
 
 def reset_active_weights_cache() -> None:
@@ -83,7 +83,7 @@ def _active_tts_engine() -> str:
 
 def _tts_base_url(engine: str | None = None) -> str:
     selected = engine or _active_tts_engine()
-    return config.COSYVOICE3_API_URL if selected == "cosyvoice3" else config.TTS_API_URL
+    return config.tts_api_url(selected)
 
 
 def check_tts_service(timeout: float = 1.5) -> bool:
@@ -209,37 +209,43 @@ def _resolve_ref_for_segment(
     )
 
 
-def _default_weights() -> dict[str, str | None]:
+def _default_weights(engine: str = "gpt_sovits") -> dict[str, str | None]:
+    _, _, config_path = config.gpt_sovits_runtime(engine)
     weights = {}
-    if config.GPT_SOVITS_CONFIG:
+    if config_path:
         try:
-            settings = yaml.safe_load(Path(config.GPT_SOVITS_CONFIG).read_text(encoding="utf-8")) or {}
+            settings = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
             custom = settings.get("custom") or {}
             version = settings.get(custom.get("version", "v2")) or {}
             weights = {**version, **{key: value for key, value in custom.items() if value}}
         except (OSError, yaml.YAMLError, AttributeError, TypeError):
             pass
-    return {
-        "gpt": config.TTS_DEFAULT_GPT_WEIGHTS or str(weights.get("t2s_weights_path") or "") or None,
-        "sovits": config.TTS_DEFAULT_SOVITS_WEIGHTS or str(weights.get("vits_weights_path") or "") or None,
-    }
+    defaults = {"gpt": str(weights.get("t2s_weights_path") or "") or None,
+                "sovits": str(weights.get("vits_weights_path") or "") or None}
+    if engine == "gpt_sovits":
+        defaults["gpt"] = config.TTS_DEFAULT_GPT_WEIGHTS or defaults["gpt"]
+        defaults["sovits"] = config.TTS_DEFAULT_SOVITS_WEIGHTS or defaults["sovits"]
+    return defaults
 
 
-def _set_weight(client: httpx.Client, kind: str, custom: str, default: str | None) -> None:
-    if not custom and kind not in _active_weights:
+def _set_weight(
+    client: httpx.Client, kind: str, custom: str, default: str | None, *, engine: str = "gpt_sovits",
+) -> None:
+    key = engine, kind
+    if not custom and key not in _active_weights:
         return
-    baseline = _restore_weights.get(kind) or config.resolve_weights_path(default or "")
-    desired = config.resolve_weights_path(custom) if custom else baseline
-    if kind not in _active_weights and desired == baseline:
+    baseline = _restore_weights.get(key) or config.resolve_weights_path(default or "", engine=engine)
+    desired = config.resolve_weights_path(custom, engine=engine) if custom else baseline
+    if key not in _active_weights and desired == baseline:
         return
     if not baseline:
         raise RuntimeError(f"缺少默认 {kind.upper()} 权重")
-    if _active_weights.get(kind) != desired:
-        _restore_weights[kind] = baseline
-        _active_weights[kind] = None
+    if _active_weights.get(key) != desired:
+        _restore_weights[key] = baseline
+        _active_weights[key] = None
         try:
             response = client.get(
-                f"{config.TTS_API_URL}/set_{kind}_weights",
+                f"{_tts_base_url(engine)}/set_{kind}_weights",
                 params={"weights_path": desired}, timeout=config.TTS_TIMEOUT_SEC,
             )
         except httpx.HTTPError as exc:
@@ -247,14 +253,15 @@ def _set_weight(client: httpx.Client, kind: str, custom: str, default: str | Non
         if response.status_code != 200:
             raise RuntimeError(f"切换 {kind.upper()} 权重失败 ({response.status_code}): {response.text[:300]}")
     if desired == baseline:
-        _active_weights.pop(kind, None)
-        _restore_weights.pop(kind, None)
+        _active_weights.pop(key, None)
+        _restore_weights.pop(key, None)
     else:
-        _active_weights[kind] = desired
+        _active_weights[key] = desired
 
 
 def _switch_weights(
     client: httpx.Client, defaults: dict[str, str | None], gpt: str | None, sovits: str | None,
+    *, engine: str = "gpt_sovits",
 ) -> None:
     requested = {"sovits": (sovits or "").strip(), "gpt": (gpt or "").strip()}
     missing = [kind.upper() for kind, path in requested.items() if path and not defaults[kind]]
@@ -262,18 +269,20 @@ def _switch_weights(
         raise RuntimeError(f"请先配置 GPT-SoVITS 的默认 {' / '.join(missing)} 权重，以便切换后恢复")
     # Loading SoVITS can change the active model version.
     for kind, path in requested.items():
-        _set_weight(client, kind, path, defaults[kind])
+        _set_weight(client, kind, path, defaults[kind], engine=engine)
 
 
 @contextmanager
-def _weight_scope(client: httpx.Client, errors: list[str]) -> Iterator[dict[str, str | None]]:
-    defaults = _default_weights()
+def _weight_scope(
+    client: httpx.Client, errors: list[str], engine: str,
+) -> Iterator[dict[str, str | None]]:
+    defaults = _default_weights(engine)
     try:
         yield defaults
     finally:
         for kind in ("sovits", "gpt"):
             try:
-                _set_weight(client, kind, "", defaults[kind])
+                _set_weight(client, kind, "", defaults[kind], engine=engine)
             except TTSServiceUnavailableError:
                 break
             except RuntimeError as exc:
@@ -706,16 +715,17 @@ def _synthesize_single_line(
     prompt_lang = normalize_tts_lang(ref.lang)
     base_url = (api_url or _tts_base_url(engine)).rstrip("/")
     label = "CosyVoice 3" if engine == "cosyvoice3" else "GPT-SoVITS"
+    is_gpt = config.is_gpt_sovits_engine(engine)
     sampling = dict(_EMOTION_SAMPLING.get(seg.emotion, _EMOTION_SAMPLING["neutral"]))
-    prepare_text = prepare_final_tts_text if final_sampling is not None and engine == "gpt_sovits" else prepare_tts_text
+    prepare_text = prepare_final_tts_text if final_sampling is not None and is_gpt else prepare_tts_text
     prepared_text = prepare_text(seg.target_text, text_lang, glossary)
     text_units = _spoken_unit_count(prepared_text, text_lang)
-    if text_units <= _SHORT_UTTERANCE_UNITS and engine == "gpt_sovits":
+    if text_units <= _SHORT_UTTERANCE_UNITS and is_gpt:
         # Tame sampling variance on ultra-short utterances so onset/ending energy stays steady.
         sampling["top_k"] = min(int(sampling["top_k"]), 12)
         sampling["top_p"] = min(float(sampling["top_p"]), 0.85)
         sampling["temperature"] = min(float(sampling["temperature"]), 0.78)
-    if final_sampling is not None and engine == "gpt_sovits":
+    if final_sampling is not None and is_gpt:
         sampling = final_sampling
     base_seed = deterministic_seed(seg.id, seg.target_text, ref.text, ref_path.name)
     base_payload = {
@@ -733,7 +743,7 @@ def _synthesize_single_line(
         "repetition_penalty": 1.35,
         **sampling,
     }
-    if engine == "gpt_sovits" and aux_ref_paths:
+    if is_gpt and aux_ref_paths:
         primary_resolved = ref_path.resolve()
         aux_list = [str(p) for p in aux_ref_paths if p.resolve() != primary_resolved and p.is_file()]
         if aux_list:
@@ -748,7 +758,7 @@ def _synthesize_single_line(
         if instruct:
             base_payload["instruct_text"] = instruct
 
-    if final_sampling is not None and engine == "gpt_sovits":
+    if final_sampling is not None and is_gpt:
         try:
             response = client.post(f"{base_url}/tts", json={**base_payload, "seed": base_seed},
                                    timeout=config.TTS_TIMEOUT_SEC)
@@ -899,9 +909,10 @@ def synthesize_segments_grouped(
 
     engine = _active_tts_engine()
     api_url = _tts_base_url(engine)
+    is_gpt = config.is_gpt_sovits_engine(engine)
     signature = inspect.signature(_synthesize_single_line).parameters
     accepts_extended_args = "aux_ref_paths" in signature
-    final_gpt = fixed_reference and engine == "gpt_sovits"
+    final_gpt = fixed_reference and is_gpt
     final_options = {}
     if final_gpt and "final_sampling" in signature:
         parameters = script.model_parameters
@@ -922,11 +933,10 @@ def synthesize_segments_grouped(
             ensure_tts_running(engine=engine)
         except RuntimeError as exc:
             raise TTSServiceUnavailableError(str(exc)) from exc
-        weight_scope = _weight_scope if engine == "gpt_sovits" else (lambda *_args: nullcontext({}))
         with (
             httpx.Client() as session,
             tempfile.TemporaryDirectory(dir=tts_dir) as tmp_name,
-            weight_scope(session, errors) as default_weights,
+            (_weight_scope(session, errors, engine) if is_gpt else nullcontext({})) as default_weights,
         ):
             tmp_dir = Path(tmp_name)
             from backend.services.activity_log import log_activity
@@ -936,17 +946,20 @@ def synthesize_segments_grouped(
             for speaker, segs in eligible_groups.items():
                 character = script.characters.get(speaker)
                 speaker_name = character.display_name if character else speaker
+                gpt_weights = sovits_weights = None
+                if character is not None and engine == "gpt_sovits_v5":
+                    gpt_weights, sovits_weights = character.gpt_v5_weights, character.sovits_v5_weights
+                elif character is not None and is_gpt:
+                    gpt_weights, sovits_weights = character.gpt_weights, character.sovits_weights
                 log_activity(
                     script.project_id, "synthesize",
                     f"开始合成角色「{speaker_name}」{len(segs)} 句"
-                    f"{'（微调权重）' if character and (character.gpt_weights or character.sovits_weights) else ''}",
+                    f"{'（微调权重）' if gpt_weights or sovits_weights else ''}",
                 )
-                if engine == "gpt_sovits":
+                if is_gpt:
                     try:
                         _switch_weights(
-                            session, default_weights,
-                            character.gpt_weights if character else None,
-                            character.sovits_weights if character else None,
+                            session, default_weights, gpt_weights, sovits_weights, engine=engine,
                         )
                     except TTSServiceUnavailableError:
                         for seg in segs:
@@ -980,7 +993,7 @@ def synthesize_segments_grouped(
                                         ref_path,
                                         acoustics=acoustics,
                                     )
-                                    if engine == "gpt_sovits"
+                                    if is_gpt
                                     else []
                                 )
                             aux_paths = aux_cache[aux_key]

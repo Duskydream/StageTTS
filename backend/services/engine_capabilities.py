@@ -6,7 +6,7 @@ never inherits emotion/prosody controls from another implementation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from backend.schemas import CharacterConfig, EmotionRef, EmotionType
 
@@ -61,6 +61,10 @@ GPT_SOVITS_V2 = EngineCapabilities(
     ),
 )
 
+GPT_SOVITS_V5 = replace(
+    GPT_SOVITS_V2, name="gpt_sovits_v5", version_hint="v5dev / s1v3.ckpt + s2Gv5dev.pth",
+)
+
 COSYVOICE3 = EngineCapabilities(
     name="cosyvoice3_0_5b",
     version_hint="Fun-CosyVoice3-0.5B",
@@ -94,7 +98,7 @@ INDEXTTS = EngineCapabilities(
 )
 
 ENGINES: dict[str, EngineCapabilities] = {
-    item.name: item for item in (GPT_SOVITS_V2, COSYVOICE3, INDEXTTS)
+    item.name: item for item in (GPT_SOVITS_V2, GPT_SOVITS_V5, COSYVOICE3, INDEXTTS)
 }
 
 
@@ -107,8 +111,8 @@ def all_capabilities() -> list[dict]:
 
 
 def routed_emotions(engine: EngineCapabilities) -> list[EmotionType]:
-    """Only GPT-SoVITS v2 uses the legacy emotion5 reference routing today."""
-    if engine.name != GPT_SOVITS_V2.name or engine.status != "wired":
+    """GPT-SoVITS versions use emotion keys to select reference audio."""
+    if engine.name not in {GPT_SOVITS_V2.name, GPT_SOVITS_V5.name} or engine.status != "wired":
         return []
     return list(engine.supported_emotions)  # type: ignore[return-value]
 

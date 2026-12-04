@@ -57,9 +57,8 @@ export function TrainingSettingsPanel() {
       const result = await saveTtsEngine(nextEngine);
       setTtsData(result);
       queryClient.setQueryData(["tts-settings"], result);
-      setMessage(
-        nextEngine === "cosyvoice3" ? "配音引擎已切至 CosyVoice 3" : "配音引擎已切至 GPT-SoVITS",
-      );
+      const label = result.engines.find((entry) => entry.id === result.engine)?.label ?? result.engine;
+      setMessage(`配音引擎已切至 ${label}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "引擎切换失败");
     } finally {
@@ -118,9 +117,9 @@ export function TrainingSettingsPanel() {
       <div className="flex items-center justify-between gap-2">
         <h2 id="training-settings-title" className="font-medium text-primary">
           配音引擎 ·{" "}
-          {ttsData?.engine === "cosyvoice3"
-            ? "CosyVoice 3"
-            : `GPT-SoVITS (${data?.inference_version ?? "—"})`}
+          {ttsData?.engine === "gpt_sovits"
+            ? `GPT-SoVITS (${data?.inference_version ?? "—"})`
+            : (selectedEngineOption?.label ?? "GPT-SoVITS")}
         </h2>
         <details className="text-[11px] text-muted">
           <summary className="cursor-pointer select-none hover:text-primary">说明</summary>
@@ -173,11 +172,11 @@ export function TrainingSettingsPanel() {
 
       {data ? (
         <details
-          open={ttsData?.engine !== "cosyvoice3"}
+          open={ttsData?.engine === "gpt_sovits"}
           className="rounded border border-white/10 bg-[#1B1B1B] px-3 py-2"
         >
           <summary className="cursor-pointer select-none text-[11px] font-medium text-secondary hover:text-primary">
-            GPT-SoVITS 底模与微调参数 · {data.inference_version ?? "—"}
+            GPT-SoVITS 原版底模与微调参数 · {data.inference_version ?? "—"}
           </summary>
           <fieldset
             disabled={busy}

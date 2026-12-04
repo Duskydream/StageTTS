@@ -89,7 +89,7 @@ def _active_tts_engine_id() -> str:
 
 
 def _tts_url_for_engine(engine: str) -> str:
-    return config.COSYVOICE3_API_URL if engine == "cosyvoice3" else config.TTS_API_URL
+    return config.tts_api_url(engine)
 
 
 def _probe_tts_ready(timeout: float = 1.0, api_url: str | None = None) -> bool:
@@ -270,8 +270,11 @@ def _stop_verified_tts_listeners(port: int, expected_script: Path) -> bool:
 def stop_local_tts_listeners() -> str:
     """Release only verified, same-user listeners for configured local runtimes."""
     targets = []
-    if config.GPT_SOVITS_ROOT:
-        targets.append((config.TTS_API_URL, config.GPT_SOVITS_ROOT / "api_v2.py"))
+    for engine in ("gpt_sovits", "gpt_sovits_v5"):
+        root, _, _ = config.gpt_sovits_runtime(engine)
+        url = _tts_url_for_engine(engine)
+        if root and url:
+            targets.append((url, root / "api_v2.py"))
     if config.COSYVOICE3_ROOT and config.COSYVOICE3_MODEL_DIR:
         targets.append((config.COSYVOICE3_API_URL, config.WORKERS_DIR / "cosyvoice3_server.py"))
     with gpu_task_guard():
@@ -297,6 +300,8 @@ def _prepare_gpu_for_parse() -> None:
 
     checked: set[tuple[str, int]] = set()
     urls = [config.TTS_API_URL]
+    if config.GPT_SOVITS_V5_ROOT or config.GPT_SOVITS_V5_API_URL:
+        urls.append(_tts_url_for_engine("gpt_sovits_v5"))
     if config.COSYVOICE3_ROOT is not None and config.COSYVOICE3_MODEL_DIR is not None:
         urls.append(config.COSYVOICE3_API_URL)
     for api_url in urls:
@@ -354,10 +359,16 @@ def _build_tts_launch_spec(
         ]
         return cmd, config.ROOT_DIR, None
 
-    if config.GPT_SOVITS_ROOT is None:
+    if engine == "gpt_sovits_v5":
+        from backend.services.tts_settings import _missing_engine_files
+
+        if missing := _missing_engine_files("gpt_sovits_v5"):
+            raise RuntimeError(f"GPT-SoVITS V5 尚未就绪，缺少：{', '.join(missing)}")
+    root, python_cmd, config_path = config.gpt_sovits_runtime(engine)
+    if root is None:
         return None
-    api_script = config.GPT_SOVITS_ROOT / "api_v2.py"
-    python_cmd = config.GPT_SOVITS_PYTHON.strip()
+    api_script = root / "api_v2.py"
+    python_cmd = python_cmd.strip()
     python_valid = bool(
         python_cmd and (Path(python_cmd).is_file() or shutil.which(python_cmd) is not None)
     )
@@ -365,13 +376,13 @@ def _build_tts_launch_spec(
         return None
     cmd = [python_cmd, "-u", str(api_script), "-a", host, "-p", str(port)]
     cfg_dir: tempfile.TemporaryDirectory | None = None
-    if config.GPT_SOVITS_CONFIG and Path(config.GPT_SOVITS_CONFIG).is_file():
+    if config_path and Path(config_path).is_file():
         # GPT-SoVITS writes the active weights back to its config on each switch.
         cfg_dir = tempfile.TemporaryDirectory(prefix="stagetts_tts_")
         runtime_config = Path(cfg_dir.name) / "tts.yaml"
-        shutil.copyfile(config.GPT_SOVITS_CONFIG, runtime_config)
+        shutil.copyfile(config_path, runtime_config)
         cmd.extend(["-c", str(runtime_config)])
-    return cmd, config.GPT_SOVITS_ROOT, cfg_dir
+    return cmd, root, cfg_dir
 
 
 def ensure_tts_running(engine: str | None = None) -> None:
@@ -380,6 +391,10 @@ def ensure_tts_running(engine: str | None = None) -> None:
 
     selected = engine or _active_tts_engine_id()
     target_url = _tts_url_for_engine(selected)
+    if selected == "gpt_sovits_v5" and (
+        not target_url or target_url in {config.TTS_API_URL, config.COSYVOICE3_API_URL}
+    ):
+        raise RuntimeError("GPT-SoVITS V5 需要独立的 GPT_SOVITS_V5_API_URL")
 
     with _tts_proc_lock:
         switching_managed = (
@@ -399,12 +414,12 @@ def ensure_tts_running(engine: str | None = None) -> None:
 
     parsed = urlparse(target_url)
     host = parsed.hostname or "127.0.0.1"
-    port = parsed.port or (9881 if selected == "cosyvoice3" else 9880)
+    port = parsed.port or {"cosyvoice3": 9881, "gpt_sovits_v5": 9882}.get(selected, 9880)
     spec = _build_tts_launch_spec(selected, host, port)
     if spec is None:
         return
     cmd, cwd_path, cfg_dir = spec
-    label = "CosyVoice 3" if selected == "cosyvoice3" else "GPT-SoVITS"
+    label = {"cosyvoice3": "CosyVoice 3", "gpt_sovits_v5": "GPT-SoVITS V5"}.get(selected, "GPT-SoVITS")
 
     with _tts_proc_lock:
         if _probe_tts_ready(timeout=1.0, api_url=target_url):

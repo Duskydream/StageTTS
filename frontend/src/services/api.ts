@@ -126,7 +126,7 @@ export function applyInferenceBaseModel(
   );
 }
 
-export type TtsEngineId = "gpt_sovits" | "cosyvoice3";
+export type TtsEngineId = "gpt_sovits" | "gpt_sovits_v5" | "cosyvoice3";
 
 export interface TtsEngineOption {
   id: TtsEngineId;

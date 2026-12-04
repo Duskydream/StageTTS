@@ -120,7 +120,7 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
         self.assertEqual(Path(cmd[2]).name, "cosyvoice3_server.py")
         self.assertIn("9881", cmd)
 
-    def test_cosyvoice3_routing_skips_gsv_weight_switch(self) -> None:
+    def _synthesis_fixture(self) -> tuple[ProjectScript, bytes]:
         ref_wav = config.WORKSPACE_DIR / "cv_proj" / "references" / "ref.wav"
         wav_bytes = _write_pcm_wav(ref_wav, seconds=0.8, sr=24000)
 
@@ -155,6 +155,10 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
             ],
         )
 
+        return script, wav_bytes
+
+    def test_cosyvoice3_routing_skips_gsv_weight_switch(self) -> None:
+        script, wav_bytes = self._synthesis_fixture()
         mock_resp = MagicMock(status_code=200, content=wav_bytes)
         fake_client = MagicMock()
         fake_client.__enter__.return_value = fake_client
@@ -175,6 +179,75 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
         self.assertEqual(script.segments[0].status, "ready")
         out_file = config.WORKSPACE_DIR / "cv_proj" / "tts" / "seg_0000.wav"
         self.assertTrue(out_file.is_file())
+
+
+    def test_v5_requires_its_own_runtime_and_launches_with_v5_config(self) -> None:
+        def option():
+            body = self.client.get("/api/settings/tts").json()
+            return next(engine for engine in body["engines"] if engine["id"] == "gpt_sovits_v5")
+
+        root = self.root / "v5"
+        root.mkdir()
+        (root / "api_v2.py").touch()
+        python = root / "python"
+        python.touch()
+        v5_config = root / "v5.yaml"
+        v5_config.write_text(
+            "custom:\n  version: v5dev\n  t2s_weights_path: s1.ckpt\n  vits_weights_path: s2.pth\n",
+            encoding="utf-8",
+        )
+        (root / "s1.ckpt").touch()
+        with (
+            patch.object(config, "GPT_SOVITS_V5_ROOT", root),
+            patch.object(config, "GPT_SOVITS_V5_PYTHON", str(python)),
+            patch.object(config, "GPT_SOVITS_V5_CONFIG", str(v5_config)),
+            patch.object(config, "GPT_SOVITS_V5_API_URL", ""),
+            patch.object(tts_settings, "ensure_tts_stopped") as stop,
+        ):
+            self.assertFalse(option()["available"])
+            self.assertEqual(self.client.put("/api/settings/tts", json={"engine": "gpt_sovits_v5"}).status_code, 400)
+            (root / "s2.pth").touch()
+            self.assertTrue(option()["available"])
+            self.assertEqual(self.client.put("/api/settings/tts", json={"engine": "gpt_sovits_v5"}).status_code, 200)
+            self.assertEqual(tts_settings.read_tts_engine(), "gpt_sovits_v5")
+            stop.assert_called_once()
+            launch = task_runner._build_tts_launch_spec("gpt_sovits_v5", "127.0.0.1", 9882)
+            assert launch is not None
+            cmd, cwd, cfg_dir = launch
+            assert cfg_dir is not None
+            self.addCleanup(cfg_dir.cleanup)
+            self.assertEqual(cwd, root)
+            self.assertEqual(cmd[0], str(python))
+            self.assertEqual(Path(cmd[-1]).read_bytes(), v5_config.read_bytes())
+
+    def test_v5_routes_tts_and_only_v5_role_weights_to_its_endpoint(self) -> None:
+        script, wav_bytes = self._synthesis_fixture()
+        script.characters["S01"].sovits_v5_weights = "v5-lora.pth"
+        self.addCleanup(tts_client.reset_active_weights_cache)
+        fake_client = MagicMock()
+        fake_client.__enter__.return_value = fake_client
+        fake_client.get.return_value = MagicMock(status_code=200)
+        fake_client.post.return_value = MagicMock(status_code=200, content=wav_bytes)
+        with (
+            patch.object(config, "GPT_SOVITS_V5_API_URL", "http://127.0.0.1:9882"),
+            patch.object(config, "TTS_DEFAULT_SOVITS_WEIGHTS", "legacy-base.pth"),
+            patch.object(tts_client, "_active_tts_engine", return_value="gpt_sovits_v5"),
+            patch.object(tts_client, "ensure_tts_running") as ensure,
+            patch.object(tts_client.httpx, "Client", return_value=fake_client),
+        ):
+            synth_ids, errors = tts_client.synthesize_segments_grouped(script)
+
+        self.assertEqual((synth_ids, errors), ([0], []))
+        ensure.assert_called_once_with(engine="gpt_sovits_v5")
+        self.assertEqual(fake_client.post.call_args.args[0], "http://127.0.0.1:9882/tts")
+        self.assertEqual(
+            [(call.args[0], call.kwargs["params"]["weights_path"]) for call in fake_client.get.call_args_list],
+            [
+                ("http://127.0.0.1:9882/set_sovits_weights", "v5-lora.pth"),
+                ("http://127.0.0.1:9882/set_sovits_weights",
+                 "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/s2Gv5dev.pth"),
+            ],
+        )
 
 
 if __name__ == "__main__":

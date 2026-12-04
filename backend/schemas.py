@@ -69,6 +69,8 @@ class CharacterConfig(BaseModel):
     color: str = Field(default="#3b82f6", description="时间轴轨道色块 Hex 颜色")
     gpt_weights: Optional[str] = Field(default=None, description="GPT-SoVITS GPT 模型路径，留空走零样本兜底")
     sovits_weights: Optional[str] = Field(default=None, description="GPT-SoVITS SoVITS 模型路径，留空走零样本兜底")
+    gpt_v5_weights: Optional[str] = Field(default=None, description="GPT-SoVITS V5 GPT 权重路径")
+    sovits_v5_weights: Optional[str] = Field(default=None, description="GPT-SoVITS V5 SoVITS 权重路径")
     emotion_refs: Dict[EmotionType, EmotionRef] = Field(
         default_factory=dict,
         json_schema_extra={"default": {}},

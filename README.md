@@ -27,9 +27,10 @@
   ↓
 workspace/{project_id}/script.json（Pydantic v2 ↔ TypeScript 1:1 契约）
   ↓
-[Stage 5] 双引擎配音合成 + 时长闭环
+[Stage 5] 多引擎配音合成 + 时长闭环
           ├─ GPT-SoVITS（9880，支持 v2 / v2Pro / v2ProPlus 角色微调训练与音色预设）
           ├─ CosyVoice 3（9881，低显存 fp16 零样本 / 跨语种合成）
+          ├─ GPT-SoVITS V5（9882，可选 v5dev 推理）
           └─ 时长质检与句尾静音宽限（双向改写 + 0.45s 尾音宽限 + 0.88–1.15x 温和调速）
   ↓
 [Stage 6] 自主质检 Agent 闭环（inspect_project_quality → 拆合句 / 改词 → 重合成）
@@ -58,7 +59,7 @@ workspace/{project_id}/script.json（Pydantic v2 ↔ TypeScript 1:1 契约）
 | **四轨分离与 MOSS 解析** | 已完成 | `Banquet` 电影级四轨分离 + `MOSS` 联合识别；`moss_segmentation.py` 在静音谷点对超长段（>11.5s）智能拆分并合并过短同角色碎片（<1.25s），避免吞字或碎切。 |
 | **声学停顿与文本规范化** | 已完成 | `pause_alignment.py` 仅对长段真实长停顿做节制切分；`text_normalization.py` 自动清洗双选斜杠（如 `耳环／耳钉`）、编辑括号注释及短句多余拖尾省略号。 |
 | **双层 LLM 导演制翻译** | 已完成 | 支持独立配置 **主翻译模型（Translator）** 与 **导演模型（Director）**（设置页热更新）；含 `show_bible` 全局设定、逐句 `director_note`、联网专名核验、口语字数预算校准，以及 `CHINESE_PRONUNCIATION_GUIDE` 中文 TTS 生僻/多音字同音字规范。 |
-| **双 TTS 引擎与角色微调** | 已完成 | **GPT-SoVITS**（支持多模型版本微调训练、`tts_v2.yaml` 8GB 轻量推理与音色预设库）与 **CosyVoice 3**（低显存 fp16 零样本）自由切换；导出微调模型时通过 `cache_cleanup.py` 自动清理中间切片、日志与历史检查点。 |
+| **TTS 引擎与角色微调** | 已完成 | **GPT-SoVITS**（支持多模型版本微调训练、`tts_v2.yaml` 8GB 轻量推理与音色预设库）与 **CosyVoice 3**（低显存 fp16 零样本）可切换，也可选 [GPT-SoVITS V5](docs/gpt_sovits_v5.md)；导出微调模型时通过 `cache_cleanup.py` 自动清理中间切片、日志与历史检查点。 |
 | **时长质检与句尾安全宽限** | 已完成 | `synthesis.py` 对偏离时间槽的配音触发双向改写与 `0.88–1.15x` 温和调速；结合 `compute_tail_slack_map`（最多 `0.45s` 句尾静音安全宽限，严格不侵入下一句与全片边界），减少无意义的强行加速。 |
 | **自主质检 Agent 闭环** | 已完成 | `agent/tools.py` 与 `agent/orchestrator.py` 提供 `inspect_project_quality`、`split_segment`、`merge_segments`、`batch_update_segments` 等原子工具及 `POST /api/projects/{project_id}/agent/auto-qa` 接口，可在工作流末尾自动发现并修复超密/超短/斜杠/碰撞/WAV 异常。 |
 | **专业剪辑与虚拟演播工作台** | 已完成 | ComfyUI 风格 DAG 流程（支持「自动 Agent 质检」开关）、Premiere 风格 3 轨时间轴（拖拽平移/拉伸、**「配音选区」(`DubbingRange`)** 区间合成与跳转）、角色面板参考音管理、Live2D 实时口型/动作联动及 FFmpeg ASS 字幕烧录。 |

@@ -1476,6 +1476,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const voiceChanged =
         character.gpt_weights !== previous.gpt_weights ||
         character.sovits_weights !== previous.sovits_weights ||
+        character.gpt_v5_weights !== previous.gpt_v5_weights ||
+        character.sovits_v5_weights !== previous.sovits_v5_weights ||
         character.emotion_refs !== previous.emotion_refs;
       const fieldKeys = Object.keys(patch).sort().join(",");
       const mergeKey = `char:${speakerKey}:${fieldKeys}`;

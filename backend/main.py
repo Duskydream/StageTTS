@@ -311,9 +311,7 @@ def test_llm_settings(req: LLMSettingsTestRequest) -> LLMSettingsTestResult:
 @app.get("/api/health", response_model=HealthResponse)
 def health_check() -> Dict[str, object]:
     """服务健康检查、GPU 单任务锁状态与外部环境就绪度探测。"""
-    active_tts_url = (
-        config.COSYVOICE3_API_URL if read_tts_engine() == "cosyvoice3" else config.TTS_API_URL
-    )
+    active_tts_url = config.tts_api_url(read_tts_engine())
     return {
         "status": "ok",
         "busy": is_gpu_busy(),
@@ -878,7 +876,7 @@ def analyze_project_source(project_id: str, req: PerformanceAnalysisRequest) -> 
                 # Serialize managed GPU stages; never terminate an external TTS process.
                 if config.TTS_AUTO_MANAGE:
                     ensure_tts_stopped()
-                tts_host = urlparse(config.TTS_API_URL).hostname or "localhost"
+                tts_host = urlparse(config.tts_api_url(read_tts_engine())).hostname or "localhost"
                 try:
                     local_tts = ipaddress.ip_address(tts_host).is_loopback or ipaddress.ip_address(tts_host).is_unspecified
                 except ValueError:

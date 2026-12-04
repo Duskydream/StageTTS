@@ -57,6 +57,10 @@ class _StageTTSSettingsFields(BaseModel):
     gpt_sovits_root_raw: str = Field(default="", alias="GPT_SOVITS_ROOT")
     gpt_sovits_python_raw: str = Field(default="", alias="GPT_SOVITS_PYTHON")
     gpt_sovits_config_raw: str = Field(default="", alias="GPT_SOVITS_CONFIG")
+    gpt_sovits_v5_root_raw: str = Field(default="", alias="GPT_SOVITS_V5_ROOT")
+    gpt_sovits_v5_python_raw: str = Field(default="", alias="GPT_SOVITS_V5_PYTHON")
+    gpt_sovits_v5_config_raw: str = Field(default="", alias="GPT_SOVITS_V5_CONFIG")
+    gpt_sovits_v5_api_url: str = Field(default="", alias="GPT_SOVITS_V5_API_URL")
     tts_auto_manage: bool = Field(default=True, alias="TTS_AUTO_MANAGE")
     tts_startup_timeout_sec: float = Field(default=90.0, alias="TTS_STARTUP_TIMEOUT_SEC")
 
@@ -204,6 +208,9 @@ GPT_SOVITS_CONFIG: str = (
     settings.gpt_sovits_config_raw.strip()
     or (str(BACKEND_DIR / "tts_v2.yaml") if (BACKEND_DIR / "tts_v2.yaml").is_file() else "")
 )
+GPT_SOVITS_V5_ROOT = _resolve_optional_dir_path(settings.gpt_sovits_v5_root_raw)
+GPT_SOVITS_V5_PYTHON = _resolve_gpt_sovits_python(settings.gpt_sovits_v5_python_raw, GPT_SOVITS_V5_ROOT)
+GPT_SOVITS_V5_CONFIG = str(_resolve_optional_path(settings.gpt_sovits_v5_config_raw) or BACKEND_DIR / "tts_v5.yaml")
 TTS_AUTO_MANAGE: bool = settings.tts_auto_manage
 TTS_STARTUP_TIMEOUT_SEC: float = settings.tts_startup_timeout_sec
 
@@ -240,6 +247,7 @@ EMOTION_DEVICE: str = settings.emotion_device.strip() or "cuda:0"
 ANALYSIS_ENABLE_F0: bool = settings.analysis_enable_f0
 TRANSLATION_CHUNK_SIZE: int = 25
 TTS_API_URL: str = settings.tts_api_url.rstrip("/")
+GPT_SOVITS_V5_API_URL = settings.gpt_sovits_v5_api_url.strip().rstrip("/")
 TTS_DEFAULT_GPT_WEIGHTS: str = settings.tts_default_gpt_weights.strip()
 TTS_DEFAULT_SOVITS_WEIGHTS: str = settings.tts_default_sovits_weights.strip()
 COSYVOICE3_ROOT: Optional[Path] = _resolve_optional_dir_path(settings.cosyvoice3_root_raw)
@@ -327,16 +335,35 @@ def resolve_media_path(url_or_path: str) -> Path:
     return (ROOT_DIR / candidate).resolve()
 
 
-def resolve_weights_path(weights_path: str) -> str:
-    """解析 GPT/SoVITS 权重路径：配置了 GPT_SOVITS_ROOT 且相对路径存在时转绝对路径，否则原样透传。"""
+def is_gpt_sovits_engine(engine: str) -> bool:
+    return engine in {"gpt_sovits", "gpt_sovits_v5"}
+
+
+def tts_api_url(engine: str) -> str:
+    if engine == "gpt_sovits_v5":
+        return GPT_SOVITS_V5_API_URL or ("http://127.0.0.1:9882" if TTS_AUTO_MANAGE else "")
+    if engine == "cosyvoice3":
+        return COSYVOICE3_API_URL
+    return TTS_API_URL
+
+
+def gpt_sovits_runtime(engine: str) -> tuple[Path | None, str, str]:
+    if engine == "gpt_sovits_v5":
+        return GPT_SOVITS_V5_ROOT, GPT_SOVITS_V5_PYTHON, GPT_SOVITS_V5_CONFIG
+    return GPT_SOVITS_ROOT, GPT_SOVITS_PYTHON, GPT_SOVITS_CONFIG
+
+
+def resolve_weights_path(weights_path: str, *, engine: str = "gpt_sovits") -> str:
+    """Resolve a relative weight path against the selected inference installation."""
     raw = (weights_path or "").strip()
     if not raw:
         return raw
     p = Path(raw)
     if p.is_absolute():
         return str(p)
-    if GPT_SOVITS_ROOT is not None:
-        candidate = (GPT_SOVITS_ROOT / p).resolve()
+    root, _, _ = gpt_sovits_runtime(engine)
+    if root is not None:
+        candidate = (root / p).resolve()
         if candidate.exists():
             return str(candidate)
     return raw

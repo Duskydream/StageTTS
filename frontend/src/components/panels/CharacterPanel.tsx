@@ -670,18 +670,32 @@ function SpeakerEditor({
           <summary className="cursor-pointer select-none hover:text-primary">自定义权重</summary>
           <div className="mt-1.5 space-y-1.5">
             <input
-              aria-label="GPT 权重路径"
-              placeholder="GPT .ckpt"
+              aria-label="GPT-SoVITS 原版 GPT 权重路径"
+              placeholder="原版 GPT .ckpt"
               className={field}
               value={character.gpt_weights ?? ""}
               onChange={(e) => updateCharacter(speaker, { gpt_weights: e.target.value || null })}
             />
             <input
-              aria-label="SoVITS 权重路径"
-              placeholder="SoVITS .pth"
+              aria-label="GPT-SoVITS 原版 SoVITS 权重路径"
+              placeholder="原版 SoVITS .pth"
               className={field}
               value={character.sovits_weights ?? ""}
               onChange={(e) => updateCharacter(speaker, { sovits_weights: e.target.value || null })}
+            />
+            <input
+              aria-label="GPT-SoVITS V5 GPT 权重路径"
+              placeholder="V5 GPT .ckpt"
+              className={field}
+              value={character.gpt_v5_weights ?? ""}
+              onChange={(e) => updateCharacter(speaker, { gpt_v5_weights: e.target.value || null })}
+            />
+            <input
+              aria-label="GPT-SoVITS V5 SoVITS 权重路径"
+              placeholder="V5 SoVITS .pth"
+              className={field}
+              value={character.sovits_v5_weights ?? ""}
+              onChange={(e) => updateCharacter(speaker, { sovits_v5_weights: e.target.value || null })}
             />
           </div>
         </details>
