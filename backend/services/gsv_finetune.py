@@ -23,6 +23,7 @@ from backend import config
 from backend.agent.tools import load_project_script, project_task_guard, save_project_script
 from backend.schemas import ProjectScript, Segment, VoicePresetCreateRequest
 from backend.services.cache_cleanup import cleanup_finetune_artifacts
+from backend.services.speech_loudness import training_loudness_reason
 from backend.services.emotion_routing import _non_overlapping_ids, build_character_emotion_refs
 from backend.services.references import _trimmed_transcript, _verified_word_offsets
 from backend.services.task_runner import GpuBusyError, ensure_tts_stopped, gpu_task_guard
@@ -158,11 +159,12 @@ def _resolve_gsv_python() -> str:
 def _build_training_slices(seg: Segment, vocals_path: Path) -> list[TrainingSlice]:
     """Keep 1.0-20.0s clips directly and split >20s monologues at verified boundaries or pauses."""
     text = re.sub(r"[\r\n|]+", " ", seg.orig_text).strip()
-    dur = seg.end - seg.start
+    start, end = (seg.speech_cue.speech_start, seg.speech_cue.speech_end) if seg.speech_cue else (seg.start, seg.end)
+    dur = end - start
     if not text or dur < MIN_CLIP_SECONDS:
         return []
     if dur <= MAX_CLIP_SECONDS:
-        return [TrainingSlice(f"seg_{seg.id:04d}", seg.start, seg.end, text, seg.speaker_needs_review)]
+        return [TrainingSlice(f"seg_{seg.id:04d}", start, end, text, seg.speaker_needs_review)]
 
     # Strategy A: use verified word-level timestamps when available.
     if _verified_word_offsets(seg) is not None and len(seg.words) >= 2:
@@ -262,6 +264,23 @@ def _build_training_slices(seg: Segment, vocals_path: Path) -> list[TrainingSlic
     return slices if len(slices) >= 2 else []
 
 
+def _final_training_slices(script: ProjectScript, speaker: str) -> list[TrainingSlice]:
+    """Use every eligible timestamped utterance, without resplitting or ranking."""
+    slices = []
+    for line in sorted(script.segments, key=lambda item: (item.start, item.id)):
+        cue = line.speech_cue
+        text = re.sub(r"[\r\n|]+", " ", line.orig_text).strip()
+        if (
+            line.speaker == speaker and text
+            and cue is not None and not line.training_excluded and line.overlap_status == "clear"
+            and training_loudness_reason(cue.rms_dbfs) is None
+        ):
+            slices.append(TrainingSlice(
+                f"seg_{line.id:04d}", cue.speech_start, cue.speech_end, text, line.speaker_needs_review,
+            ))
+    return slices
+
+
 def validate_finetune_request(
     script: ProjectScript,
     speaker: str,
@@ -299,31 +318,38 @@ def validate_finetune_request(
     if missing:
         raise ValueError(f"微调底模 {recipe.base_model} 缺少必要模型文件：{', '.join(missing)}")
 
-    clean_ids = _non_overlapping_ids(script.segments)
-    clean_speaker_segs = [
-        seg
-        for seg in sorted(script.segments, key=lambda item: (item.start, item.id))
-        if (
-            seg.speaker == speaker
-            and not seg.keep_original
-            and seg.orig_text.strip()
-            and seg.id in clean_ids
-            and (seg.end - seg.start) >= MIN_CLIP_SECONDS
-        )
-    ]
-
-    if not req.allow_unreviewed:
-        selected_segs = [seg for seg in clean_speaker_segs if not seg.speaker_needs_review]
-        if not selected_segs and clean_speaker_segs:
-            raise ValueError(
-                "该角色尚无已人工确认的干净台词片段。请先在下方『说话人校对』确认台词归属，或勾选允许使用未校对片段后再开始微调。"
-            )
+    if script.parse_backend == "whisperx_diarizen":
+        eligible = _final_training_slices(script, speaker)
     else:
-        selected_segs = clean_speaker_segs
+        clean_ids = _non_overlapping_ids(script.segments)
+        clean_speaker_segs = [
+            seg
+            for seg in sorted(script.segments, key=lambda item: (item.start, item.id))
+            if (
+                seg.speaker == speaker
+                and seg.orig_text.strip()
+                and seg.id in clean_ids
+                and not seg.training_excluded
+                and (seg.speech_cue is None or (
+                    seg.overlap_status == "clear" and training_loudness_reason(seg.speech_cue.rms_dbfs) is None
+                ))
+                and (seg.end - seg.start) >= MIN_CLIP_SECONDS
+            )
+        ]
 
-    eligible: list[TrainingSlice] = []
-    for seg in selected_segs:
-        eligible.extend(_build_training_slices(seg, vocals_path))
+        if not req.allow_unreviewed:
+            selected_segs = [seg for seg in clean_speaker_segs
+                             if seg.speech_cue is not None or not seg.speaker_needs_review]
+            if not selected_segs and clean_speaker_segs:
+                raise ValueError(
+                    "该角色尚无已人工确认的干净台词片段。请先在下方『说话人校对』确认台词归属，或勾选允许使用未校对片段后再开始微调。"
+                )
+        else:
+            selected_segs = clean_speaker_segs
+
+        eligible: list[TrainingSlice] = []
+        for seg in selected_segs:
+            eligible.extend(_build_training_slices(seg, vocals_path))
 
     total_seconds = round(sum(sl.end - sl.start for sl in eligible), 1)
     if len(eligible) < MIN_CLIPS or total_seconds < MIN_TOTAL_SECONDS:
@@ -352,7 +378,7 @@ def validate_finetune_request(
         )
     elif total_seconds < LOW_DATA_WARNING_SECONDS:
         warnings.append("当前有效干声不足 60 秒，建议结合多参考音融合增强音色稳定度")
-    if req.allow_unreviewed and any(sl.speaker_needs_review for sl in eligible):
+    if any(sl.speaker_needs_review for sl in eligible):
         warnings.append("已包含未逐句人工校对的识别片段，若存在串角将写入微调权重")
 
     return ValidatedFinetunePlan(

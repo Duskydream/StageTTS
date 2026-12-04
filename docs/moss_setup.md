@@ -2,7 +2,7 @@
 
 > Current update: application input limit is now 5400 seconds (90 minutes), output token budget 65536, processor context 131072. Earlier 60-second restrictions below are historical validation scope, not the current cap. Long-audio memory, speed and quality are unverified on 8GB hardware.
 
-This document supersedes the earlier draft below it titled “MOSS selected as the new main parser; installation/inference pending.” MOSS is the production parser. WhisperX/pyannote remain isolated legacy/experimental code and are not automatic fallbacks.
+This document supersedes the earlier draft below it titled “MOSS selected as the new main parser; installation/inference pending.” MOSS remains the default for new projects on MOSS-only deployments. Configuring `ENV_FINAL_PARSE_PYTHON` selects the independent WhisperX / SaT / DiariZen route for new video projects. The parse API can select either route explicitly.
 
 ## Pinned model and runtime
 
@@ -35,7 +35,6 @@ Set `backend/.env` to the paths on the actual machine:
 
 ```dotenv
 ENV_PARSE_PYTHON=F:/Download/StageTTS/env_moss/python.exe
-PARSE_BACKEND=moss
 MOSS_MODEL_PATH=F:/Download/StageTTS/diarization_models/moss-transcribe-diarize
 MOSS_REVISION=10304d926740cf5a5cee05a268086e3265197910
 MOSS_TORCH_VERSION=2.8.0+cu128

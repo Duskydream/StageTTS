@@ -77,6 +77,21 @@ def prepare_tts_text(text: str, lang: str, glossary: dict[str, str] | None = Non
     return value
 
 
+def prepare_final_tts_text(text: str, lang: str, glossary: dict[str, str] | None = None) -> str:
+    """Create a TTS-facing spoken-form copy without mutating reviewed subtitles."""
+    value = unicodedata.normalize("NFKC", text or "")
+    value = "".join(ch for ch in value if ch.isprintable() or ch.isspace())
+    value = re.sub(r"\s+", " ", value).strip()
+    for source, target in (glossary or {}).items():
+        if source and source.casefold() in value.casefold():
+            value = re.sub(re.escape(source), target or source, value, flags=re.IGNORECASE)
+    if normalize_tts_lang(lang) == "zh":
+        value = re.sub(r"(?<=[\u4e00-\u9fff])([A-Za-z0-9]+)", r" \1", value)
+        value = re.sub(r"([A-Za-z0-9]+)(?=[\u4e00-\u9fff])", r"\1 ", value)
+    return value
+
+
+
 def deterministic_seed(*parts: object) -> int:
     digest = hashlib.sha1("|".join(str(part) for part in parts).encode("utf-8")).digest()
     return int.from_bytes(digest[:8], "big") % (2**31 - 1)

@@ -254,21 +254,18 @@ class MossWorkerTest(unittest.TestCase):
                  patch.object(parse_worker, "_preflight_moss"), \
                  patch.object(parse_worker, "_extract_wav_and_probe", side_effect=extract), \
                  patch.object(parse_worker, "_stage_banquet") as banquet, \
-                 patch.object(parse_worker, "_stage_whisperx_asr_align") as legacy:
+                 patch.object(parse_worker, "_stage_moss_transcribe") as transcribe:
                 with self.assertRaisesRegex(RuntimeError, "budget exceeded"):
                     parse_worker.run_pipeline(args)
             banquet.assert_not_called()
-            legacy.assert_not_called()
+            transcribe.assert_not_called()
             self.assertEqual(script.read_text(encoding="utf-8"), "previous script sentinel")
             self.assertEqual(list(output.glob("cinematic-*")), [])
 
-    def test_main_moss_missing_configuration_never_calls_legacy(self):
-        with patch.object(parse_worker.config, "MOSS_MODEL_PATH", None), \
-             patch.object(parse_worker, "_stage_whisperx_asr_align") as legacy:
+    def test_main_moss_missing_configuration(self):
+        with patch.object(parse_worker.config, "MOSS_MODEL_PATH", None):
             with self.assertRaisesRegex(RuntimeError, "not configured"):
                 parse_worker._stage_moss_transcribe(Path("unused.wav"), "cuda")
-            legacy.assert_not_called()
-
     def test_ninety_minute_budget_accepts_long_audio_and_larger_output(self):
         with tempfile.TemporaryDirectory() as directory:
             request = self.fixture(Path(directory))

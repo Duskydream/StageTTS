@@ -1,23 +1,19 @@
 """Mock-only M1 parse snapshot regression tests; no model or user project loads."""
 import copy
 import json
-import sys
 import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from backend.schemas import ProjectScript
-from workers import parse_worker
+from workers import parse_final_worker as parse_worker
 
 
 class ParseEvidenceTest(unittest.TestCase):
     def setUp(self):
-        patch.object(parse_worker, "_enable_pyannote_torch_load_compat").start()
         patch.object(parse_worker, "_release_cuda_memory").start()
-        patch.object(parse_worker.config, "is_hf_token_configured", return_value=True).start()
         self.addCleanup(patch.stopall)
 
     def test_snapshot_precedes_mutating_word_assignment_and_preserves_overlap(self):
@@ -26,18 +22,13 @@ class ParseEvidenceTest(unittest.TestCase):
             {"word": "there.", "start": 1, "end": 2}]}]}
         original = copy.deepcopy(raw)
         rows = [{"start": 0, "end": 2, "speaker": "A"}, {"start": 0.5, "end": 1.5, "speaker": "B"}]
-        dataframe = SimpleNamespace(to_dict=lambda orient: copy.deepcopy(rows))
-        module = ModuleType("whisperx.diarize")
-        module.DiarizationPipeline = MagicMock(return_value=MagicMock(return_value=dataframe))
-        def mutate(df, result, **kwargs):
-            result["segments"][0]["speaker"] = "A"
-            for word in result["segments"][0]["words"]:
-                word["speaker"] = "A"
-            return result
-        module.assign_word_speakers = mutate
         context = {}
-        with patch.dict(sys.modules, {"whisperx.diarize": module}):
-            segments = parse_worker._stage_diarize(None, raw, "cpu", False, context)
+        result = {"diarization_spans": rows, "dialogue_assignments": [{"id": 0, "speaker": "A"}],
+                  "model_revision": "fixture", "source_audio_sha256": "fixture"}
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch("workers.speaker_pipeline.run_speaker_job", return_value=result):
+            audio = Path(temporary) / "dialogue.wav"
+            segments = parse_worker._stage_diarize(audio, raw, "cpu", False, context)
         self.assertEqual(raw, original)
         self.assertEqual(context["raw_segments"], original["segments"])
         self.assertEqual(context["diarization_spans"], rows)
@@ -94,72 +85,62 @@ class ParseEvidenceTest(unittest.TestCase):
             self.assertEqual(script.segments[0].speaker, "UNKNOWN")
             self.assertEqual(script.segments[0].speaker_fallback_reason, "diarization_skipped")
 
-    def test_sequential_activity_is_not_overlap_and_duplicate_same_speaker_is_not_overlap(self):
-        segment = {"start": 0, "end": 2, "speaker_needs_review": False}
-        rows = [{"start": 0, "end": 1, "speaker": "A"}, {"start": 1, "end": 2, "speaker": "B"}]
-        parse_worker._mark_overlapping_activity([segment], rows)
-        self.assertFalse(segment["speaker_needs_review"])
-        parse_worker._mark_overlapping_activity([segment], [{"start": 0, "end": 2, "speaker": "A"}] * 2)
-        self.assertFalse(segment["speaker_needs_review"])
-
-    def test_detected_language_reaches_success_and_fallback_normalization(self):
-        raw = {"segments": [{"start": 0, "end": 1, "text": "待って。",
-                             "words": [{"word": "待って。", "start": 0, "end": 1}]}]}
-        real_normalize = parse_worker.normalize_segments
-        with patch.object(parse_worker, "normalize_segments", wraps=real_normalize) as normalize:
-            parse_worker._stage_diarize(None, raw, "cpu", True, {}, language="ja")
-            self.assertEqual(normalize.call_args.kwargs["language"], "ja")
-        dataframe = SimpleNamespace(to_dict=lambda orient: [{"start": 0, "end": 1, "speaker": "A"}])
-        module = ModuleType("whisperx.diarize")
-        module.DiarizationPipeline = MagicMock(return_value=MagicMock(return_value=dataframe))
-        assigned = copy.deepcopy(raw)
-        assigned["segments"][0]["speaker"] = "A"
-        assigned["segments"][0]["words"][0]["speaker"] = "A"
-        module.assign_word_speakers = MagicMock(return_value=assigned)
-        with patch.dict(sys.modules, {"whisperx.diarize": module}), \
-             patch.object(parse_worker, "normalize_segments", wraps=real_normalize) as normalize:
-            parse_worker._stage_diarize(None, raw, "cpu", False, {}, language="ja")
-            self.assertEqual(normalize.call_args.kwargs["language"], "ja")
-
-    def test_production_pipeline_passes_detected_language_and_snapshot_context(self):
+    def test_production_pipeline_passes_prepared_segments_and_snapshot_context(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.wav"
             source.touch()
             output = root / "output"
             args = Namespace(project_id="mock-pipeline", input=source, output_dir=output,
-                             device="cpu", skip_diarization=False, parse_backend="legacy")
-            with patch.object(parse_worker, "_resolve_device", return_value="cpu"), \
+                             device="cpu", skip_diarization=False)
+            output.mkdir()
+            (output / "script.json").write_text(json.dumps({"project_id": "mock-pipeline", "media": {"duration": 1},
+                                                               "model_parameters": {
+                "banquet_hop_seconds": 0.5, "asr_vad_threshold": 0.62,
+                "asr_recheck_vad_threshold": 0.84, "diarizen_fb": 0.41,
+            }}))
+            with patch("workers.speaker_pipeline.run_speaker_job", return_value={}), \
+                 patch.object(parse_worker, "_resolve_device", return_value="cpu"), \
                  patch.object(parse_worker, "_extract_wav_and_probe", return_value=1), \
-                 patch.object(parse_worker, "_stage_banquet"), \
-                 patch.object(parse_worker, "_finish_four_stems", return_value=(source, None, None)), \
-                 patch.object(parse_worker, "_stage_whisperx_asr_align", return_value=(None, {"segments": []}, "ja")), \
+                 patch.object(parse_worker, "_stage_banquet") as banquet, \
+                 patch.object(parse_worker, "_finish_four_stems", side_effect=lambda folder, pid: (folder / "dialogue.wav", folder / "bgm.wav", None)), \
+                 patch.object(parse_worker, "_stage_whisperx_asr_align", return_value=(None, {"segments": []}, "ja")) as asr, \
                  patch.object(parse_worker, "_stage_diarize", return_value=[]) as diarize, \
                  patch.object(parse_worker, "_build_and_save_script", return_value=output / "script.json") as save, \
                  patch.object(parse_worker, "_cleanup_stale_cinematic_dirs"):
                 parse_worker.run_pipeline(args)
-            self.assertEqual(diarize.call_args.kwargs["language"], "ja")
+            self.assertEqual(diarize.call_args.kwargs["prepared_segments"], [])
+            self.assertEqual(banquet.call_args.kwargs["hop_seconds"], 0.5)
+            self.assertEqual(asr.call_args.kwargs["vad_threshold"], 0.62)
+            self.assertEqual(asr.call_args.kwargs["recheck_threshold"], 0.84)
+            self.assertEqual(diarize.call_args.kwargs["clustering_parameters"], {"Fb": 0.41})
+            self.assertEqual(save.call_args.kwargs["detected_lang"], "ja")
             self.assertIs(diarize.call_args.kwargs["evidence_context"], save.call_args.kwargs["evidence_context"])
 
-    def test_retries_assign_fresh_copy_not_mutated_previous_attempt(self):
-        raw = {"segments": [{"start": 0, "end": 1, "text": "Wait.",
-                             "words": [{"word": "Wait.", "start": 0, "end": 1}]}]}
-        dataframe = SimpleNamespace(to_dict=lambda orient: [{"start": 0, "end": 1, "speaker": "A"}])
-        module = ModuleType("whisperx.diarize")
-        module.DiarizationPipeline = MagicMock(return_value=MagicMock(return_value=dataframe))
-        seen = []
-        def assign(df, value, **kwargs):
-            seen.append(copy.deepcopy(value))
-            value["segments"][0]["speaker"] = "A"
-            value["segments"][0]["words"][0]["speaker"] = "A"
-            if len(seen) == 1:
-                raise RuntimeError("after partial mutation")
-            return value
-        module.assign_word_speakers = assign
-        with patch.dict(sys.modules, {"whisperx.diarize": module}):
-            result = parse_worker._stage_diarize(None, raw, "cuda", False, {})
-        self.assertEqual(seen, [raw, raw])
-        self.assertEqual(result[0]["speaker"], "A")
+    def test_same_source_reparse_preserves_only_unambiguous_human_assignments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input.wav"
+            source.write_bytes(b"fixture")
+            args = Namespace(project_id="review", input=source, output_dir=root,
+                             mode="video_dubbing", target_lang="zh", skip_llm=True)
+            row = {"id": 0, "start": 0.2, "end": 1.5, "orig_text": "Hello.", "speaker": "A"}
+            path = parse_worker._build_and_save_script(args, 4, source, None, [dict(row)], "en",
+                                                      evidence_context={})
+            saved = ProjectScript.model_validate_json(path.read_text())
+            saved.segments[0].speaker_reviewed_by_user = True
+            path.write_text(saved.model_dump_json())
+            changed = {**row, "speaker": "B", "id": 4, "start": 0.26, "end": 1.56}
+            repeated = {**row, "speaker": "B", "id": 6, "start": 2, "end": 3}
+            parse_worker._build_and_save_script(args, 4, source, None, [changed, repeated], "en",
+                                             evidence_context={})
+            parsed = ProjectScript.model_validate_json(path.read_text())
+            first, second = parsed.segments
+            self.assertEqual(first.id, 4)
+            self.assertEqual(first.speaker, "A")
+            self.assertTrue(first.speaker_reviewed_by_user)
+            self.assertEqual(second.speaker, "B")
+            self.assertIsNone(second.speaker_reviewed_by_user)
 
 
 if __name__ == "__main__":

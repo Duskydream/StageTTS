@@ -84,6 +84,7 @@ def verify_project_speakers(
     embed_runner=None,
 ) -> SpeakerVerifyResponse:
     script = load_project_script(project_id)
+    mark_review = mark_review and script.parse_backend != "whisperx_diarizen"
     response = SpeakerVerifyResponse(project_id=project_id, status="ok")
     vocals: Path | None = None
     if script.media.vocals_wav:

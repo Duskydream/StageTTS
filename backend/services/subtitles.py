@@ -126,8 +126,12 @@ def generate_ass_subtitles(
         if not escaped_primary:
             continue
 
-        start_sec = max(0.0, float(seg.start))
-        end_sec = max(start_sec + 0.05, float(seg.end))
+        start_sec = max(0.0, float(seg.dub_start))
+        if seg.speech_cue is not None:
+            audio_end = start_sec + (seg.actual_duration or 0.0)
+            end_sec = max(start_sec + 0.05, seg.speech_cue.speech_end, min(seg.dub_end, audio_end))
+        else:
+            end_sec = max(start_sec + 0.05, float(seg.end))
         if is_ranged:
             if end_sec <= clip_start + 0.01:
                 continue

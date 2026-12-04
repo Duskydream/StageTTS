@@ -39,6 +39,8 @@ from backend.services.media_mixer import (
 )
 from backend.services.pause_alignment import assemble_island_wavs, plan_segment_pause_synthesis
 from backend.services.references import automatic_reference, reference_unavailable_reason
+from backend.services.speech_loudness import match_wav_to_source_rms
+from backend.services.text_normalization import prepare_final_tts_text
 from backend.services.task_runner import ensure_tts_running, gpu_task_guard
 from backend.services.text_normalization import (
     deterministic_seed,
@@ -173,6 +175,34 @@ def _pick_reference(
 def _resolve_ref_for_segment(
     script: ProjectScript, character: CharacterConfig | None, segment: Segment,
 ) -> tuple[EmotionRef, Path] | None:
+    if script.parse_backend == "whisperx_diarizen":
+        references = character.emotion_refs if character else {}
+        candidates = [references.get("neutral")]
+        for ref in candidates:
+            if ref is not None:
+                try:
+                    path = config.resolve_media_path(ref.wav)
+                    if _is_valid_reference(ref, path, min_sec=3.0, max_sec=10.0):
+                        return ref, path
+                except (ValueError, OSError):
+                    pass
+
+        preview = automatic_reference(script, segment.speaker)
+        candidates = [preview, *(references.get(key) for key in sorted(references) if key != "neutral")]
+        for ref in candidates:
+            if ref is None:
+                continue
+            try:
+                path = config.resolve_media_path(ref.wav)
+                if _is_valid_reference(ref, path, min_sec=3.0, max_sec=10.0):
+                    fixed = EmotionRef(wav=ref.wav, text=ref.text, lang=ref.lang)
+                    if character is not None:
+                        character.emotion_refs["neutral"] = fixed
+                    return fixed, path
+            except (ValueError, OSError):
+                continue
+        return None
+
     return (
         _pick_reference(script, character, segment, min_sec=3.0, max_sec=10.0)
         or _pick_reference(script, character, segment, min_sec=0.5, max_sec=None)
@@ -670,25 +700,29 @@ def _synthesize_single_line(
     engine: str = "gpt_sovits",
     aux_ref_paths: list[Path] | None = None,
     target_dbfs: float = _DEFAULT_SYNTH_TARGET_DBFS,
+    final_sampling: dict[str, int | float] | None = None,
 ) -> None:
     text_lang = normalize_tts_lang(seg.target_lang)
     prompt_lang = normalize_tts_lang(ref.lang)
     base_url = (api_url or _tts_base_url(engine)).rstrip("/")
     label = "CosyVoice 3" if engine == "cosyvoice3" else "GPT-SoVITS"
     sampling = dict(_EMOTION_SAMPLING.get(seg.emotion, _EMOTION_SAMPLING["neutral"]))
-    prepared_text = prepare_tts_text(seg.target_text, text_lang, glossary)
+    prepare_text = prepare_final_tts_text if final_sampling is not None and engine == "gpt_sovits" else prepare_tts_text
+    prepared_text = prepare_text(seg.target_text, text_lang, glossary)
     text_units = _spoken_unit_count(prepared_text, text_lang)
     if text_units <= _SHORT_UTTERANCE_UNITS and engine == "gpt_sovits":
         # Tame sampling variance on ultra-short utterances so onset/ending energy stays steady.
         sampling["top_k"] = min(int(sampling["top_k"]), 12)
         sampling["top_p"] = min(float(sampling["top_p"]), 0.85)
         sampling["temperature"] = min(float(sampling["temperature"]), 0.78)
+    if final_sampling is not None and engine == "gpt_sovits":
+        sampling = final_sampling
     base_seed = deterministic_seed(seg.id, seg.target_text, ref.text, ref_path.name)
     base_payload = {
         "text": prepared_text,
         "text_lang": text_lang,
         "ref_audio_path": str(ref_path),
-        "prompt_text": prepare_tts_text(ref.text, prompt_lang),
+        "prompt_text": prepare_text(ref.text, prompt_lang),
         "prompt_lang": prompt_lang,
         "speed_factor": 1.0,
         "media_type": "wav",
@@ -713,6 +747,17 @@ def _synthesize_single_line(
         }.get(seg.emotion)
         if instruct:
             base_payload["instruct_text"] = instruct
+
+    if final_sampling is not None and engine == "gpt_sovits":
+        try:
+            response = client.post(f"{base_url}/tts", json={**base_payload, "seed": base_seed},
+                                   timeout=config.TTS_TIMEOUT_SEC)
+        except httpx.HTTPError as exc:
+            raise TTSServiceUnavailableError(f"无法连接 {label} 服务 ({base_url})：{exc}") from exc
+        if response.status_code != 200 or not response.content:
+            raise RuntimeError(f"片段 #{seg.id} TTS 推理失败 ({response.status_code}): {response.text[:300]}")
+        out_wav.write_bytes(response.content)
+        return
 
     max_reasonable = _expected_max_speech_seconds(prepared_text, text_lang)
     best_bytes: bytes | None = None
@@ -799,6 +844,7 @@ def synthesize_segments_grouped(
 
     # Validate references before loading GPU models. Missing references are
     # actionable project errors, not failures of the inference service.
+    fixed_reference = script.parse_backend == "whisperx_diarizen"
     resolved_refs = {}
     eligible_groups = defaultdict(list)
     for speaker, segments in grouped.items():
@@ -808,7 +854,7 @@ def synthesize_segments_grouped(
                 seg.status = "error"
                 errors.append(f"片段 #{seg.id} 目标台词为空，跳过合成")
                 continue
-            key = (speaker, seg.emotion)
+            key = (speaker, "neutral" if fixed_reference else seg.emotion)
             try:
                 if key not in resolved_refs:
                     resolved_refs[key] = _resolve_ref_for_segment(script, character, seg)
@@ -833,7 +879,7 @@ def synthesize_segments_grouped(
             for ref in (script.characters[spk].emotion_refs or {}).values()
         )
     ]
-    if missing_ref_speakers:
+    if missing_ref_speakers and not fixed_reference:
         try:
             from backend.services.emotion_routing import build_character_emotion_refs
 
@@ -853,7 +899,16 @@ def synthesize_segments_grouped(
 
     engine = _active_tts_engine()
     api_url = _tts_base_url(engine)
-    accepts_extended_args = "aux_ref_paths" in inspect.signature(_synthesize_single_line).parameters
+    signature = inspect.signature(_synthesize_single_line).parameters
+    accepts_extended_args = "aux_ref_paths" in signature
+    final_gpt = fixed_reference and engine == "gpt_sovits"
+    final_options = {}
+    if final_gpt and "final_sampling" in signature:
+        parameters = script.model_parameters
+        final_options["final_sampling"] = {
+            name: value for name in ("temperature", "top_k", "top_p", "repetition_penalty")
+            if parameters is not None and (value := getattr(parameters, f"tts_{name}")) is not None
+        }
     synth_target_dbfs, _ = _measure_source_dialogue_profile(script) if accepts_extended_args else (_DEFAULT_SYNTH_TARGET_DBFS, 0.10)
     acoustics = (
         extract_segment_acoustics(script, use_ser=False, allow_gpu_ser=False)
@@ -911,10 +966,10 @@ def synthesize_segments_grouped(
 
                     out_name = f"seg_{seg.id:04d}.wav"
                     try:
-                        ref_obj, ref_path = resolved_refs[(speaker, seg.emotion)]
+                        ref_obj, ref_path = resolved_refs[(speaker, "neutral" if fixed_reference else seg.emotion)]
                         raw_wav = tmp_dir / out_name
                         aux_paths: list[Path] = []
-                        if accepts_extended_args:
+                        if accepts_extended_args and not fixed_reference:
                             aux_key = (speaker, ref_path)
                             if aux_key not in aux_cache:
                                 aux_cache[aux_key] = (
@@ -943,6 +998,7 @@ def synthesize_segments_grouped(
                                     engine=engine,
                                     aux_ref_paths=aux_paths,
                                     target_dbfs=synth_target_dbfs,
+                                    **final_options,
                                 )
                             else:
                                 _synthesize_single_line(
@@ -954,7 +1010,7 @@ def synthesize_segments_grouped(
                                     script.glossary,
                                 )
 
-                        if not accepts_extended_args:
+                        if not accepts_extended_args or fixed_reference:
                             _run_tts(seg, ref_obj, ref_path, raw_wav)
                         else:
                             planned_clauses = (
@@ -984,14 +1040,15 @@ def synthesize_segments_grouped(
                             else:
                                 _run_tts(seg, ref_obj, ref_path, raw_wav)
                         finished_wav = apply_gentle_tempo(raw_wav, seg.speed_factor, tmp_dir)
-                        compress_internal_silence(finished_wav)
+                        if not final_gpt:
+                            compress_internal_silence(finished_wav)
                         # 成品级边缘补剪与终版响度/微淡入淡出对齐。
                         try:
                             with finished_wav.open("rb") as fp:
                                 final_audio = AudioSegment.from_wav(fp)
-                            trimmed_audio = trim_audio_edges(final_audio)
+                            trimmed_audio = final_audio if final_gpt else trim_audio_edges(final_audio)
                             updated = trimmed_audio if len(trimmed_audio) < len(final_audio) - 40 else final_audio
-                            if accepts_extended_args:
+                            if accepts_extended_args and not (seg.speech_cue and seg.speech_cue.rms_dbfs is not None):
                                 updated = normalize_clip_loudness(
                                     updated,
                                     target_dbfs=synth_target_dbfs,
@@ -1008,11 +1065,11 @@ def synthesize_segments_grouped(
                         if actual_duration <= 0:
                             raise RuntimeError("合成音频没有有效时长")
                         # Auto-retry: result abnormally short — swap to neutral ref once.
-                        if _is_abnormally_short_output(seg, actual_duration):
+                        if not final_gpt and _is_abnormally_short_output(seg, actual_duration):
                             retry_ref = None
                             retry_path = None
                             neutral = (character.emotion_refs or {}).get("neutral") if character else None
-                            if neutral is not None:
+                            if neutral is not None and not fixed_reference:
                                 try:
                                     candidate = config.resolve_media_path(neutral.wav)
                                     if _is_valid_reference(neutral, candidate, min_sec=0.5, max_sec=None):
@@ -1037,6 +1094,9 @@ def synthesize_segments_grouped(
                             raise RuntimeError("改写后的配音未缩短，保留上一版")
                         if require_longer and seg.actual_duration is not None and actual_duration <= seg.actual_duration:
                             raise RuntimeError("改写后的配音未变长，保留上一版")
+                        source_rms = seg.speech_cue.rms_dbfs if seg.speech_cue else None
+                        if source_rms is not None:
+                            match_wav_to_source_rms(finished_wav, source_rms)
                         finished_wav.replace(tts_dir / out_name)
                     except TTSServiceUnavailableError:
                         seg.status = "error"
@@ -1049,6 +1109,7 @@ def synthesize_segments_grouped(
                     seg.tts_wav = f"/workspace/{script.project_id}/tts/{out_name}"
                     seg.actual_duration = actual_duration
                     seg.applied_speed_factor = seg.speed_factor
+                    seg.tts_source_rms_dbfs = source_rms
                     seg.status = "ready"
                     synthesized_ids.append(seg.id)
                     done_count += 1

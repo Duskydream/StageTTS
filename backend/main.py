@@ -13,10 +13,10 @@ import sys
 import time
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
-from typing import AsyncIterator, Dict, List
+from typing import AsyncIterator, Dict, List, Literal
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -58,6 +58,7 @@ from backend.schemas import (
     GpuStatusResponse,
     HealthResponse,
     MediaInfo,
+    ModelParameters,
     ParseRequest,
     ParseStatusResponse,
     ProjectListResponse,
@@ -87,6 +88,8 @@ from backend.schemas import (
     VoicePresetListResponse,
 )
 from backend.services.cache_cleanup import cleanup_stage_caches
+from backend.services.cluster_training import router as cluster_training_router
+from backend.services.dubbing_workflow import router as dubbing_workflow_router
 from backend.services.media_mixer import check_ffmpeg_available
 from backend.services.subtitles import generate_ass_subtitles
 from backend.services.emotion_routing import build_character_emotion_refs
@@ -108,6 +111,7 @@ from backend.services.task_runner import (
     probe_media_duration,
     read_gpu_memory,
     run_parse_worker,
+    stop_local_tts_listeners,
 )
 from backend.services.translation import (
     LLMNotConfiguredError,
@@ -151,6 +155,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(cluster_training_router)
+app.include_router(dubbing_workflow_router)
 
 # 静态文件挂载：供前端加载视频、纯人声/BGM、单句 TTS 音频以及 Live2D/VRM 模型
 app.mount("/workspace", StaticFiles(directory=str(config.WORKSPACE_DIR)), name="workspace")
@@ -325,6 +332,15 @@ def health_check() -> Dict[str, object]:
     }
 
 
+class StopListenersResponse(BaseModel):
+    message: str
+
+
+@app.post("/api/runtime/stop-listeners", responses={409: {"description": "GPU busy or port still listening"}})
+def stop_tts_listeners(x_stagetts_action: Literal["stop-listeners"] = Header()) -> StopListenersResponse:
+    return StopListenersResponse(message=stop_local_tts_listeners())
+
+
 @app.get("/api/gpu", response_model=GpuStatusResponse)
 def gpu_status() -> Dict[str, object]:
     return {"devices": read_gpu_memory()}
@@ -423,18 +439,83 @@ def put_project_script(project_id: str, payload: ProjectScript) -> ProjectScript
                     segment.alignment_granularity = "unknown"
                     segment.timing_source = "unknown"
                     segment.segment_timing_needs_review = True
+                    segment.source_audio_start = segment.source_audio_end = None
+                    segment.speech_cue = None
+                    segment.overlap_status = "unchecked"
+                    segment.overlap_turns = []
+                    segment.training_excluded = True
+                    segment.training_exclusion_reasons = []
                     continue
                 # Source capabilities come from parsing, not a client-side claim.
                 segment.alignment_granularity = before.alignment_granularity
                 segment.timing_source = before.timing_source
+                segment.overlap_status = before.overlap_status
+                segment.overlap_turns = before.overlap_turns
+                segment.training_excluded = before.training_excluded
+                segment.training_exclusion_reasons = before.training_exclusion_reasons.copy()
+                segment.tts_source_rms_dbfs = before.tts_source_rms_dbfs if segment.tts_wav == before.tts_wav else None
+                if (segment.start, segment.end, payload.media.vocals_wav) == (
+                    before.start, before.end, previous.media.vocals_wav
+                ):
+                    segment.source_audio_start = before.source_audio_start
+                    segment.source_audio_end = before.source_audio_end
+                    segment.speech_cue = before.speech_cue.model_copy(deep=True) if before.speech_cue else None
+                else:
+                    segment.source_audio_start = segment.source_audio_end = None
+                    segment.speech_cue = None
+                    if payload.media.vocals_wav != previous.media.vocals_wav:
+                        segment.overlap_turns = []
+                    if not segment.overlap_turns:
+                        segment.overlap_status = "unchecked"
+                    segment.training_excluded = True
+                if segment.speech_cue and segment.orig_text != before.orig_text:
+                    segment.speech_cue.corrected_source_text = None
                 if (segment.orig_text, segment.start, segment.end, segment.speaker) != (
                     before.orig_text, before.start, before.end, before.speaker
                 ) or payload.media.vocals_wav != previous.media.vocals_wav:
                     segment.segment_timing_needs_review = True
+                if segment.speaker != before.speaker:
+                    segment.invalidate_audio()
                 if (segment.orig_text, segment.start, segment.end) != (before.orig_text, before.start, before.end):
                     segment.alignment_needs_review = True
         save_project_script(payload)
     return payload
+
+
+@app.post("/api/projects/{project_id}/recluster", response_model=ProjectScript)
+def recluster_project(project_id: str, options: ModelParameters | None = None) -> ProjectScript:
+    from backend.services.speaker_recluster import recluster_existing_dialogue
+
+    safe_id = _validate_project_id(project_id)
+    with project_task_guard(safe_id):
+        script = load_project_script(safe_id)
+        if not script.media.vocals_wav:
+            raise ValueError("项目缺少对白轨")
+        if options is not None:
+            settings = (script.model_parameters or ModelParameters()).model_dump()
+            for field in {"diarizen_ahc_threshold", "diarizen_fa", "diarizen_fb"} & options.model_fields_set:
+                settings[field] = getattr(options, field)
+            script.model_parameters = ModelParameters.model_validate(settings)
+        try:
+            recluster_existing_dialogue(script, config.resolve_media_path(script.media.vocals_wav))
+        except GpuBusyError:
+            raise
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            raise ParseWorkerError(f"重新聚类失败：{exc}") from exc
+        save_project_script(script)
+        return script
+
+
+@app.post("/api/projects/{project_id}/match-dubbing-loudness", response_model=ProjectScript)
+def match_project_dubbing_loudness(project_id: str) -> ProjectScript:
+    from backend.services.speech_loudness import sync_existing_dub_loudness
+
+    safe_id = _validate_project_id(project_id)
+    with project_task_guard(safe_id):
+        script = load_project_script(safe_id)
+        sync_existing_dub_loudness(script)
+        save_project_script(script)
+        return script
 
 
 @app.post("/api/projects/{project_id}/references", response_model=ReferenceUploadResponse)
@@ -545,7 +626,8 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
         begin_stage(safe_id, "translate", f"开始翻译 {len(eligible)} 条台词（润色={'开' if natural_polish else '关'}，联网={'开' if web_search else '关'}）")
         try:
             translator_client = create_openai_client()
-            director_client = create_director_client(translator_client)
+            director_client = (translator_client if candidate.parse_backend == "whisperx_diarizen"
+                               else create_director_client(translator_client))
             translated = translate_script(
                 candidate,
                 translator_client,
@@ -583,6 +665,8 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
                 seg.emotion = result.emotion
                 seg.action = result.action
                 seg.keep_original = result.keep_original
+                if seg.speech_cue and result.speech_cue:
+                    seg.speech_cue.corrected_source_text = result.speech_cue.corrected_source_text
                 if (seg.target_text, seg.target_lang, seg.emotion, seg.keep_original) != before_audio:
                     seg.invalidate_audio()
             missing = eligible - successful
@@ -639,6 +723,7 @@ def upload_project_media(
         media_url = f"/workspace/{safe_id}/{input_name}"
 
         initial_script = ProjectScript(
+            parse_backend=config.DEFAULT_VIDEO_PARSE_BACKEND if mode == "video_dubbing" else "moss",
             project_id=safe_id,
             mode=mode,
             media=MediaInfo(
@@ -656,6 +741,40 @@ def upload_project_media(
         "media_url": media_url,
         "duration": duration,
     }
+
+
+@app.post("/api/projects/upload-videos", response_model=UploadResponse)
+def upload_project_videos(files: list[UploadFile] = File(...)) -> dict[str, object]:
+    from backend.services.multi_video_import import import_videos
+
+    return import_videos(files)
+
+
+@app.post("/api/projects/{project_id}/subtitle-reference/{language}")
+def upload_subtitle_reference(project_id: str, language: Literal["ja", "zh"], file: UploadFile = File(...)) -> dict[str, int]:
+    from tempfile import TemporaryDirectory
+
+    from backend.services.dialogue_cues import SUBTITLE_MAX_BYTES, parse_subtitle_cues, subtitle_path
+
+    safe_id = _validate_project_id(project_id)
+    if Path(file.filename or "").suffix.lower() not in {".srt", ".vtt"}:
+        raise ValueError("参考字幕需为 SRT 或 WebVTT 文件")
+    raw = file.file.read(SUBTITLE_MAX_BYTES + 1)
+    cues = parse_subtitle_cues(raw)
+    if not cues:
+        raise ValueError("字幕文件没有有效的时间轴条目")
+    with project_task_guard(safe_id):
+        script = load_project_script(safe_id)
+        from backend.services.dialogue_cues import apply_subtitle_references
+
+        path = subtitle_path(config.WORKSPACE_DIR / safe_id, language)
+        with TemporaryDirectory(dir=path.parent) as temp:
+            draft = Path(temp) / path.name
+            draft.write_bytes(raw)
+            draft.replace(path)
+        apply_subtitle_references(script.segments, language, cues)
+        save_project_script(script)
+    return {"cues": len(cues)}
 
 
 @app.get("/api/projects/{project_id}/parse/status", response_model=ParseStatusResponse)
@@ -717,6 +836,7 @@ def parse_project_media(project_id: str, req: ParseRequest) -> ProjectScript:
             mode=mode,
             natural_polish=req.natural_polish,
             web_search=req.web_search,
+            parse_backend=req.parse_backend or (existing_script.parse_backend if existing_script else "moss"),
         )
         return load_project_script(safe_id)
 
@@ -813,7 +933,7 @@ def synthesize_project_segments(project_id: str, req: SynthesizeRequest) -> Synt
     except Exception as exc:
         end_stage(safe_id, "synthesize", f"合成失败：{str(exc)[:200]}", "error")
         raise
-    if req.auto_agent_qa:
+    if req.auto_agent_qa and result.script.parse_backend != "whisperx_diarizen":
         from backend.services.synthesis import _check_duration
 
         begin_stage(safe_id, "qa", "导演 Agent 自动质检（最多 2 轮）")

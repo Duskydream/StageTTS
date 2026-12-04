@@ -373,11 +373,15 @@ class ParseTest(unittest.TestCase):
                 device="cpu",
                 skip_diarization=True,
                 skip_llm=True,
-                parse_backend="legacy",
             )
 
+            def extract(source, destination):
+                write_wav(destination, 1.0)
+                return 1.0
+
             with (
-                patch.object(parse_worker, "_extract_wav_and_probe", return_value=1.0),
+                patch.object(parse_worker, "_preflight_moss"),
+                patch.object(parse_worker, "_extract_wav_and_probe", side_effect=extract),
                 patch.object(parse_worker, "_stage_banquet", side_effect=RuntimeError("boom")),
             ):
                 with self.assertRaisesRegex(RuntimeError, "boom"):
@@ -394,11 +398,11 @@ class ParseTest(unittest.TestCase):
                 return cinematic_dir / "dialogue.wav", cinematic_dir / "bgm.wav", stems
 
             with (
-                patch.object(parse_worker, "_extract_wav_and_probe", return_value=1.0),
+                patch.object(parse_worker, "_preflight_moss"),
+                patch.object(parse_worker, "_extract_wav_and_probe", side_effect=extract),
                 patch.object(parse_worker, "_stage_banquet"),
                 patch.object(parse_worker, "_finish_four_stems", side_effect=fake_finish),
-                patch.object(parse_worker, "_stage_whisperx_asr_align", return_value=(None, {"segments": []}, "zh")),
-                patch.object(parse_worker, "_stage_diarize", return_value=[]),
+                patch.object(parse_worker, "_stage_moss_transcribe", return_value=([], {}, "zh")),
             ):
                 script_out = parse_worker.run_pipeline(args)
             self.assertTrue(script_out.is_file())

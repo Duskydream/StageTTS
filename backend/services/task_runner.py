@@ -20,6 +20,7 @@ from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import urlparse
 
 import httpx
+import psutil
 
 from backend import config
 
@@ -206,6 +207,86 @@ def _loopback_endpoint_port(api_url: str) -> tuple[str, int] | None:
         port = endpoint.port or (443 if endpoint.scheme == "https" else 80)
         return host, port
     return None
+
+
+def _is_listening(endpoint: tuple[str, int]) -> bool:
+    try:
+        with socket.create_connection(endpoint, timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _stop_verified_tts_listeners(port: int, expected_script: Path) -> bool:
+    expected_script = expected_script.resolve()
+    try:
+        listeners = psutil.net_connections(kind="tcp")
+        owner = psutil.Process().username()
+    except (OSError, psutil.Error):
+        return False
+
+    stopped = False
+    checked_pids = {os.getpid()}
+    for listener in listeners:
+        if (listener.status != psutil.CONN_LISTEN or listener.pid is None
+                or listener.pid in checked_pids or listener.laddr.port != port):
+            continue
+        address = ipaddress.ip_address(listener.laddr.ip)
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        if not (address.is_loopback or address.is_unspecified):
+            continue
+        checked_pids.add(listener.pid)
+        try:
+            process = psutil.Process(listener.pid)
+            if process.username() != owner:
+                continue
+            command = process.cmdline()
+            if not command or not re.fullmatch(
+                r"pythonw?(?:\d+(?:\.\d+)*)?(?:\.exe)?", Path(command[0]).name, re.IGNORECASE,
+            ):
+                continue
+            script_arg = next((arg for arg in command[1:] if arg not in {"-u", "-B", "-O", "-OO"}), "")
+            if not script_arg or script_arg.startswith("-"):
+                continue
+            script = Path(script_arg)
+            if not script.is_absolute():
+                script = Path(process.cwd()) / script
+            if script.resolve() != expected_script:
+                continue
+            if not any(
+                conn.status == psutil.CONN_LISTEN and conn.laddr == listener.laddr
+                for conn in process.net_connections(kind="tcp")
+            ):
+                continue
+            process.terminate()
+            process.wait(timeout=5)
+            stopped = True
+        except (OSError, psutil.Error):
+            continue
+    return stopped
+
+
+def stop_local_tts_listeners() -> str:
+    """Release only verified, same-user listeners for configured local runtimes."""
+    targets = []
+    if config.GPT_SOVITS_ROOT:
+        targets.append((config.TTS_API_URL, config.GPT_SOVITS_ROOT / "api_v2.py"))
+    if config.COSYVOICE3_ROOT and config.COSYVOICE3_MODEL_DIR:
+        targets.append((config.COSYVOICE3_API_URL, config.WORKERS_DIR / "cosyvoice3_server.py"))
+    with gpu_task_guard():
+        stopped = ensure_tts_stopped()
+        for url, entry in targets:
+            endpoint = _loopback_endpoint_port(url)
+            if endpoint and _is_listening(endpoint):
+                stopped = _stop_verified_tts_listeners(endpoint[1], entry) or stopped
+                if _is_listening(endpoint):
+                    raise GpuBusyError(f"端口 {endpoint[1]} 仍在监听，无法核验并停止该进程")
+        if stopped:
+            from backend.services.tts_client import reset_active_weights_cache
+
+            reset_active_weights_cache()
+        return "已停止本机配音监听" if stopped else "没有可停止的本机配音监听"
 
 
 def _prepare_gpu_for_parse() -> None:
@@ -563,21 +644,24 @@ def run_parse_worker(
     source_lang: str | None = None,
     natural_polish: bool = True,
     web_search: bool = False,
+    parse_backend: str = "moss",
 ) -> Path:
-    """启动独立 MOSS / Banquet 解析 worker（legacy 模式须显式配置；GPU 在子进程退出时回收）。
+    """启动所选解析 worker，各自使用独立模型环境。
 
     GPU 推理框架不在 env_backend 中导入；全过程由 gpu_task_guard 串行化。
     """
     if not input_path.is_file():
         raise FileNotFoundError(f"待解析输入媒体文件不存在: {input_path}")
-    if not config.PARSE_WORKER_SCRIPT.is_file():
-        raise FileNotFoundError(f"未找到解析 Worker 脚本: {config.PARSE_WORKER_SCRIPT}")
-
-    python_bin = config.ENV_PARSE_PYTHON
-    if not Path(python_bin).is_file() and shutil.which(python_bin) is None:
-        raise ParseWorkerError(
-            f"未找到 env_parse Python 可执行文件: {python_bin}。请检查 backend/.env 中的 ENV_PARSE_PYTHON 配置。"
-        )
+    if parse_backend not in {"moss", "whisperx_diarizen"}:
+        raise ValueError(f"不支持的解析方式：{parse_backend}")
+    use_final = parse_backend == "whisperx_diarizen"
+    worker = config.WORKERS_DIR / "parse_final_worker.py" if use_final else config.PARSE_WORKER_SCRIPT
+    if not worker.is_file():
+        raise FileNotFoundError(f"未找到解析 Worker 脚本: {worker}")
+    python_bin = config.ENV_FINAL_PARSE_PYTHON if use_final else config.ENV_PARSE_PYTHON
+    if not python_bin or (not Path(python_bin).is_file() and shutil.which(python_bin) is None):
+        setting = "ENV_FINAL_PARSE_PYTHON" if use_final else "ENV_PARSE_PYTHON"
+        raise ParseWorkerError(f"请检查解析环境配置 {setting}，找不到 Python 可执行文件")
 
     try:
         banquet_root, banquet_checkpoint = config.resolve_banquet_paths()
@@ -589,7 +673,7 @@ def run_parse_worker(
 
     cmd = [
         python_bin,
-        str(config.PARSE_WORKER_SCRIPT),
+        str(worker),
         "--project-id",
         project_id,
         "--input",
@@ -604,10 +688,11 @@ def run_parse_worker(
 
     if source_lang:
         cmd.extend(["--source-lang", source_lang])
-    if not natural_polish:
-        cmd.append("--no-natural-polish")
-    if web_search:
-        cmd.append("--web-search")
+    if not use_final:
+        if not natural_polish:
+            cmd.append("--no-natural-polish")
+        if web_search:
+            cmd.append("--web-search")
 
     sub_env = os.environ.copy()
     sub_env["PYTHONUTF8"] = "1"

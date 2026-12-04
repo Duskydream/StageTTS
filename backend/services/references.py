@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import hashlib
+import math
+from statistics import median
 import math
 import re
 import subprocess
@@ -15,6 +18,7 @@ from typing import BinaryIO
 
 from backend import config
 from backend.schemas import ProjectScript, ReferencePreview, Segment
+from backend.services.text_normalization import prepare_final_tts_text
 from backend.services.text_normalization import normalize_tts_lang, prepare_tts_text
 
 MIN_REFERENCE_SECONDS = 3
@@ -202,11 +206,77 @@ def reference_unavailable_reason(script: ProjectScript, speaker: str) -> str:
     return prefix + "该角色没有 3–10 秒的完整句段，且没有可验证的词级时间，不能直接截取长句前几秒。请在角色设置上传 3–10 秒参考音，填写与音频一致的原文逐字稿和语种；或先将源对白切分、校对为合适句段。"
 
 
+@lru_cache(maxsize=512)
+def _reference_f0(source: Path, mtime_ns: int, start: float, end: float) -> float | None:
+    from workers.prosody_worker import measure_clip, read_wav
+
+    try:
+        samples, rate, _ = read_wav(source, start=start, end=end)
+        measurements = measure_clip(samples, rate, enable_f0=True)
+        return next((m["value"] for m in measurements if m["name"] == "f0_median_hz"), None)
+    except (ImportError, ValueError, OSError, wave.Error):
+        return None
+
+
+def _anchored_reference(script: ProjectScript, speaker: str) -> ReferencePreview | None:
+    lang = normalize_tts_lang(script.source_lang, default="")
+    resolved = _resolve_valid_vocals_source(script)
+    if resolved is None or lang not in SUPPORTED_SOURCE_LANGS:
+        return None
+    source, project_dir = resolved
+    eligible = [seg for seg in script.segments if seg.speaker == speaker and seg.speech_cue
+                and seg.overlap_status == "clear" and not seg.training_excluded
+                and not seg.speaker_needs_review and seg.orig_text.strip()
+                and seg.speech_cue.rms_dbfs is not None]
+    if not eligible:
+        return None
+    try:
+        stamp = source.stat().st_mtime_ns
+        with wave.open(str(source), "rb") as vocals:
+            options = []
+            voiced = []
+            available_end = vocals.getnframes() / vocals.getframerate()
+            for seg in eligible:
+                cue = seg.speech_cue
+                pitch = _reference_f0(source, stamp, cue.speech_start, cue.speech_end)
+                if pitch is not None:
+                    voiced.append((math.log2(pitch), cue.rms_dbfs))
+                # A short line may use only its existing, overlap-checked tail.
+                reference_end = min(available_end, max(cue.speech_end, min(
+                    seg.source_audio_end or cue.speech_end, cue.speech_start + 3.01)))
+                if MIN_REFERENCE_SECONDS <= reference_end - cue.speech_start <= MAX_REFERENCE_SECONDS:
+                    options.append((seg, reference_end, pitch))
+            if not options:
+                return None
+            level = median([rms for _, rms in voiced] or [seg.speech_cue.rms_dbfs for seg in eligible])
+            pitch = median(value for value, _ in voiced) if voiced else None
+
+            def score(option):
+                seg, _, f0 = option
+                cue = seg.speech_cue
+                seconds = cue.speech_end - cue.speech_start
+                pitch_cost = abs(math.log2(f0) - pitch) * 4 if pitch is not None and f0 else 0
+                return (f0 is None and pitch is not None,
+                        pitch_cost + abs(cue.rms_dbfs - level) / 6 + max(0, 7 - seconds) / 4,
+                        -seconds, seg.id)
+
+            for seg, reference_end, _ in sorted(options, key=score):
+                preview = _slice_window_to_ref(script, source, project_dir, vocals, lang,
+                                               seg.dub_start, reference_end, seg.orig_text.strip(), [seg.id])
+                if preview is not None:
+                    return preview
+    except (ValueError, OSError, EOFError, wave.Error, subprocess.SubprocessError):
+        return None
+    return None
+
+
 def automatic_reference(
     script: ProjectScript,
     speaker: str,
     emotion: str | None = None,
 ) -> ReferencePreview | None:
+    if script.parse_backend == "whisperx_diarizen":
+        return _anchored_reference(script, speaker)
     reviewed = _reviewed_automatic_reference(script, speaker, emotion=emotion)
     if reviewed is not None:
         return reviewed
@@ -287,7 +357,8 @@ def _slice_window_to_ref(
                 )
             draft.replace(path)
     _normalize_reference_loudness(path)
-    text = prepare_tts_text(unicodedata.normalize("NFKC", transcript), lang)
+    prepare_text = prepare_final_tts_text if script.parse_backend == "whisperx_diarizen" else prepare_tts_text
+    text = prepare_text(unicodedata.normalize("NFKC", transcript), lang)
     if not text:
         return None
     return ReferencePreview(

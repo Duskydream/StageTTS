@@ -542,6 +542,20 @@ def build_character_emotion_refs(
     if not target_speakers:
         return {}
 
+    if script.parse_backend == "whisperx_diarizen":
+        from backend.services.references import automatic_reference
+
+        populated = {}
+        for key in target_speakers:
+            character = script.characters[key]
+            if not overwrite and _has_valid_emotion_ref(character.emotion_refs.get("neutral")):
+                continue
+            preview = automatic_reference(script, key)
+            if preview is not None:
+                character.emotion_refs["neutral"] = EmotionRef(wav=preview.wav, text=preview.text, lang=preview.lang)
+                populated[key] = ["neutral"]
+        return populated
+
     if log:
         log(f"正在分析声学特征并为 {len(target_speakers)} 个角色匹配多情绪参考音…")
     acoustics = extract_segment_acoustics(script, use_ser=True, allow_gpu_ser=False)

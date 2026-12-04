@@ -89,6 +89,8 @@ def re_refine_project(project_id: str, *, dry_run: bool = False) -> ReRefineResu
     """Rebuild segments from immutable evidence with the latest segmentation algorithm."""
     with project_task_guard(project_id):
         script = load_project_script(project_id)
+        if script.parse_backend == "whisperx_diarizen":
+            raise ValueError("此项目使用 WhisperX + SaT 切分，请从该解析路线重跑以保留时间锚和角色证据。")
         result = ReRefineResult(script=script, before_count=len(script.segments))
         if not script.segments:
             result.notes.append("项目没有片段，无需重切。")

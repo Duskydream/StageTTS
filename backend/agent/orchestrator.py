@@ -13,6 +13,7 @@ from backend.agent.tools import (
     TOOLS_SCHEMA,
     inspect_project_quality,
     load_project_script,
+    synthesize_project,
     synthesize_segments,
 )
 from backend.schemas import (
@@ -242,6 +243,10 @@ def run_agent_chat(
 ) -> AgentChatResponse:
     """自然语言批量剪辑 Agent 主调度入口（严格通过确定性工具白名单执行）。"""
     script = load_project_script(project_id)
+    if script.parse_backend == "whisperx_diarizen":
+        from backend.agent.final_orchestrator import run_agent_chat as run_final_agent
+
+        return run_final_agent(project_id, user_message, auto_synthesize)
     project_context = {
         "project_id": script.project_id,
         "mode": script.mode,
@@ -275,8 +280,31 @@ def run_auto_qa_loop(
     auto_synthesize: bool = True,
 ) -> AgentChatResponse:
     """自动执行全片质检（翻译密度/硬伤/切分/音频异常），必要时调度导演 Agent 局部修复并重配。"""
-    report = inspect_project_quality(project_id)
     script = load_project_script(project_id)
+    if script.parse_backend == "whisperx_diarizen":
+        from backend.services.synthesis import _check_duration
+
+        overflow = [
+            row.id for row in script.segments
+            if row.status == "ready" and not row.keep_original
+            and (check := _check_duration(row)) is not None and check.needs_reflection
+        ]
+        synthesized_ids = []
+        errors = []
+        if overflow and auto_synthesize:
+            result = synthesize_project(project_id, overflow)
+            script = result.script
+            overflow = [check.segment_id for check in result.overflow_segments]
+            synthesized_ids = result.synthesized_ids
+            errors = result.errors
+        detail = "、".join(f"#{line_id}" for line_id in overflow)
+        reply = f"仍需核对配音时长：{detail}。" if detail else "配音时长质检通过。"
+        if errors:
+            reply += "\n" + "\n".join(errors)
+        return AgentChatResponse(project_id=project_id, reply=reply, tool_logs=[],
+                                 synthesized_ids=synthesized_ids, script=script)
+
+    report = inspect_project_quality(project_id)
     if report["issue_count"] == 0:
         return AgentChatResponse(
             project_id=project_id,

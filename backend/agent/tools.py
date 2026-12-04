@@ -138,7 +138,11 @@ def batch_update_segments(
             if any(field in patch_data and patch_data[field] != getattr(seg, field)
                    for field in ("orig_text", "start", "end", "speaker")):
                 patch_data["segment_timing_needs_review"] = True
+            if any(name in patch_data and patch_data[name] != getattr(seg, name) for name in ("start", "end")):
+                seg.invalidate_speech_cue()
             if "orig_text" in patch_data and patch_data["orig_text"] != seg.orig_text:
+                if seg.speech_cue:
+                    seg.speech_cue.corrected_source_text = None
                 patch_data.setdefault("alignment_needs_review", True)
             needs_resynth = False
             for field_name, value in patch_data.items():
@@ -467,6 +471,9 @@ def split_segment(
             speaker_needs_review=seg.speaker_needs_review,
             speaker_fallback_reason=seg.speaker_fallback_reason,
         )
+        if seg.speech_cue:
+            seg.invalidate_speech_cue()
+            right_seg.invalidate_speech_cue()
         seg.end = split_at
         seg.orig_text = left_orig
         seg.target_text = left_tgt
@@ -526,6 +533,8 @@ def merge_segments(
 
         keeper = targets[0]
         removed_ids = {seg.id for seg in targets[1:]}
+        if any(part.speech_cue for part in targets):
+            keeper.invalidate_speech_cue()
         keeper.end = targets[-1].end
         keeper.orig_text = _join([seg.orig_text for seg in targets])
         keeper.target_text = _join([seg.target_text for seg in targets])

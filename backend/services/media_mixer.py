@@ -287,9 +287,9 @@ def _build_vocal_track(
     render_duration = max(0.1, eff_end - eff_start)
     total_ms = round(render_duration * 1000)
 
-    ordered_segs = sorted(script.segments, key=lambda item: (item.start, item.id))
+    ordered_segs = sorted(script.segments, key=lambda item: (item.dub_start, item.id))
     relevant_segs = (
-        [seg for seg in ordered_segs if seg.end > eff_start + 0.01 and seg.start < eff_end - 0.01]
+        [seg for seg in ordered_segs if seg.dub_end > eff_start + 0.01 and seg.dub_start < eff_end - 0.01]
         if is_ranged
         else ordered_segs
     )
@@ -323,19 +323,20 @@ def _build_vocal_track(
     with tempfile.TemporaryDirectory(prefix="stagetts_mix_") as tmp_name:
         tmp_dir = Path(tmp_name)
         for seg in relevant_segs:
-            pos_ms = max(0, round(seg.start * 1000))
+            pos_ms = max(0, round(seg.dub_start * 1000))
             if seg.keep_original:
                 if vocals_audio is None:
                     continue
                 abs_start_ms = max(eff_start_ms, pos_ms) if is_ranged else pos_ms
-                abs_end_ms = min(len(vocals_audio), eff_end_ms if is_ranged else len(vocals_audio), max(pos_ms, int(seg.end * 1000)))
+                abs_end_ms = min(len(vocals_audio), eff_end_ms if is_ranged else len(vocals_audio), max(pos_ms, int((seg.speech_cue.speech_end if seg.speech_cue else seg.end) * 1000)))
                 if abs_end_ms <= abs_start_ms:
                     continue
                 clip = vocals_audio[abs_start_ms:abs_end_ms]
                 fade_ms = min(_KEEP_ORIG_FADE_MS, len(clip) // 4)
                 if fade_ms >= 2:
                     clip = clip.fade_in(fade_ms).fade_out(fade_ms)
-                clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
+                if not seg.speech_cue:
+                    clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
                 rel_pos_ms = abs_start_ms - eff_start_ms if is_ranged else pos_ms
                 vocal_track = vocal_track.overlay(clip, position=rel_pos_ms)
                 continue
@@ -356,7 +357,7 @@ def _build_vocal_track(
                 # 旧项目的 WAV 仍沿用导出时变速。
                 speed = seg.speed_factor
                 raw_sec = len(raw_clip) / 1000.0
-                slot_sec = max(0.05, seg.end - seg.start)
+                slot_sec = max(0.05, seg.dub_end - seg.dub_start)
                 if abs(speed - 1.0) < 0.01 and slot_sec * 1.02 < raw_sec <= slot_sec * config.MAX_GENTLE_SPEED:
                     speed = min(config.MAX_GENTLE_SPEED, round(raw_sec / slot_sec, 3))
                 if abs(speed - 1.0) >= 0.02:
@@ -365,9 +366,9 @@ def _build_vocal_track(
                         clip = AudioSegment.from_wav(source)
 
             clip_dur = clip.frame_count() / clip.frame_rate
-            clip_end = seg.start + clip_dur
+            clip_end = seg.dub_start + clip_dur
             boundary_limit = eff_end if (is_ranged and seg.end <= eff_end + 0.001) else timeline_duration
-            if auto_fit_overflow:
+            if auto_fit_overflow and not seg.speech_cue:
                 next_starts = [
                     other.start
                     for other in script.segments
@@ -391,28 +392,35 @@ def _build_vocal_track(
                         with fitted_path.open("rb") as source:
                             clip = AudioSegment.from_wav(source)
                         clip_dur = clip.frame_count() / clip.frame_rate
-                        clip_end = seg.start + clip_dur
+                        clip_end = seg.dub_start + clip_dur
                         if safe_end < clip_end <= safe_end + 0.05:
                             limit_ms = max(50, int(avail_sec * 1000))
                             clip = clip[:limit_ms].fade_out(min(15, limit_ms))
-                            clip_end = seg.start + clip.frame_count() / clip.frame_rate
+                            clip_end = seg.dub_start + clip.frame_count() / clip.frame_rate
 
             if clip_end > timeline_duration + 0.000001:
                 raise RuntimeError(
                     f"片段 #{seg.id} 导出待审核：完整配音超过媒体结尾 "
                     f"{clip_end - timeline_duration:.3f} 秒，不能截尾。"
                 )
-            if clip_end > seg.end:
+            if seg.speech_cue and clip_end > seg.dub_end + 0.001:
+                raise RuntimeError(f"片段 #{seg.id} 超出配音时间窗，请重配或调整后再导出。")
+            if clip_end > seg.dub_end:
                 collision = next((
                     other for other in script.segments
-                    if other.id != seg.id and other.start < clip_end and other.end > seg.end
+                    if other.id != seg.id and other.dub_start < clip_end and other.dub_end > seg.dub_end
                 ), None)
                 if collision is not None:
                     raise RuntimeError(
                         f"片段 #{seg.id} 导出待审核：完整配音侵入片段 #{collision.id}，"
                         "请调整配音或审核排程后导出。"
                     )
-            clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
+            if seg.speech_cue and seg.speech_cue.rms_dbfs is not None:
+                from backend.services.speech_loudness import match_source_rms
+                if seg.tts_source_rms_dbfs != seg.speech_cue.rms_dbfs:
+                    clip = match_source_rms(clip, seg.speech_cue.rms_dbfs)
+            else:
+                clip = _normalize_clip_loudness(clip, target_dbfs=target_dbfs)
 
             if is_ranged:
                 rel_pos_ms = pos_ms - eff_start_ms
@@ -569,6 +577,19 @@ def _build_audio_mix_graph(
 ) -> Tuple[List[str], str, bool]:
     """构建支持人声空间融合、四轨独立增益与 sidechain 自动闪避的 FFmpeg filter_complex。"""
     master = max(0.0, min(2.0, float(script.media.bgm_volume)))
+    if script.parse_backend == "whisperx_diarizen":
+        fmt = f"aformat=sample_rates={sample_rate}:channel_layouts=stereo"
+        # Final mixes the already level-matched dialogue with the original background bed.
+        if len(bg_inputs) == 1:
+            (background,) = bg_inputs
+            return ([f"[{vocal_idx}:a]{fmt}[voice]", f"[{background}:a]volume={master:.3f},{fmt}[bgm]",
+                     f"[voice][bgm]{_amix_normalize_option(2)}[aout]"], "[aout]", False)
+        chains = [f"[{vocal_idx}:a]{fmt}[voice]"]
+        for position, index in enumerate(bg_inputs):
+            chains.append(f"[{index}:a]volume={master:.3f},{fmt}[bg{position}]")
+        inputs = "[voice]" + "".join(f"[bg{i}]" for i in range(len(bg_inputs)))
+        chains.append(f"{inputs}{_amix_normalize_option(1 + len(bg_inputs))}[aout]")
+        return chains, "[aout]", False
     sv = script.media.stem_volumes or StemVolumes()
     eff_gain = min(2.0, max(0.0, float(sv.effects)) * master)
     mus_gain = min(2.0, max(0.0, float(sv.music)) * master)

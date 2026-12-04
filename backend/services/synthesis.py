@@ -18,6 +18,7 @@ from backend.services.translation import (
     create_director_client,
     create_openai_client,
 )
+from backend.services.speech_loudness import match_wav_to_source_rms
 from backend.services.tts_client import measure_wav_duration, synthesize_segments_grouped
 
 
@@ -51,6 +52,34 @@ def _check_duration(
     - too_short：以源音频真实发声时长（active_seconds）为基准——配音明显短于
       原声还在说的时段才补词/减速；源音频本来就安静的尾部留白不算偏短。
     """
+    if seg.speech_cue is not None:
+        slot = max(0.05, seg.dub_end - seg.dub_start)
+        speech_duration = seg.speech_cue.speech_end - seg.dub_start
+        actual = seg.actual_duration
+        if actual is None:
+            return None
+        fill = round(actual / slot, 3)
+        overflow = actual > seg.dub_end - seg.dub_start + 1e-6
+        if overflow:
+            state = "too_long"
+        elif (actual < speech_duration * 0.80
+              and speech_duration >= config.MIN_DURATION_REFLECTION_SECONDS):
+            state = "too_short"
+            slot = speech_duration
+            fill = round(actual / slot, 3)
+        else:
+            return None
+        return SegmentDurationCheck(
+            segment_id=seg.id,
+            slot_duration=round(slot, 3),
+            actual_duration=actual,
+            fill_ratio=fill,
+            duration_state=state,
+            overflow_ratio=fill,
+            overflow_seconds=round(actual - slot, 3),
+            needs_reflection=True,
+        )
+
     slot = max(0.05, seg.end - seg.start)
     actual = seg.actual_duration
     if actual is None:
@@ -151,6 +180,10 @@ def _rewrite_overflow(
     client: OpenAI, script: ProjectScript, segments: dict[int, Segment], checks: list[SegmentDurationCheck]
 ) -> dict[int, str]:
     """让 LLM 按实际偏差改写：太长则精简，太短则自然补足衔接。"""
+    if script.parse_backend == "whisperx_diarizen":
+        from backend.services.final_duration_rewrite import rewrite_overflow
+
+        return rewrite_overflow(client, script, segments, checks)
     context = DialogueContext(
         script.model_copy(update={"segments": list(segments.values())}),
         show_bible=script.show_bible,
@@ -196,7 +229,8 @@ def _fit_wav(seg: Segment, check: SegmentDurationCheck) -> None:
         if extra_speed <= 1.01:
             return
     else:
-        extra_speed = round(max(check.fill_ratio, config.MIN_GENTLE_SPEED / speed), 3)
+        minimum_speed = 0.85 if seg.speech_cue is not None else config.MIN_GENTLE_SPEED
+        extra_speed = round(max(check.fill_ratio, minimum_speed / speed), 3)
         if extra_speed >= 0.99:
             return
 
@@ -210,7 +244,11 @@ def _fit_wav(seg: Segment, check: SegmentDurationCheck) -> None:
             else duration > check.actual_duration
         )
         if improved:
+            source_rms = seg.speech_cue.rms_dbfs if seg.speech_cue else None
+            if source_rms is not None:
+                match_wav_to_source_rms(adjusted, source_rms)
             adjusted.replace(wav_path)
+            seg.tts_source_rms_dbfs = source_rms
             seg.actual_duration = duration
             seg.applied_speed_factor = round(speed * extra_speed, 3)
 
@@ -272,7 +310,8 @@ def synthesize_with_duration_check(
             ids = ", ".join(f"#{check.segment_id}" for check in pending)
             try:
                 if client is None:
-                    client = _resolve_reflection_client()
+                    client = (create_openai_client() if script.parse_backend == "whisperx_diarizen"
+                              else _resolve_reflection_client())
                 rewrites = _rewrite_overflow(client, script, segments, pending)
             except LLMNotConfiguredError:
                 errors.append(f"片段 {ids} 未自动改写：未配置 LLM。")

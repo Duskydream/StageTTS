@@ -17,7 +17,6 @@ import argparse
 import copy
 import gc
 import hashlib
-import importlib.metadata
 import json
 import os
 import shutil
@@ -33,7 +32,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 # ---------------------------------------------------------------------------
-# 阶段 0 前置：在导入任何 torch/whisperx 前加载 backend/.env，
+# 阶段 0 前置：在导入任何 torch 前加载 backend/.env，
 # 确保 HF_HOME / HUGGINGFACE_HUB_CACHE / TORCH_HOME 严格落盘到配置的 F 盘缓存目录。
 # ---------------------------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -49,10 +48,6 @@ try:
 except ImportError:
     pass
 
-# PyTorch 2.6+ 默认 weights_only=True 会拦截 pyannote/lightning 的 omegaconf/Task 权重反序列化。
-# 本 worker 仅在受控子进程中加载官方 WhisperX/pyannote 检查点，显式开启兼容模式。
-os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
-
 from backend import config  # noqa: E402
 from backend.schemas import (  # noqa: E402
     AvatarConfig,
@@ -65,7 +60,6 @@ from backend.schemas import (  # noqa: E402
 )
 from backend.services.evidence import build_source_evidence  # noqa: E402
 from backend.services.translation import create_director_client, create_openai_client, translate_script  # noqa: E402
-from workers.aligned_segments import normalize_segments  # noqa: E402
 from workers.moss_segmentation import refine_moss_segments  # noqa: E402
 
 SPEAKER_PALETTE = [
@@ -122,48 +116,6 @@ def _resolve_device(requested: str) -> str:
 
 
 _PYANNOTE_COMPAT_PATCHED = False
-
-
-def _enable_pyannote_torch_load_compat() -> None:
-    """兼容 PyTorch 2.6+ 与 pyannote 3.x / lightning / speechbrain 在 Python 3.12 下的运行时问题。
-
-    1. 部分 lightning 版本会显式传入 weights_only=True，绕过 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD；
-       此处在独立解析 worker 内对 torch.load 做一次性降级包装。
-    2. speechbrain 1.0 的 LazyModule.__getattr__ 在 Python 3.12 被 inspect.stack()/getmodule()
-       访问 __file__ 时会触发 inspect.getframeinfo 无限递归；对内置元属性直接抛出 AttributeError。
-    """
-    global _PYANNOTE_COMPAT_PATCHED
-    if _PYANNOTE_COMPAT_PATCHED:
-        return
-    try:
-        import torch
-
-        orig_load = torch.load
-
-        def _compat_torch_load(*args: Any, **kwargs: Any) -> Any:
-            if kwargs.get("weights_only", None) is not False:
-                kwargs["weights_only"] = False
-            return orig_load(*args, **kwargs)
-
-        torch.load = _compat_torch_load  # type: ignore[assignment]
-    except Exception:
-        pass
-
-    try:
-        import speechbrain.utils.importutils as sb_iu
-
-        orig_getattr = sb_iu.LazyModule.__getattr__
-
-        def _safe_lazy_getattr(self: Any, attr: str) -> Any:
-            if attr in ("__file__", "__path__", "__spec__", "__wrapped__"):
-                raise AttributeError(attr)
-            return orig_getattr(self, attr)
-
-        sb_iu.LazyModule.__getattr__ = _safe_lazy_getattr  # type: ignore[method-assign]
-    except Exception:
-        pass
-
-    _PYANNOTE_COMPAT_PATCHED = True
 
 
 def _probe_duration(media_path: Path) -> float:
@@ -453,234 +405,9 @@ def _finish_four_stems(output_dir: Path, project_id: str) -> Tuple[Path, Path, C
     return tracks["dialogue"], bgm_path, stems
 
 
-def _stage_whisperx_asr_align(
-    vocals_wav: Path,
-    compute_type: str,
-    whisper_model: str,
-    device: str,
-) -> Tuple[Any, Dict[str, Any], str]:
-    """阶段 2：WhisperX 语音识别与词级时间戳对齐（含 CUDA OOM 自动降级 int8 / cpu）。"""
-    _enable_pyannote_torch_load_compat()
-    import whisperx
-
-    audio = whisperx.load_audio(str(vocals_wav))
-
-    candidates: List[Tuple[str, str, int]] = []
-    if device == "cuda":
-        if compute_type == "float16":
-            candidates.append(("cuda", "float16", 8))
-        candidates.append(("cuda", "int8", 4))
-    candidates.append(("cpu", "int8", 4))
-
-    result: Optional[Dict[str, Any]] = None
-    used_device = "cpu"
-    last_exc: Optional[BaseException] = None
-
-    for dev, ctype, batch_size in candidates:
-        model = None
-        try:
-            _log("Stage2", f"加载 WhisperX 模型 {whisper_model} (device={dev}, compute_type={ctype})...")
-            model = whisperx.load_model(
-                whisper_model,
-                device=dev,
-                compute_type=ctype,
-            )
-            result = model.transcribe(audio, batch_size=batch_size)
-            used_device = dev
-            _log(
-                "Stage2",
-                f"ASR 完成：识别语言={result.get('language', 'unknown')}，初稿片段数={len(result.get('segments', []))}",
-            )
-            break
-        except Exception as exc:
-            last_exc = exc
-            if dev == "cuda" and (_is_cuda_oom(exc) or "float16" in str(exc).lower()):
-                _log("Stage2", f"CUDA ({ctype}) 失败，准备降级重试：{str(exc)[:180]}")
-            else:
-                _log("Stage2", f"WhisperX ({dev}/{ctype}) 异常，尝试下一方案：{str(exc)[:180]}")
-        finally:
-            if model is not None:
-                del model
-            _release_cuda_memory()
-
-    if result is None:
-        raise RuntimeError(f"WhisperX 语音识别全部方案失败: {last_exc}")
-
-    detected_lang = str(result.get("language") or "")
-    if detected_lang and result.get("segments"):
-        align_attempts = [used_device, "cpu"] if used_device == "cuda" else ["cpu"]
-        for align_dev in align_attempts:
-            align_model = None
-            try:
-                _log("Stage2", f"加载词级对齐模型 (lang={detected_lang}, device={align_dev})...")
-                align_model, metadata = whisperx.load_align_model(
-                    language_code=detected_lang,
-                    device=align_dev,
-                )
-                result = whisperx.align(
-                    result["segments"],
-                    align_model,
-                    metadata,
-                    audio,
-                    align_dev,
-                    return_char_alignments=False,
-                )
-                _log("Stage2", f"词级时间戳对齐完成 ({align_dev})")
-                break
-            except Exception as exc:
-                _log("Stage2", f"词级对齐 ({align_dev}) 跳过/降级：{str(exc)[:180]}")
-            finally:
-                if align_model is not None:
-                    del align_model
-                _release_cuda_memory()
-
-    return audio, result, detected_lang
-
-
-def _unknown_speaker_segments(segments: List[Dict[str, Any]], reason: str,
-                              language: str | None = None) -> List[Dict[str, Any]]:
-    """UNKNOWN 是未确认归属的占位符；分别保留源片段，不能据此合并为同一人。"""
-    normalized = []
-    for raw in segments:
-        for part in normalize_segments([raw], diarized=False, language=language):
-            part["speaker"] = "UNKNOWN"
-            part["speaker_needs_review"] = True
-            part["speaker_fallback_reason"] = reason
-            for word in part.get("words") or []:
-                word["speaker"] = None
-            normalized.append(part)
-    normalized.sort(key=lambda item: (item["start"], item["end"]))
-    return [dict(part, id=index) for index, part in enumerate(normalized)]
-
-
-def _review_assigned_speakers(segments: List[Dict[str, Any]], language: str | None = None) -> List[Dict[str, Any]]:
-    """保留成功聚类的标签，但缺失的词级证据不能被片段多数标签掩盖。"""
-    normalized = []
-    prepared = []
-    for raw in segments:
-        prepared.append({**raw, "speaker": str(raw.get("speaker") or "").strip() or "UNKNOWN"})
-    for part in normalize_segments(prepared, diarized=True, language=language):
-        words = part.get("words") or []
-        labels = [str(word.get("speaker") or "").strip() for word in words]
-        has_speaker = any(label and label != "UNKNOWN" for label in labels)
-        has_segment_speaker = part["speaker"] not in {"", "UNKNOWN"}
-        if not has_speaker and not has_segment_speaker:
-            part["speaker"] = "UNKNOWN"
-            part["speaker_needs_review"] = True
-            part["speaker_fallback_reason"] = "speaker_assignment_missing"
-        elif not words or any(label in {"", "UNKNOWN"} for label in labels):
-            part["speaker_needs_review"] = True
-            part["speaker_fallback_reason"] = "word_speaker_missing"
-        normalized.append(part)
-    return normalized
-
-
-def _diarization_activity_rows(diarize_df: Any) -> List[Dict[str, Any]]:
-    """Copy original dataframe rows without collapsing concurrent speaker tracks."""
-    rows = diarize_df.to_dict("records")
-    return [{"start": row.get("start"), "end": row.get("end"), "speaker": row.get("speaker")}
-            for row in rows]
-
-
-def _mark_overlapping_activity(segments: List[Dict[str, Any]], activity_rows: List[Dict[str, Any]]) -> None:
-    """Legacy transcript ownership cannot silently confirm simultaneous speakers."""
-    valid = []
-    for row in activity_rows:
-        try:
-            valid.append((float(row["start"]), float(row["end"]), row.get("speaker")))
-        except (KeyError, TypeError, ValueError):
-            continue
-    valid.sort(key=lambda row: row[0])
-    active = []
-    overlaps = []
-    for start, end, speaker in valid:
-        active = [row for row in active if row[1] > start]
-        for left_start, left_end, left_speaker in active:
-            if speaker and left_speaker and speaker != left_speaker and min(end, left_end) > start:
-                overlaps.append((start, min(end, left_end)))
-        active.append((start, end, speaker))
-    for seg in segments:
-        if any(start < seg["end"] and end > seg["start"] for start, end in overlaps):
-            seg["speaker_needs_review"] = True
-            seg["speaker_fallback_reason"] = seg.get("speaker_fallback_reason") or "overlapping_speaker_activity"
-
-
-def _stage_diarize(
-    audio: Any,
-    aligned_result: Dict[str, Any],
-    device: str,
-    skip_diarization: bool,
-    evidence_context: Optional[Dict[str, Any]] = None,
-    language: str | None = None,
-) -> List[Dict[str, Any]]:
-    """阶段 3：pyannote 说话人聚类与词级分配；无证据时明确保留待确认状态。"""
-    original_result = copy.deepcopy(aligned_result)
-    segments = original_result.get("segments") or []
-    if evidence_context is not None:
-        evidence_context.update(raw_segments=copy.deepcopy(segments), diarization_spans=[],
-                                exclusive_spans=[], fallback_reason=None)
-
-    def fallback(reason: str) -> List[Dict[str, Any]]:
-        if evidence_context is not None:
-            evidence_context["fallback_reason"] = reason
-        return _unknown_speaker_segments(segments, reason, language=language)
-
-    if not segments:
-        return []
-
-    if skip_diarization:
-        _log("Stage3", "已通过参数跳过说话人聚类，全部片段标记 UNKNOWN 待确认")
-        return fallback("diarization_skipped")
-    if not config.is_hf_token_configured():
-        _log("Stage3", "未配置有效 HF_TOKEN，全部片段标记 UNKNOWN 待确认")
-        return fallback("hf_token_missing")
-
-    _enable_pyannote_torch_load_compat()
-    try:
-        from whisperx.diarize import DiarizationPipeline, assign_word_speakers
-    except Exception as exc:
-        _log("Stage3", f"无法加载说话人聚类，待人工校对：{str(exc)[:220]}")
-        return fallback("diarization_import_failed")
-
-    attempts = [device, "cpu"] if device == "cuda" else ["cpu"]
-    for diar_dev in attempts:
-        diarize_model = None
-        try:
-            _log("Stage3", f"启动 pyannote/speaker-diarization-3.1 (device={diar_dev})...")
-            diarize_model = DiarizationPipeline(
-                model_name="pyannote/speaker-diarization-3.1",
-                use_auth_token=config.HF_TOKEN,
-                device=diar_dev,
-            )
-            diarize_df = diarize_model(audio)
-            activity_rows = _diarization_activity_rows(diarize_df) if evidence_context is not None else []
-            if evidence_context is not None:
-                evidence_context["diarization_spans"] = activity_rows
-                evidence_context["device"] = diar_dev
-            # WhisperX mutates its argument: isolate speaker assignment from the
-            # immutable source ASR snapshot and from a possible device retry.
-            assigned = assign_word_speakers(diarize_df, copy.deepcopy(original_result), fill_nearest=False)
-            assigned_segments = assigned.get("segments") or []
-            if not assigned_segments:
-                return fallback("speaker_assignment_missing")
-            _log("Stage3", f"说话人聚类完成 ({diar_dev})")
-            normalized = _review_assigned_speakers(assigned_segments, language=language)
-            _mark_overlapping_activity(normalized, activity_rows)
-            return normalized
-        except Exception as exc:
-            _log("Stage3", f"说话人聚类 ({diar_dev}) 失败：{str(exc)[:220]}")
-        finally:
-            if diarize_model is not None:
-                del diarize_model
-            _release_cuda_memory()
-
-    _log("Stage3", "pyannote 聚类不可用，全部片段标记 UNKNOWN 待确认")
-    return fallback("diarization_failed")
-
-
 def _moss_model_request() -> Dict[str, Any]:
     if not config.MOSS_MODEL_PATH or not config.MOSS_REVISION or not config.MOSS_CUSTOM_CODE_APPROVED:
-        raise RuntimeError("MOSS backend is not configured: local model/revision/custom-code approval required; no legacy fallback")
+        raise RuntimeError("MOSS backend is not configured: local model/revision/custom-code approval required; no automatic fallback")
     return {"id": "OpenMOSS-Team/MOSS-Transcribe-Diarize", "local_path": str(config.MOSS_MODEL_PATH),
             "revision": config.MOSS_REVISION, "transformers_version": config.MOSS_TRANSFORMERS_VERSION,
             "torch_version": config.MOSS_TORCH_VERSION, "custom_code_approved": config.MOSS_CUSTOM_CODE_APPROVED}
@@ -695,7 +422,7 @@ def _preflight_moss(device: str) -> None:
                           "max_audio_seconds": config.MOSS_MAX_AUDIO_SECONDS,
                           "max_new_tokens": config.MOSS_MAX_NEW_TOKENS}, model_only=True)
     except (OSError, ValueError, TypeError, importlib.metadata.PackageNotFoundError) as exc:
-        raise RuntimeError(f"MOSS preflight failed before separation: {exc}; no legacy fallback") from exc
+        raise RuntimeError(f"MOSS preflight failed before separation: {exc}; no automatic fallback") from exc
 
 
 def _stage_moss_transcribe(vocals_wav: Path, device: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], str]:
@@ -703,7 +430,7 @@ def _stage_moss_transcribe(vocals_wav: Path, device: str) -> Tuple[List[Dict[str
     from workers.moss_worker import run_request as run_moss
 
     if not config.MOSS_MODEL_PATH or not config.MOSS_REVISION or not config.MOSS_CUSTOM_CODE_APPROVED:
-        raise RuntimeError("MOSS backend is not configured: local model/revision/custom-code approval required; no legacy fallback")
+        raise RuntimeError("MOSS backend is not configured: local model/revision/custom-code approval required; no automatic fallback")
     source_digest = hashlib.sha256()
     with vocals_wav.open("rb") as source_file:
         for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
@@ -731,7 +458,7 @@ def _stage_moss_transcribe(vocals_wav: Path, device: str) -> Tuple[List[Dict[str
         finally:
             _release_cuda_memory()
     if result.get("status") not in {"ok", "partial"} or not result.get("segments"):
-        raise RuntimeError(f"MOSS transcription did not complete: {result.get('error') or result.get('review_reasons')}; no legacy fallback")
+        raise RuntimeError(f"MOSS transcription did not complete: {result.get('error') or result.get('review_reasons')}; no automatic fallback")
     # A token-limit/invalid stream must be reviewed before publishing a source script.
     blocking_reasons = [reason for reason in result.get("review_reasons", [])
                         if reason != "source_wave_tail_within_explicit_0.05s_budget_tolerance"]
@@ -855,19 +582,12 @@ def _build_and_save_script(
             for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
                 digest.update(chunk)
         source_id = f"sha256:{digest.hexdigest()}"
-        def package_version(name: str) -> str | None:
-            try:
-                return importlib.metadata.version(name)
-            except importlib.metadata.PackageNotFoundError:
-                return None
-        backend = evidence_context.get("backend", "legacy")
         provenance = [
-            EvidenceProvenance(stage="asr", model=("OpenMOSS-Team/MOSS-Transcribe-Diarize" if backend == "moss"
-                                                   else getattr(args, "whisper_model", None)),
-                               model_version=(evidence_context.get("model_revision") if backend == "moss" else package_version("whisperx")),
+            EvidenceProvenance(stage="asr", model="OpenMOSS-Team/MOSS-Transcribe-Diarize",
+                               model_version=evidence_context.get("model_revision"),
                                source_id=source_id,
                                parameters={"audio_source": "dialogue", "language": getattr(args, "source_lang", None) or detected_lang or None,
-                                           "timestamp_granularity": "segment" if backend == "moss" else "word_or_unknown",
+                                           "timestamp_granularity": "segment",
                                            "preprocessing": evidence_context.get("preprocessing"),
                                            "source_audio_id": evidence_context.get("source_audio_id"),
                                            "source_wave_duration": evidence_context.get("source_wave_duration"),
@@ -875,15 +595,14 @@ def _build_and_save_script(
                                            "input_media_tail_tolerance_seconds": evidence_context.get("input_media_tail_tolerance_seconds"),
                                            "source_language_kind": "user_declared" if getattr(args, "source_lang", None) else (
                                                "model_detected" if detected_lang else "unknown")}),
-            EvidenceProvenance(stage="diarization", model=("OpenMOSS-Team/MOSS-Transcribe-Diarize" if backend == "moss"
-                                                           else "pyannote/speaker-diarization-3.1"),
-                               model_version=(evidence_context.get("model_revision") if backend == "moss" else package_version("pyannote.audio")),
+            EvidenceProvenance(stage="diarization", model="OpenMOSS-Team/MOSS-Transcribe-Diarize",
+                               model_version=evidence_context.get("model_revision"),
                                source_id=source_id,
                                parameters={"audio_source": "dialogue", "device": evidence_context.get("device"),
                                            "fallback_reason": evidence_context.get("fallback_reason"),
                                            "speaker_scope": evidence_context.get("speaker_scope"),
-                                           "timestamp_correction_policy": "clamp_source_bounds_tolerance_0.05s" if backend == "moss" else None,
-                                           "activity_kind": "joint_generated_derived_timestamps" if backend == "moss" else "diarizer_activity"}),
+                                           "timestamp_correction_policy": "clamp_source_bounds_tolerance_0.05s",
+                                           "activity_kind": "joint_generated_derived_timestamps"}),
         ]
         evidence = build_source_evidence(
             evidence_context.get("raw_segments") or [], evidence_context.get("diarization_spans") or [],
@@ -897,6 +616,8 @@ def _build_and_save_script(
     script = ProjectScript(
         project_id=project_id,
         mode=args.mode,
+        parse_backend="moss",
+        model_parameters=existing.model_parameters if existing else None,
         source_lang=getattr(args, "source_lang", None) or (existing.source_lang if existing else None) or detected_lang or None,
         glossary=existing.glossary if existing else {},
         media=MediaInfo(
@@ -978,9 +699,6 @@ def parse_args() -> argparse.Namespace:
         choices=["auto", "cuda", "cpu"],
         help="计算设备（默认 auto 自动探测 CUDA 并支持 OOM 降级）",
     )
-    parser.add_argument("--parse-backend", choices=["moss", "legacy"], default=None,
-                        help="解析后端，默认 PARSE_BACKEND=moss；legacy 为显式旧链回滚")
-    parser.add_argument("--skip-diarization", action="store_true", help="仅 legacy：跳过 pyannote 说话人聚类")
     parser.add_argument("--skip-llm", action="store_true", help="跳过 LLM 翻译与情绪标注")
     parser.add_argument("--no-natural-polish", action="store_true", help="关闭全片剧本分析与口语润色（仅单轮直译）")
     parser.add_argument("--web-search", action="store_true", help="翻译前联网校对专有名词与译名")
@@ -1001,22 +719,13 @@ def run_pipeline(args: argparse.Namespace) -> Path:
     args.output_dir = args.output_dir.resolve()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     device = _resolve_device(args.device)
-    backend = getattr(args, "parse_backend", None) or config.PARSE_BACKEND
-    if backend not in {"moss", "legacy"}:
-        raise RuntimeError(f"Unknown parse backend: {backend}; no automatic fallback")
-    model_summary = (f"MOSS revision={config.MOSS_REVISION or '(not configured)'}, timestamps=segment"
-                     if backend == "moss" else "legacy WhisperX + pyannote")
-    _log(
-        "Init",
-        f"project={args.project_id}, backend={backend}, device={device}, {model_summary}, "
-        f"HF_HOME={os.getenv('HF_HOME', '(default)')}, TORCH_HOME={os.getenv('TORCH_HOME', '(default)')}",
-    )
-    if backend == "moss":
-        _preflight_moss(device)
+    _log("Init", f"project={args.project_id}, backend=MOSS, device={device}, revision={config.MOSS_REVISION}")
+    _preflight_moss(device)
 
     # Publish new audio separately so a failed reparse preserves the previous script's tracks.
     cache_key = {"input": str(args.input.resolve()), "size": args.input.stat().st_size,
-                 "mtime_ns": args.input.stat().st_mtime_ns}
+                 "mtime_ns": args.input.stat().st_mtime_ns,
+                 "separation_version": "silence_chunks_v1", "hop_seconds": os.getenv("BANQUET_HOP_SECONDS", "")}
     cached = None
     for folder in sorted(args.output_dir.glob("cinematic-*")):
         marker = folder / "separation_complete.json"
@@ -1031,12 +740,11 @@ def run_pipeline(args: argparse.Namespace) -> Path:
         with tempfile.TemporaryDirectory(prefix="stagetts_work_") as work_tmp:
             extracted_wav = Path(work_tmp) / "extracted_audio.wav"
             duration = _extract_wav_and_probe(args.input, extracted_wav)
-            if backend == "moss":
-                with wave.open(str(extracted_wav), "rb") as extracted_audio:
-                    waveform_duration = extracted_audio.getnframes() / extracted_audio.getframerate()
-                if not 0 < waveform_duration <= min(config.MOSS_MAX_AUDIO_SECONDS, 5400.0) + 0.05:
-                    raise RuntimeError(f"MOSS initial audio budget exceeded or unknown waveform duration: {waveform_duration:.6f}s; "
-                                       "audio exceeds configured MOSS input limit (maximum 90 minutes)")
+            with wave.open(str(extracted_wav), "rb") as extracted_audio:
+                waveform_duration = extracted_audio.getnframes() / extracted_audio.getframerate()
+            if not 0 < waveform_duration <= min(config.MOSS_MAX_AUDIO_SECONDS, 5400.0) + 0.05:
+                raise RuntimeError(f"MOSS initial audio budget exceeded or unknown waveform duration: {waveform_duration:.6f}s; "
+                                   "audio exceeds configured MOSS input limit (maximum 90 minutes)")
             if cached is None:
                 _stage_banquet(extracted_wav, cinematic_dir, device)
             else:
@@ -1044,27 +752,8 @@ def run_pipeline(args: argparse.Namespace) -> Path:
             vocals_wav, bgm_wav, cinematic_stems = _finish_four_stems(cinematic_dir, args.project_id)
             (cinematic_dir / "separation_complete.json").write_text(json.dumps(cache_key), encoding="utf-8")
 
-        if backend == "moss":
-            _log("Stage2", "MOSS joint ASR + speaker segment timestamps (no word alignment)")
-            raw_segments, evidence_context, detected_lang = _stage_moss_transcribe(vocals_wav, device)
-        elif backend == "legacy":
-            audio, aligned_result, detected_lang = _stage_whisperx_asr_align(
-                vocals_wav=vocals_wav,
-                compute_type=getattr(args, "compute_type", "float16"),
-                whisper_model=getattr(args, "whisper_model", "large-v3"),
-                device=device,
-            )
-            evidence_context: Dict[str, Any] = {}
-            raw_segments = _stage_diarize(
-                audio=audio,
-                aligned_result=aligned_result,
-                device=device,
-                skip_diarization=args.skip_diarization,
-                evidence_context=evidence_context,
-                language=detected_lang,
-            )
-        else:
-            raise RuntimeError(f"Unknown parse backend: {backend}; no automatic fallback")
+        _log("Stage2", "MOSS 联合转写及句级时间")
+        raw_segments, evidence_context, detected_lang = _stage_moss_transcribe(vocals_wav, device)
         review_count = sum(seg["alignment_needs_review"] or seg["speaker_needs_review"] for seg in raw_segments)
         if review_count:
             _log("Stage3", f"{review_count} 条片段的原文范围或说话人待人工校对")
