@@ -12,12 +12,16 @@ import {
   translateProject,
   uploadProjectMedia,
 } from "../services/api";
+import { createDefaultStageForProject, instantiateStageTemplate } from "../stage/stageTemplates";
 import type {
   CharacterConfig,
   ProjectMode,
   ProjectScript,
   Segment,
   SegmentPatch,
+  StageConfig,
+  StageCue,
+  StageLayer,
   StemVolumes,
   SubtitleBurnMode,
   VoicePreset,
@@ -119,6 +123,7 @@ interface ProjectState {
   pastScripts: ProjectScript[];
   futureScripts: ProjectScript[];
   lastUndoMergeKey: { key: string; ts: number } | null;
+  selectedStageLayerId: string | null;
 
   initWorkspace: () => Promise<void>;
   clearError: () => void;
@@ -171,6 +176,27 @@ interface ProjectState {
   updateCharacter: (speakerKey: string, patch: Partial<CharacterConfig>) => void;
   addCharacter: (name: string) => string | null;
   mergeCharacters: (source: string, destination: string) => void;
+  selectStageLayer: (layerId: string | null) => void;
+  ensureStageInitialized: () => StageConfig | null;
+  updateStage: (
+    updater: Partial<StageConfig> | ((stage: StageConfig) => StageConfig),
+    options?: { skipHistory?: boolean; mergeKey?: string },
+  ) => void;
+  setStageLayers: (
+    layers: StageLayer[],
+    options?: { skipHistory?: boolean; mergeKey?: string },
+  ) => void;
+  updateStageLayer: (
+    layerId: string,
+    patch: Partial<StageLayer>,
+    options?: { skipHistory?: boolean; mergeKey?: string },
+  ) => void;
+  upsertStageCue: (cue: StageCue, options?: { skipHistory?: boolean }) => void;
+  deleteStageCue: (cueId: string) => void;
+  applyStageTemplate: (
+    templateStage: StageConfig,
+    aspectOverride?: StageConfig["aspect_ratio"],
+  ) => void;
   updateTranslationSettings: (sourceLang: string | null, glossary: Record<string, string>) => void;
   retranslate: () => Promise<string>;
   loadProjectScript: (projectId: string) => Promise<void>;
@@ -459,6 +485,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   pastScripts: [],
   futureScripts: [],
   lastUndoMergeKey: null,
+  selectedStageLayerId: null,
 
   clearError: () => set({ error: null }),
 
@@ -508,6 +535,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       pastScripts: [],
       futureScripts: [],
       lastUndoMergeKey: null,
+      selectedStageLayerId: null,
       error: null,
       lastSyncMessage: null,
     });
@@ -616,6 +644,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const localScript: ProjectScript = {
         project_id: cleanName,
         mode: targetMode,
+        parse_backend: "moss",
         media: {
           source_video: isAudio ? null : objectUrl,
           vocals_wav: isAudio ? objectUrl : null,
@@ -634,7 +663,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             gpt_weights: null,
             sovits_weights: null,
             emotion_refs: {},
-            avatar: { type: "live2d", model_url: "/assets/models/host_a/model3.json" },
+            avatar: {
+              type: "live2d",
+              model_url: "",
+              sprite_pack: null,
+              expression_overrides: {},
+              motion_overrides: {},
+            },
           },
         },
         segments: [
@@ -650,6 +685,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             timing_source: "unknown",
             segment_timing_needs_review: true,
             speaker_needs_review: true,
+            overlap_status: "unchecked",
+            training_excluded: false,
             target_text: "请点击“精修”编辑本句台词，或连接后端自动识别分轨。",
             target_lang: "zh",
             emotion: "neutral",
@@ -1172,6 +1209,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       words: [],
       alignment_needs_review: true,
       speaker_needs_review: false,
+      overlap_status: "unchecked",
+      training_excluded: false,
       target_text: "新台词片段",
       target_lang: selectedSeg?.target_lang ?? "zh",
       emotion: "neutral",
@@ -1564,6 +1603,124 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         lastUndoMergeKey: null,
       };
     }),
+
+  selectStageLayer: (layerId) => set({ selectedStageLayerId: layerId }),
+
+  ensureStageInitialized: () => {
+    const state = get();
+    const script = state.script;
+    if (!script) {
+      return null;
+    }
+    if (script.stage) {
+      return script.stage;
+    }
+    const initialized = createDefaultStageForProject(script);
+    set({
+      script: {
+        ...script,
+        stage: initialized,
+      },
+    });
+    return initialized;
+  },
+
+  updateStage: (updater, options) => {
+    const state = get();
+    const script = state.script;
+    if (!script) {
+      return;
+    }
+    const baseStage = script.stage ?? createDefaultStageForProject(script);
+    const nextStage =
+      typeof updater === "function" ? updater(baseStage) : { ...baseStage, ...updater };
+    const now = Date.now();
+    const mergeKey = options?.mergeKey;
+    const shouldMerge =
+      !options?.skipHistory &&
+      Boolean(mergeKey) &&
+      state.lastUndoMergeKey !== null &&
+      state.lastUndoMergeKey.key === mergeKey &&
+      now - state.lastUndoMergeKey.ts < UNDO_MERGE_WINDOW_MS;
+    const pastScripts =
+      options?.skipHistory || shouldMerge
+        ? state.pastScripts
+        : pushPastScript(state.pastScripts, script);
+    set({
+      script: {
+        ...script,
+        stage: nextStage,
+      },
+      pastScripts,
+      futureScripts: options?.skipHistory ? state.futureScripts : [],
+      lastUndoMergeKey: mergeKey ? { key: mergeKey, ts: now } : null,
+      isDirty: true,
+    });
+  },
+
+  setStageLayers: (layers, options) => {
+    get().updateStage((stage) => ({ ...stage, layers }), {
+      skipHistory: options?.skipHistory,
+      mergeKey: options?.mergeKey,
+    });
+  },
+
+  updateStageLayer: (layerId, patch, options) => {
+    get().updateStage(
+      (stage) => ({
+        ...stage,
+        layers: stage.layers.map((layer) =>
+          layer.id === layerId ? ({ ...layer, ...patch } as StageLayer) : layer,
+        ),
+      }),
+      {
+        skipHistory: options?.skipHistory,
+        mergeKey: options?.mergeKey ?? `stage-layer:${layerId}`,
+      },
+    );
+  },
+
+  upsertStageCue: (cue, options) => {
+    get().updateStage(
+      (stage) => {
+        const exists = stage.cues.some((item) => item.id === cue.id);
+        const nextCues = exists
+          ? stage.cues.map((item) => (item.id === cue.id ? cue : item))
+          : [...stage.cues, cue];
+        nextCues.sort((a, b) => a.time - b.time);
+        return { ...stage, cues: nextCues };
+      },
+      { skipHistory: options?.skipHistory },
+    );
+  },
+
+  deleteStageCue: (cueId) => {
+    get().updateStage((stage) => ({
+      ...stage,
+      cues: stage.cues.filter((item) => item.id !== cueId),
+    }));
+  },
+
+  applyStageTemplate: (templateStage, aspectOverride) => {
+    const state = get();
+    const script = state.script;
+    if (!script) {
+      return;
+    }
+    const instantiated = instantiateStageTemplate(templateStage, script, aspectOverride);
+    set({
+      script: {
+        ...script,
+        stage: instantiated,
+      },
+      selectedStageLayerId: null,
+      pastScripts: pushPastScript(state.pastScripts, script),
+      futureScripts: [],
+      lastUndoMergeKey: null,
+      isDirty: true,
+      lastSyncMessage: `已套用舞台模板：${instantiated.template_id ?? "自定义"}`,
+    });
+  },
 
   updateTranslationSettings: (sourceLang, glossary) =>
     set((state) =>

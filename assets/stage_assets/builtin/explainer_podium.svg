@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340" fill="none">
+  <defs>
+    <linearGradient id="podiumTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#363638"/>
+      <stop offset="100%" stop-color="#222225"/>
+    </linearGradient>
+    <linearGradient id="podiumFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e1e21"/>
+      <stop offset="100%" stop-color="#111113"/>
+    </linearGradient>
+  </defs>
+  <polygon points="48,22 592,22 624,84 16,84" fill="url(#podiumTop)" stroke="#4c4c52" stroke-width="2"/>
+  <polygon points="44,84 596,84 562,326 78,326" fill="url(#podiumFront)" stroke="#323236" stroke-width="2"/>
+  <rect x="118" y="128" width="404" height="148" rx="4" fill="#151517" stroke="#2c2c30" stroke-width="1.5"/>
+  <rect x="148" y="164" width="344" height="4" rx="2" fill="#e5e5e5" fill-opacity="0.18"/>
+  <rect x="210" y="196" width="220" height="3" rx="1.5" fill="#e5e5e5" fill-opacity="0.1"/>
+</svg>

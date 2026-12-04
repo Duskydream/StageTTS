@@ -17,6 +17,8 @@ export interface AvatarActionCue {
   vrm_expression: string;
   mouth_fps: number;
   mouth: number[] | null;
+  spectrum_fps?: number;
+  spectrum?: number[][] | null;
 }
 
 export type StagePreviewMode = "video" | "stage";
