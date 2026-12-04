@@ -155,6 +155,36 @@ export class StageEngine {
     return this.app.view as HTMLCanvasElement;
   }
 
+  /**
+   * 离屏导出前等待 Live2D 模型与图片纹理加载就绪（带超时兜底，防止单个损坏资源阻塞导出）。
+   */
+  async waitUntilReady(timeoutMs = 8000): Promise<void> {
+    if (this.destroyed || !this.stageConfig || !this.script) {
+      return;
+    }
+    // 先跑一次静态帧触发各节点加载配置与纹理
+    await this.renderAt(0, 16.67, { isPlaying: false, isExportMode: false });
+
+    const waiters: Array<Promise<unknown>> = [];
+    for (const node of this.nodes.values()) {
+      if (node.waitReady) {
+        waiters.push(node.waitReady());
+      }
+    }
+    if (waiters.length > 0) {
+      await Promise.race([
+        Promise.allSettled(waiters),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+    }
+    // 给予浏览器微小缓冲完成已解码图片纹理上传
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 120);
+    });
+  }
+
   setCues(cues: AvatarActionCue[]): void {
     this.cues = cues;
   }

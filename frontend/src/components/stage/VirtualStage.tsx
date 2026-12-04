@@ -1,3 +1,4 @@
+import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LIVE2D_MODELS } from "../../lib/live2dModels";
@@ -73,6 +74,7 @@ export const VirtualStage: React.FC = () => {
   const updateCharacter = useProjectStore((s) => s.updateCharacter);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<StageEngine | null>(null);
 
   const [cuesResponse, setCuesResponse] = useState<AvatarCuesResponse | null>(null);
@@ -84,6 +86,7 @@ export const VirtualStage: React.FC = () => {
   >({});
 
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [cleanPresentMode, setCleanPresentMode] = useState(false);
   const [gizmoEnabled, setGizmoEnabled] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -227,6 +230,48 @@ export const VirtualStage: React.FC = () => {
     engineRef.current.setDebugOptions({ mouthTest, motionsOff, forceAction });
   }, [mouthTest, motionsOff, forceAction]);
 
+  // 纯净演播窗口快捷键（Esc 退出，同步监听浏览器原生全屏退出）
+  useEffect(() => {
+    if (!cleanPresentMode) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setCleanPresentMode(false);
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
+      }
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setCleanPresentMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, [cleanPresentMode]);
+
+  const enterCleanPresentMode = () => {
+    setCleanPresentMode(true);
+    const root = stageRootRef.current;
+    if (root && typeof root.requestFullscreen === "function" && !document.fullscreenElement) {
+      void root.requestFullscreen().catch(() => undefined);
+    }
+  };
+
+  const exitCleanPresentMode = () => {
+    setCleanPresentMode(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+  };
+
   // 统一 RAF 渲染循环：实时预览驱动 StageEngine.renderAt(currentTime, deltaMs)
   useEffect(() => {
     let rafId = 0;
@@ -356,125 +401,154 @@ export const VirtualStage: React.FC = () => {
     : null;
 
   return (
-    <div className="relative flex h-full min-w-0 flex-col overflow-hidden bg-[#141414] text-[#e5e5e5]">
-      {/* 顶栏（36px NLE 紧凑工具条） */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#2a2a2a] bg-[#1a1a1a] px-2.5 text-[11px] text-[#a3a3a3]">
-        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-          <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2f2f2f] bg-[#212121] px-1.5 py-0.5 text-[10px] font-medium text-[#e5e5e5]">
-            2.5D 舞台
-          </span>
-          <select
-            aria-label="舞台模板"
-            value={effectiveStage.template_id ?? ""}
-            onChange={(event) => handleSelectTemplate(event.target.value)}
-            className="h-6 max-w-[140px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
-          >
-            {presets.map((preset) => (
-              <option key={preset.preset_id} value={preset.preset_id}>
-                {preset.name}
-              </option>
-            ))}
-            {effectiveStage.template_id &&
-              !presets.some((item) => item.preset_id === effectiveStage.template_id) && (
-                <option value={effectiveStage.template_id}>自定义舞台</option>
-              )}
-          </select>
-
-          <select
-            aria-label="画幅比例"
-            value={effectiveStage.aspect_ratio}
-            onChange={(event) =>
-              handleAspectChange(event.target.value as StageConfig["aspect_ratio"])
-            }
-            className="h-6 shrink-0 rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
-          >
-            {ASPECT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          {effectiveStage.cameras.length > 0 && (
+    <div
+      ref={stageRootRef}
+      className={
+        cleanPresentMode
+          ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0d0d0d] text-[#e5e5e5]"
+          : "relative flex h-full min-w-0 flex-col overflow-hidden bg-[#141414] text-[#e5e5e5]"
+      }
+    >
+      {/* 顶栏（36px NLE 紧凑工具条；纯净演播窗口下完全隐藏便于 OBS 采集） */}
+      {!cleanPresentMode && (
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#2a2a2a] bg-[#1a1a1a] px-2.5 text-[11px] text-[#a3a3a3]">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2f2f2f] bg-[#212121] px-1.5 py-0.5 text-[10px] font-medium text-[#e5e5e5]">
+              2.5D 舞台
+            </span>
             <select
-              aria-label="当前机位"
-              value={effectiveStage.active_camera_id}
-              onChange={(event) => handleSelectCamera(event.target.value)}
-              className="h-6 max-w-[125px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+              aria-label="舞台模板"
+              value={effectiveStage.template_id ?? ""}
+              onChange={(event) => handleSelectTemplate(event.target.value)}
+              className="h-6 max-w-[140px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
             >
-              {effectiveStage.cameras.map((cam) => (
-                <option key={cam.id} value={cam.id}>
-                  机位：{cam.label}
+              {presets.map((preset) => (
+                <option key={preset.preset_id} value={preset.preset_id}>
+                  {preset.name}
+                </option>
+              ))}
+              {effectiveStage.template_id &&
+                !presets.some((item) => item.preset_id === effectiveStage.template_id) && (
+                  <option value={effectiveStage.template_id}>自定义舞台</option>
+                )}
+            </select>
+
+            <select
+              aria-label="画幅比例"
+              value={effectiveStage.aspect_ratio}
+              onChange={(event) =>
+                handleAspectChange(event.target.value as StageConfig["aspect_ratio"])
+              }
+              className="h-6 shrink-0 rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+            >
+              {ASPECT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
             </select>
-          )}
 
-          <button
-            type="button"
-            onClick={() => updateStage({ auto_focus_speaker: !effectiveStage.auto_focus_speaker })}
-            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-              effectiveStage.auto_focus_speaker
-                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-            }`}
-            title="自动平滑推近当前说话人"
-          >
-            跟焦：{effectiveStage.auto_focus_speaker ? "开" : "关"}
-          </button>
+            {effectiveStage.cameras.length > 0 && (
+              <select
+                aria-label="当前机位"
+                value={effectiveStage.active_camera_id}
+                onChange={(event) => handleSelectCamera(event.target.value)}
+                className="h-6 max-w-[125px] shrink-0 truncate rounded-[3px] border border-[#2e2e2e] bg-[#141414] px-1.5 text-[11px] text-[#d4d4d4] outline-none focus:border-[#525252]"
+              >
+                {effectiveStage.cameras.map((cam) => (
+                  <option key={cam.id} value={cam.id}>
+                    机位：{cam.label}
+                  </option>
+                ))}
+              </select>
+            )}
 
-          <button
-            type="button"
-            onClick={() => setGizmoEnabled((v) => !v)}
-            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-              gizmoEnabled
-                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-            }`}
-            title="开启或关闭画布拖拽/缩放框选"
-          >
-            框选：{gizmoEnabled ? "开" : "关"}
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateStage({ auto_focus_speaker: !effectiveStage.auto_focus_speaker })
+              }
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                effectiveStage.auto_focus_speaker
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="自动平滑推近当前说话人"
+            >
+              跟焦：{effectiveStage.auto_focus_speaker ? "开" : "关"}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setShowGrid((v) => !v)}
-            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-              showGrid
-                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-            }`}
-            title="显示三分线与中心构图网格"
-          >
-            网格
-          </button>
+            <button
+              type="button"
+              onClick={() => setGizmoEnabled((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                gizmoEnabled
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="开启或关闭画布拖拽/缩放框选"
+            >
+              框选：{gizmoEnabled ? "开" : "关"}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setSnapEnabled((v) => !v)}
-            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-              snapEnabled
-                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-            }`}
-            title="拖动图层时自动吸附中线、三分线与其他图层（按住 Alt 可临时关闭）"
-          >
-            吸附：{snapEnabled ? "开" : "关"}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowGrid((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                showGrid
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="显示三分线与中心构图网格"
+            >
+              网格
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSnapEnabled((v) => !v)}
+              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+                snapEnabled
+                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+              }`}
+              title="拖动图层时自动吸附中线、三分线与其他图层（按住 Alt 可临时关闭）"
+            >
+              吸附：{snapEnabled ? "开" : "关"}
+            </button>
+
+            <button
+              type="button"
+              onClick={enterCleanPresentMode}
+              className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#161616] px-2 text-[10px] text-[#a3a3a3] transition-colors hover:border-[#444444] hover:text-[#e5e5e5]"
+              title="进入无边框纯净演播窗口（适合演示与 OBS 采集，按 Esc 退出）"
+            >
+              <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+              <span>纯净窗口</span>
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[10px]">
+            <span className="text-[#8a8a8a]">图层 {diagnostics.layerCount}</span>
+            <span>情绪：{emotionLabel}</span>
+            <span>动作：{actionLabel}</span>
+            <span className="font-mono tabular-nums text-[#d4d4d4]">{currentTime.toFixed(2)}s</span>
+          </div>
         </div>
-
-        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[10px]">
-          <span className="text-[#8a8a8a]">图层 {diagnostics.layerCount}</span>
-          <span>情绪：{emotionLabel}</span>
-          <span>动作：{actionLabel}</span>
-          <span className="font-mono tabular-nums text-[#d4d4d4]">{currentTime.toFixed(2)}s</span>
-        </div>
-      </div>
+      )}
 
       {/* 居中按画幅自适应的统一 PixiJS 画布区 */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#111111] p-2">
+      <div
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
+          cleanPresentMode ? "bg-[#0d0d0d] p-0" : "bg-[#111111] p-2"
+        }`}
+      >
         <div
-          className="relative max-h-full max-w-full overflow-hidden rounded-[3px] border border-[#262626] bg-[#0d0d0d]"
+          className={
+            cleanPresentMode
+              ? "relative max-h-full max-w-full overflow-hidden bg-[#0d0d0d]"
+              : "relative max-h-full max-w-full overflow-hidden rounded-[3px] border border-[#262626] bg-[#0d0d0d]"
+          }
           style={{
             aspectRatio: aspectRatioCss,
             height: effectiveStage.aspect_ratio === "9:16" ? "100%" : undefined,
@@ -482,22 +556,50 @@ export const VirtualStage: React.FC = () => {
           }}
         >
           <div ref={canvasHostRef} className="h-full w-full" />
-          <StageGizmoOverlay
-            stage={effectiveStage}
-            camera={
-              frameSummary?.camera ?? {
-                x: 0.5,
-                y: 0.5,
-                zoom: 1.0,
-                cameraId: effectiveStage.active_camera_id,
-                label: "全景",
+          {!cleanPresentMode && (
+            <StageGizmoOverlay
+              stage={effectiveStage}
+              camera={
+                frameSummary?.camera ?? {
+                  x: 0.5,
+                  y: 0.5,
+                  zoom: 1.0,
+                  cameraId: effectiveStage.active_camera_id,
+                  label: "全景",
+                }
               }
-            }
-            enabled={gizmoEnabled}
-            showGrid={showGrid}
-            snapEnabled={snapEnabled}
-          />
+              enabled={gizmoEnabled}
+              showGrid={showGrid}
+              snapEnabled={snapEnabled}
+            />
+          )}
         </div>
+
+        {/* 纯净窗口悬停右上角才显露的极简播控/退出条（不干扰 OBS 采集） */}
+        {cleanPresentMode && (
+          <div className="absolute right-3 top-3 z-50 flex items-center gap-1.5 rounded-[4px] border border-white/[0.12] bg-[#141414]/85 px-2 py-1 opacity-0 transition-opacity hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setIsPlaying(!isPlaying)}
+              className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2a2a2a] px-2 text-[11px] text-[#e5e5e5] hover:bg-[#383838]"
+            >
+              {isPlaying ? (
+                <Pause className="h-3 w-3" strokeWidth={1.5} />
+              ) : (
+                <Play className="h-3 w-3" strokeWidth={1.5} />
+              )}
+              <span>{isPlaying ? "暂停" : "播放"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitCleanPresentMode}
+              className="flex h-6 items-center gap-1 rounded-[3px] bg-[#2a2a2a] px-2 text-[11px] text-[#e5e5e5] hover:bg-[#383838]"
+            >
+              <Minimize2 className="h-3 w-3" strokeWidth={1.5} />
+              <span>退出 (Esc)</span>
+            </button>
+          </div>
+        )}
 
         {cueError && (
           <div className="absolute right-3 bottom-3 rounded-[3px] border border-[#3a3a3a] bg-[#1a1a1a]/90 px-2 py-1 text-[10px] text-amber-300">
@@ -513,60 +615,62 @@ export const VirtualStage: React.FC = () => {
       </div>
 
       {/* 底部播控条 */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[#2a2a2a] bg-[#1a1a1a] px-2.5">
-        <button
-          type="button"
-          onClick={() => setIsPlaying(!isPlaying)}
-          className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#383838] bg-[#2a2a2a] px-2.5 text-[11px] text-[#f5f5f5] hover:bg-[#333333]"
-        >
-          {isPlaying ? "暂停" : "播放"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setCurrentTime(0)}
-          className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#1f1f1f] px-2 text-[11px] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
-        >
-          归零
-        </button>
+      {!cleanPresentMode && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[#2a2a2a] bg-[#1a1a1a] px-2.5">
+          <button
+            type="button"
+            onClick={() => setIsPlaying(!isPlaying)}
+            className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#383838] bg-[#2a2a2a] px-2.5 text-[11px] text-[#f5f5f5] hover:bg-[#333333]"
+          >
+            {isPlaying ? "暂停" : "播放"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentTime(0)}
+            className="h-6 shrink-0 whitespace-nowrap rounded-[3px] border border-[#2a2a2a] bg-[#1f1f1f] px-2 text-[11px] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+          >
+            归零
+          </button>
 
-        <div
-          role="slider"
-          aria-label="舞台进度"
-          aria-valuemin={0}
-          aria-valuemax={duration}
-          aria-valuenow={currentTime}
-          tabIndex={0}
-          onClick={handleSeekBarClick}
-          className="relative h-1.5 min-w-[48px] flex-1 cursor-pointer overflow-hidden rounded-[2px] bg-[#262626]"
-        >
           <div
-            className="absolute inset-y-0 left-0 bg-[#d4d4d4]"
-            style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
-          />
+            role="slider"
+            aria-label="舞台进度"
+            aria-valuemin={0}
+            aria-valuemax={duration}
+            aria-valuenow={currentTime}
+            tabIndex={0}
+            onClick={handleSeekBarClick}
+            className="relative h-1.5 min-w-[48px] flex-1 cursor-pointer overflow-hidden rounded-[2px] bg-[#262626]"
+          >
+            <div
+              className="absolute inset-y-0 left-0 bg-[#d4d4d4]"
+              style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+            />
+          </div>
+
+          <span className="shrink-0 whitespace-nowrap text-[10px] text-[#a3a3a3]">
+            {activeCue ? `#${activeCue.segment_id} ${activeSpeakerName}` : "待机"}
+          </span>
+          <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2c2c2c] bg-[#151515] px-1.5 py-0.5 text-[10px] text-[#8a8a8a]">
+            {activeCameraLabel}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setControlsOpen((value) => !value)}
+            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+              controlsOpen
+                ? "border-[#525252] bg-[#303030] text-[#ffffff]"
+                : "border-[#2a2a2a] bg-[#1f1f1f] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+            }`}
+          >
+            动作与调试
+          </button>
         </div>
-
-        <span className="shrink-0 whitespace-nowrap text-[10px] text-[#a3a3a3]">
-          {activeCue ? `#${activeCue.segment_id} ${activeSpeakerName}` : "待机"}
-        </span>
-        <span className="shrink-0 whitespace-nowrap rounded-[3px] border border-[#2c2c2c] bg-[#151515] px-1.5 py-0.5 text-[10px] text-[#8a8a8a]">
-          {activeCameraLabel}
-        </span>
-
-        <button
-          type="button"
-          onClick={() => setControlsOpen((value) => !value)}
-          className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-            controlsOpen
-              ? "border-[#525252] bg-[#303030] text-[#ffffff]"
-              : "border-[#2a2a2a] bg-[#1f1f1f] text-[#a3a3a3] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
-          }`}
-        >
-          动作与调试
-        </button>
-      </div>
+      )}
 
       {/* 折叠式调试与形象速配抽屉 */}
-      {controlsOpen && (
+      {!cleanPresentMode && controlsOpen && (
         <div className="shrink-0 space-y-2 border-t border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[10px]">
           {/* 各演员角色形象速配（直接持久化至 script.characters，彻底替代旧 localStorage） */}
           {actorLayers.length > 0 && (

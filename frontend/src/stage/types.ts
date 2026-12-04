@@ -98,6 +98,7 @@ export interface StageNode {
   readonly container: PIXI.Container;
   syncConfig(layer: StageLayer, ctx: StageNodeRuntimeContext): void | Promise<void>;
   update(layer: StageLayer, ctx: StageNodeRuntimeContext): void | Promise<void>;
+  waitReady?(): Promise<void>;
   getDiagnostics?(): StageNodeDiagnostics;
   destroy(): void;
 }

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import AsyncIterator, Dict, List, Literal
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -78,7 +78,7 @@ from backend.schemas import (
     VoicePresetDeleteResponse,
     VoicePresetListResponse,
 )
-from backend.services import stage_assets
+from backend.services import stage_assets, stage_exporter
 from backend.services.cache_cleanup import cleanup_stage_caches
 from backend.services.cluster_training import router as cluster_training_router
 from backend.services.dubbing_workflow import router as dubbing_workflow_router
@@ -1428,3 +1428,117 @@ def save_stage_preset(req: StagePresetCreateRequest) -> StagePreset:
 def remove_stage_preset(preset_id: str) -> StagePresetDeleteResponse:
     """删除指定用户自定义舞台模板（内置模板受保护）。"""
     return stage_assets.delete_stage_preset(preset_id)
+
+
+@app.websocket("/api/ws/projects/{project_id}/stage/render")
+async def render_stage_video_ws(websocket: WebSocket, project_id: str) -> None:
+    """2.5D 虚拟舞台确定性逐帧 MP4 导出 WebSocket 流端点（每 8 帧 ACK 背压 + 四轨混音合流）。"""
+    from backend.services.activity_log import begin_stage, end_stage
+
+    await websocket.accept()
+    session: stage_exporter.StageRenderSession | None = None
+    safe_id: str | None = None
+    stage_started = False
+
+    async def _send_json_safe(payload: dict) -> None:
+        try:
+            await websocket.send_json(payload)
+        except Exception:
+            pass
+
+    try:
+        safe_id = _validate_project_id(project_id)
+        raw_handshake = await websocket.receive_json()
+        req = stage_exporter.StageRenderHandshake.model_validate(raw_handshake)
+
+        with project_task_guard(safe_id):
+            script = load_project_script(safe_id)
+            begin_stage(
+                safe_id,
+                "export",
+                f"开始导出 2.5D 虚拟舞台 MP4（{req.width}×{req.height} @ {req.fps}fps）",
+            )
+            stage_started = True
+
+            session = stage_exporter.StageRenderSession(script, req)
+            ready_payload = await asyncio.to_thread(session.prepare)
+            await websocket.send_json(ready_payload)
+
+            ack_every = stage_exporter.STAGE_EXPORT_ACK_EVERY
+            finished_requested = False
+
+            while True:
+                msg = await websocket.receive()
+                msg_type = msg.get("type")
+                if msg_type == "websocket.disconnect":
+                    session.abort()
+                    end_stage(safe_id, "export", "虚拟舞台导出连接中断，已自动回收任务", level="warn")
+                    stage_started = False
+                    return
+
+                raw_bytes = msg.get("bytes")
+                if raw_bytes is not None:
+                    received = await asyncio.to_thread(session.write_frame, raw_bytes)
+                    if received % ack_every == 0:
+                        await websocket.send_json(
+                            {
+                                "type": "ack",
+                                "received": received,
+                                "total_frames": session.total_frames,
+                            }
+                        )
+                    continue
+
+                raw_text = msg.get("text")
+                if raw_text is not None:
+                    ctrl = json.loads(raw_text)
+                    ctrl_type = ctrl.get("type")
+                    if ctrl_type == "cancel":
+                        session.abort()
+                        await _send_json_safe({"type": "cancelled"})
+                        end_stage(safe_id, "export", "用户已取消虚拟舞台 MP4 导出", level="warn")
+                        stage_started = False
+                        return
+                    if ctrl_type == "finish":
+                        finished_requested = True
+                        break
+
+            if not finished_requested:
+                session.abort()
+                return
+
+            await websocket.send_json({"type": "encoding"})
+            result = await asyncio.to_thread(session.finish)
+            session = None
+
+            # 在当前持有 project_task_guard(RLock) 的事件循环线程回写 script.media.output_video
+            latest = load_project_script(safe_id)
+            latest.media.output_video = result["output_video"]
+            save_project_script(latest)
+
+            end_stage(
+                safe_id,
+                "export",
+                f"虚拟舞台 MP4 导出完成：{result['saved_path']}（{result['duration']:.1f}s）",
+                level="success",
+            )
+            stage_started = False
+            await websocket.send_json({"type": "complete", "result": result})
+    except WebSocketDisconnect:
+        if session is not None:
+            session.abort()
+        if safe_id and stage_started:
+            end_stage(safe_id, "export", "虚拟舞台导出客户端断连，已清理临时文件", level="warn")
+    except Exception as exc:
+        if session is not None:
+            session.abort()
+        if safe_id and stage_started:
+            end_stage(safe_id, "export", f"虚拟舞台导出失败：{_err_detail(exc)}", level="error")
+        await _send_json_safe({"type": "error", "detail": _err_detail(exc)})
+    finally:
+        if session is not None:
+            session.abort()
+        try:
+            await websocket.close()
+        except Exception:
+            pass

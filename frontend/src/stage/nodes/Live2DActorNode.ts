@@ -241,6 +241,7 @@ export class Live2DActorNode implements StageNode {
   private modelNaturalH = 1;
   private loadedModelUrl = "";
   private loadingModelUrl = "";
+  private loadPromise: Promise<void> | null = null;
   private loadGeneration = 0;
   private destroyed = false;
 
@@ -297,7 +298,13 @@ export class Live2DActorNode implements StageNode {
     }
 
     if (wantedUrl !== this.loadedModelUrl && wantedUrl !== this.loadingModelUrl) {
-      void this.loadModel(wantedUrl);
+      this.loadPromise = this.loadModel(wantedUrl);
+    }
+  }
+
+  async waitReady(): Promise<void> {
+    if (this.loadPromise) {
+      await this.loadPromise.catch(() => undefined);
     }
   }
 
