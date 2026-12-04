@@ -1,20 +1,34 @@
-import { SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
+import { Layers, SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
 import type React from "react";
+import { useEffect, useRef } from "react";
+import { useProjectStore } from "../../store/useProjectStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
 import { Inspector } from "../Inspector";
 import { PipelineLogsPanel } from "../panels/NodeInspectorPanel";
 import { AgentAssistantPanel } from "./AgentAssistantPanel";
+import { StageEditorPanel } from "./stage/StageEditorPanel";
 
 /**
- * 剪辑视图右侧面板：在「检查器」「AI 助手」与「运行日志」之间切换。
+ * 剪辑视图右侧面板：在「检查器」「舞台」「AI 助手」与「运行日志」之间切换。
  */
 export const EditingRightPanel: React.FC = () => {
   const rightTab = useWorkflowStore((s) => s.rightTab);
   const setRightTab = useWorkflowStore((s) => s.setRightTab);
   const runningStage = useWorkflowStore((s) => s.activityRunningStage);
+  const previewMode = useProjectStore((s) => s.previewMode);
+
+  // 切换到舞台预览模式时自动聚焦「舞台」Tab，同时允许用户随时自由切回其他 Tab
+  const prevPreviewModeRef = useRef(previewMode);
+  useEffect(() => {
+    if (previewMode === "stage" && prevPreviewModeRef.current !== "stage") {
+      setRightTab("stage");
+    }
+    prevPreviewModeRef.current = previewMode;
+  }, [previewMode, setRightTab]);
 
   const tabs = [
     { id: "inspector" as const, label: "检查器", icon: SlidersHorizontal },
+    { id: "stage" as const, label: "舞台", icon: Layers },
     { id: "agent" as const, label: "助手", icon: Sparkles },
     { id: "logs" as const, label: "日志", icon: Terminal },
   ];
@@ -53,6 +67,8 @@ export const EditingRightPanel: React.FC = () => {
           <PipelineLogsPanel />
         ) : rightTab === "agent" ? (
           <AgentAssistantPanel />
+        ) : rightTab === "stage" ? (
+          <StageEditorPanel />
         ) : (
           <Inspector />
         )}

@@ -22,6 +22,7 @@ import type {
 import { getCacheBustedUrl, useProjectStore } from "../../store/useProjectStore";
 import type { ActorLayer, StageConfig, StageLive2DAsset, StagePreset } from "../../types/script";
 import { TimelineAudio, useDubClips } from "../TimelineAudio";
+import { StageGizmoOverlay } from "./StageGizmoOverlay";
 
 const EMOTION_LABEL: Record<string, string> = {
   neutral: "平静",
@@ -83,6 +84,9 @@ export const VirtualStage: React.FC = () => {
   >({});
 
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [gizmoEnabled, setGizmoEnabled] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(true);
   const [mouthTest, setMouthTest] = useState(false);
   const [motionsOff, setMotionsOff] = useState(false);
   const [forceAction, setForceAction] = useState<ForcedStageAction | null>(null);
@@ -418,6 +422,45 @@ export const VirtualStage: React.FC = () => {
           >
             跟焦：{effectiveStage.auto_focus_speaker ? "开" : "关"}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setGizmoEnabled((v) => !v)}
+            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+              gizmoEnabled
+                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+            }`}
+            title="开启或关闭画布拖拽/缩放框选"
+          >
+            框选：{gizmoEnabled ? "开" : "关"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowGrid((v) => !v)}
+            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+              showGrid
+                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+            }`}
+            title="显示三分线与中心构图网格"
+          >
+            网格
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSnapEnabled((v) => !v)}
+            className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
+              snapEnabled
+                ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+                : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+            }`}
+            title="拖动图层时自动吸附中线、三分线与其他图层（按住 Alt 可临时关闭）"
+          >
+            吸附：{snapEnabled ? "开" : "关"}
+          </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[10px]">
@@ -439,6 +482,21 @@ export const VirtualStage: React.FC = () => {
           }}
         >
           <div ref={canvasHostRef} className="h-full w-full" />
+          <StageGizmoOverlay
+            stage={effectiveStage}
+            camera={
+              frameSummary?.camera ?? {
+                x: 0.5,
+                y: 0.5,
+                zoom: 1.0,
+                cameraId: effectiveStage.active_camera_id,
+                label: "全景",
+              }
+            }
+            enabled={gizmoEnabled}
+            showGrid={showGrid}
+            snapEnabled={snapEnabled}
+          />
         </div>
 
         {cueError && (
