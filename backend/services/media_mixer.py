@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import math
 import os
 import re
@@ -283,6 +284,37 @@ def _probe_wav_sample_rate(wav_path: Path, default: int = 44100) -> int:
     except (OSError, wave.Error, EOFError):
         pass
     return default
+
+
+def _probe_video_size(path: Path) -> Tuple[int, int]:
+    try:
+        proc = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "json", str(path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+        )
+        if proc.returncode == 0:
+            streams = json.loads(proc.stdout).get("streams") or []
+            if streams:
+                w = int(streams[0].get("width") or 0)
+                h = int(streams[0].get("height") or 0)
+                if w > 0 and h > 0:
+                    return w, h
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        pass
+    return 1920, 1080
+
+
+def _subtitle_canvas(script: ProjectScript) -> Tuple[int, int]:
+    """字幕画布跟随源视频分辨率，避免 PlayRes 与实际画面不一致导致字号/边距失真。"""
+    if script.media.source_video:
+        try:
+            path = config.resolve_media_path(script.media.source_video)
+        except ValueError:
+            return 1920, 1080
+        if path.is_file():
+            return _probe_video_size(path)
+    return 1920, 1080
 
 
 def _resolve_render_window(
@@ -983,12 +1015,15 @@ def mix_and_render(
         tmp_mp4 = render_dir / target_filename
         video_filters: List[str] = []
         if burn_subtitles != "none":
+            canvas_w, canvas_h = _subtitle_canvas(script)
             ass_path = write_ass_file(
                 script,
                 burn_subtitles,
                 project_dir / "subtitles.ass",
                 range_start=eff_start if is_ranged else None,
                 range_end=eff_end if is_ranged else None,
+                width=canvas_w,
+                height=canvas_h,
             )
             video_filters.append(_ass_filter_relative(ass_path, project_dir))
         if burn_watermark:
@@ -1076,12 +1111,15 @@ def export_project_deliverables(
         eff_start, eff_end, is_ranged = _resolve_render_window(
             script.media.duration, range_start, range_end,
         )
+        canvas_w, canvas_h = _subtitle_canvas(script)
         write_ass_file(
             script,
             export_ass_sidecar,
             workspace_ass,
             range_start=eff_start if is_ranged else None,
             range_end=eff_end if is_ranged else None,
+            width=canvas_w,
+            height=canvas_h,
         )
         subtitle_url = f"/workspace/{script.project_id}/{ass_name}"
         copied_ass = (

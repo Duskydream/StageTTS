@@ -159,6 +159,8 @@ class StageRenderSession:
                     self.tmp_dir / "burn.ass",
                     range_start=self.eff_start if self.is_ranged else None,
                     range_end=self.eff_end if self.is_ranged else None,
+                    width=self.width,
+                    height=self.height,
                 )
                 vf_parts.append(_ass_filter_relative(ass_path, self.project_dir))
             if self.req.burn_watermark:
@@ -298,6 +300,8 @@ class StageRenderSession:
                     workspace_ass,
                     range_start=self.eff_start if self.is_ranged else None,
                     range_end=self.eff_end if self.is_ranged else None,
+                    width=self.width,
+                    height=self.height,
                 )
                 subtitle_url = f"/workspace/{self.script.project_id}/{ass_name}"
                 copied_ass = (

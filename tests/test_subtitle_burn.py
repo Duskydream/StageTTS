@@ -1,4 +1,5 @@
 import math
+import re
 import shutil
 import subprocess
 import tempfile
@@ -222,6 +223,73 @@ class SubtitleBurnTests(unittest.TestCase):
                 )
             self.assertEqual(resp.status_code, 200, resp.text)
             self.assertEqual(resp.json()["output_video"], "/workspace/fit_spill/output.mp4")
+
+
+class SubtitleTypographyTests(unittest.TestCase):
+    """行宽上限、标点断行、孤行消除、长句按时间拆分、画布跟随输出分辨率。"""
+
+    def _script(self, target: str, orig: str = "", *, end: float = 8.0) -> ProjectScript:
+        return ProjectScript(
+            project_id="typo",
+            mode="video_dubbing",
+            media=MediaInfo(duration=end + 1.0),
+            characters={"S01": CharacterConfig(display_name="甲")},
+            segments=[Segment(id=0, start=0.0, end=end, speaker="S01",
+                              orig_text=orig, target_text=target)],
+        )
+
+    @staticmethod
+    def _events(ass: str) -> list[tuple[str, str, str]]:
+        return re.findall(r"^Dialogue: 0,([^,]+),([^,]+),Primary,[^,]*,0,0,0,,(.*)$", ass, re.M)
+
+    def test_lines_respect_width_cap_and_break_at_punctuation(self):
+        text = "确实，既然到了我们老家横滨，不来中华街边走边吃，那根本不可能嘛。"
+        events = self._events(subtitles.generate_ass_subtitles(self._script(text), layout="target"))
+        self.assertTrue(events)
+        lines = [ln for _, _, body in events for ln in body.split(r"\N")]
+        for line in lines:
+            self.assertLessEqual(subtitles._display_width(line), 20.0)
+        self.assertTrue(all(ln.endswith(("，", "。")) for ln in lines[:-1]), lines)
+
+    def test_overlong_text_splits_into_contiguous_chunks(self):
+        text = "这是一段很长的台词，" * 8
+        events = self._events(subtitles.generate_ass_subtitles(self._script(text), layout="target"))
+        self.assertGreaterEqual(len(events), 2)
+        self.assertEqual(events[0][0], "0:00:00.00")
+        self.assertEqual(events[-1][1], "0:00:08.00")
+        for (_, prev_end, _), (next_start, _, _) in zip(events, events[1:]):
+            self.assertEqual(prev_end, next_start)
+        for _, _, body in events:
+            self.assertLessEqual(len(body.split(r"\N")), 2)
+
+    def test_orphan_last_line_is_rebalanced(self):
+        text = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌"
+        events = self._events(subtitles.generate_ass_subtitles(self._script(text), layout="target"))
+        lines = [ln for _, _, body in events for ln in body.split(r"\N")]
+        self.assertGreaterEqual(len(lines), 2)
+        self.assertGreaterEqual(subtitles._display_width(lines[-1]), 3.0)
+
+    def test_playres_and_font_follow_output_canvas(self):
+        script = self._script("今天天气真不错呀。")
+        vertical = subtitles.generate_ass_subtitles(script, layout="target", width=1080, height=1920)
+        self.assertIn("PlayResX: 1080", vertical)
+        self.assertIn("PlayResY: 1920", vertical)
+        vertical_fs = int(re.search(r"Style: Primary,[^,]+,(\d+)", vertical).group(1))
+        self.assertLess(vertical_fs, 58)
+        small = subtitles.generate_ass_subtitles(script, layout="target", width=1280, height=720)
+        self.assertIn("PlayResX: 1280", small)
+        self.assertEqual(int(re.search(r"Style: Primary,[^,]+,(\d+)", small).group(1)), 39)
+
+    def test_bilingual_block_height_stays_within_budget(self):
+        target = "这是一段很长的中文译文，" * 6
+        orig = "これはとても長い日本語の原文です、" * 6
+        ass = subtitles.generate_ass_subtitles(self._script(target, orig), layout="bilingual")
+        for _, _, body in self._events(ass):
+            parts = body.split(r"\N{\rSecondary}")
+            primary = parts[0].split(r"\N") if parts[0] else []
+            secondary = parts[1].split(r"\N") if len(parts) > 1 else []
+            height = len(primary) * 58 * 1.22 + len(secondary) * 38 * 1.22
+            self.assertLessEqual(height, 1080 * 0.24 + 1.0, body)
 
 
 if __name__ == "__main__":
