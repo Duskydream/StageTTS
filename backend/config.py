@@ -289,10 +289,18 @@ MIN_DURATION_REFLECTION_SECONDS: float = 1.0
 SHORT_SLOT_NO_REFLECT_SECONDS: float = 0.8
 MAX_REFLECTION_ROUNDS: int = 2
 MAX_GENTLE_SPEED: float = 1.15
+# 减速下限与 1.15x 自动变速上限互为倒数（铁律 #6），不要单独放宽
 MIN_GENTLE_SPEED: float = 0.88
+# 源说话区间贴合：配音短于原声还在说的区间（含句内气口）时温和减速铺满
+FILL_SPAN_TARGET_RATIO: float = 0.97
+# 区间内真实发声占比过低说明原声本就稀疏，不该靠拖慢配音去填静音
+FILL_SPAN_MIN_ACTIVE_RATIO: float = 0.55
+FILL_SPAN_MIN_SECONDS: float = 0.6
 # 合成成品内部长静音确定性压缩（无需重译）
 SYNTH_INTERNAL_SILENCE_MAX_SECONDS: float = 1.2
 SYNTH_INTERNAL_SILENCE_KEEP_SECONDS: float = 0.35
+# 导出时溢出到下一句的重叠小于此值视为听感无害，不阻断导出也不触发自动加速
+EXPORT_COLLISION_TOLERANCE_SECONDS: float = 0.15
 
 # CORS 默认放行端口（Vite 开发服务器）
 ALLOWED_ORIGINS: list[str] = [

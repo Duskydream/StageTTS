@@ -136,6 +136,62 @@ class DurationQATest(unittest.TestCase):
         slacks = synthesis.compute_tail_slack_map(ordered, 10.0)
         self.assertGreaterEqual(slacks[1], 0.24)
 
+    def _run_fill(self, seg, window, slot, *, measured):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "seg.wav"
+            wav.write_bytes(b"OLD")
+            adjusted = Path(tmp) / "adjusted.wav"
+            adjusted.write_bytes(b"NEW")
+            seg.tts_wav = str(wav)
+            with (
+                patch.object(synthesis.config, "resolve_media_path", return_value=wav),
+                patch.object(synthesis, "apply_gentle_tempo", return_value=adjusted) as tempo,
+                patch.object(synthesis, "measure_wav_duration", return_value=measured),
+            ):
+                synthesis._fill_speech_span(seg, window, slot)
+            return tempo, wav.read_bytes() == b"NEW"
+
+    def test_fill_speech_span_slows_front_loaded_dub(self):
+        seg = self._seg(slot=8.5, actual=4.47)
+        tempo, written = self._run_fill(seg, (0.0, 8.5, 5.13), 8.5, measured=5.08)
+        self.assertTrue(written)
+        self.assertAlmostEqual(tempo.call_args.args[1], config.MIN_GENTLE_SPEED, places=3)
+        self.assertEqual(seg.actual_duration, 5.08)
+        self.assertAlmostEqual(seg.applied_speed_factor, config.MIN_GENTLE_SPEED, places=3)
+
+    def test_fill_speech_span_targets_span_not_active_seconds(self):
+        # 源区间 6.5s、真实发声 6.0s：旧的欠长判定认为已填满，新贴合仍应铺满区间。
+        seg = self._seg(slot=6.5, actual=6.0)
+        self.assertIsNone(synthesis._check_duration(seg, speech_window=(0.0, 6.5, 6.0)))
+        tempo, written = self._run_fill(seg, (0.0, 6.5, 6.0), 6.5, measured=6.3)
+        self.assertTrue(written)
+        self.assertAlmostEqual(tempo.call_args.args[1], 0.952, places=3)
+
+    def test_fill_speech_span_keeps_cumulative_cap(self):
+        seg = self._seg(slot=8.5, actual=4.47, applied_speed_factor=1.15)
+        tempo, _ = self._run_fill(seg, (0.0, 8.5, 5.13), 8.5, measured=5.85)
+        self.assertAlmostEqual(tempo.call_args.args[1], round(config.MIN_GENTLE_SPEED / 1.15, 3), places=3)
+        self.assertAlmostEqual(seg.applied_speed_factor, config.MIN_GENTLE_SPEED, places=2)
+
+    def test_fill_speech_span_skips_sparse_source(self):
+        seg = self._seg(slot=8.8, actual=3.9)
+        tempo, written = self._run_fill(seg, (0.0, 8.53, 3.0), 8.8, measured=5.0)
+        tempo.assert_not_called()
+        self.assertFalse(written)
+
+    def test_fill_speech_span_respects_user_choices(self):
+        for kwargs in ({"speed_factor": 1.06}, {"keep_original": True}):
+            with self.subTest(**kwargs):
+                seg = self._seg(slot=8.5, actual=4.47, **kwargs)
+                tempo, _ = self._run_fill(seg, (0.0, 8.5, 5.13), 8.5, measured=5.08)
+                tempo.assert_not_called()
+
+    def test_fill_speech_span_noop_when_already_filled(self):
+        seg = self._seg(slot=8.5, actual=8.4)
+        tempo, _ = self._run_fill(seg, (0.0, 8.5, 8.0), 8.5, measured=8.4)
+        tempo.assert_not_called()
+        self.assertIsNone(seg.applied_speed_factor)
+
 
 class ReRefineApiTest(unittest.TestCase):
     def setUp(self):

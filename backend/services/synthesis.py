@@ -219,6 +219,26 @@ def _rewrite_overflow(
     return rewrites
 
 
+def _apply_extra_tempo(seg: Segment, extra_speed: float, *, longer: bool) -> bool:
+    """对成品追加一次不变调变速，复测确认朝目标方向变化后才覆盖写入。"""
+    wav_path = config.resolve_media_path(seg.tts_wav)
+    before = seg.actual_duration
+    with tempfile.TemporaryDirectory(dir=wav_path.parent) as tmp_dir:
+        adjusted = apply_gentle_tempo(wav_path, extra_speed, Path(tmp_dir))
+        duration = measure_wav_duration(adjusted)
+        improved = duration > before if longer else duration < before
+        if not improved:
+            return False
+        source_rms = seg.speech_cue.rms_dbfs if seg.speech_cue else None
+        if source_rms is not None:
+            match_wav_to_source_rms(adjusted, source_rms)
+        adjusted.replace(wav_path)
+        seg.tts_source_rms_dbfs = source_rms
+        seg.actual_duration = duration
+        seg.applied_speed_factor = round((seg.applied_speed_factor or 1.0) * extra_speed, 3)
+        return True
+
+
 def _fit_wav(seg: Segment, check: SegmentDurationCheck) -> None:
     """在不改变用户显式 speed_factor 的前提下，对仍偏离的音频做温和兜底。"""
     if not seg.tts_wav or seg.speed_factor != 1.0:
@@ -233,24 +253,29 @@ def _fit_wav(seg: Segment, check: SegmentDurationCheck) -> None:
         extra_speed = round(max(check.fill_ratio, minimum_speed / speed), 3)
         if extra_speed >= 0.99:
             return
+    _apply_extra_tempo(seg, extra_speed, longer=check.duration_state != "too_long")
 
-    wav_path = config.resolve_media_path(seg.tts_wav)
-    with tempfile.TemporaryDirectory(dir=wav_path.parent) as tmp_dir:
-        adjusted = apply_gentle_tempo(wav_path, extra_speed, Path(tmp_dir))
-        duration = measure_wav_duration(adjusted)
-        improved = (
-            duration < check.actual_duration
-            if check.duration_state == "too_long"
-            else duration > check.actual_duration
-        )
-        if improved:
-            source_rms = seg.speech_cue.rms_dbfs if seg.speech_cue else None
-            if source_rms is not None:
-                match_wav_to_source_rms(adjusted, source_rms)
-            adjusted.replace(wav_path)
-            seg.tts_source_rms_dbfs = source_rms
-            seg.actual_duration = duration
-            seg.applied_speed_factor = round(speed * extra_speed, 3)
+
+def _fill_speech_span(seg: Segment, window: tuple[float, float, float] | None, slot: float) -> None:
+    """把明显短于源说话区间的配音温和减速，避免整句挤在前半段、尾部大片留白。
+
+    基准是「源还在说的整段区间」（含句内气口），不是剔除停顿后的发声秒数：
+    原声节奏本来就包含这些停顿，连续发音的配音应当铺满同一区间。
+    """
+    if not seg.tts_wav or seg.keep_original or seg.speed_factor != 1.0 or window is None:
+        return
+    actual = seg.actual_duration
+    if actual is None:
+        return
+    span = min(slot, window[1] - window[0])
+    if span < config.FILL_SPAN_MIN_SECONDS or window[2] / span < config.FILL_SPAN_MIN_ACTIVE_RATIO:
+        return
+    target = span * config.FILL_SPAN_TARGET_RATIO
+    speed = seg.applied_speed_factor or 1.0
+    extra_speed = round(max(actual / target, config.MIN_GENTLE_SPEED / speed), 3)
+    if extra_speed >= 0.985:
+        return
+    _apply_extra_tempo(seg, extra_speed, longer=True)
 
 
 def _retry_rewrites(
@@ -341,12 +366,15 @@ def synthesize_with_duration_check(
         slack = tail_slacks.get(seg_id, 0.0)
         window = speech_windows.get(seg_id)
         check = _check_duration(seg, tail_slack=slack, speech_window=window)
-        if check is None:
-            continue
+        if check is not None:
+            try:
+                _fit_wav(seg, check)
+            except (OSError, RuntimeError, ValueError) as exc:
+                errors.append(f"片段 #{seg_id} 自动调速失败：{exc}")
         try:
-            _fit_wav(seg, check)
+            _fill_speech_span(seg, window, max(0.05, seg.end - seg.start))
         except (OSError, RuntimeError, ValueError) as exc:
-            errors.append(f"片段 #{seg_id} 自动调速失败：{exc}")
+            errors.append(f"片段 #{seg_id} 贴合源说话区间失败：{exc}")
         if final_check := _check_duration(seg, tail_slack=slack, speech_window=window):
             if final_check.needs_reflection:
                 remaining.append(final_check)
