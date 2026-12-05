@@ -105,11 +105,11 @@ def test_orchestrator_runs_the_selected_interpreter_and_validates_response(tmp_p
     def subprocess_run(command, **kwargs):
         assert command[0] == sys.executable
         assert Path(command[1]).name == "diarizen_worker.py"
-        request = json.loads(Path(command[command.index("--request") + 1]).read_text())
+        request = json.loads(Path(command[command.index("--request") + 1]).read_text(encoding="utf-8"))
         assert request["audio_path"] == str(audio)
         assert kwargs["timeout"] == 123
         Path(command[command.index("--output") + 1]).write_text(json.dumps({
-            "protocol_version": "1.0", "status": "completed", "diarization_spans": [span(0, 1, "A")]}))
+            "protocol_version": "1.0", "status": "completed", "diarization_spans": [span(0, 1, "A")]}), encoding="utf-8")
 
     with patch("workers.speaker_pipeline.subprocess.run", side_effect=subprocess_run):
         result = run_speaker_job(audio, {"python": sys.executable, "timeout": 123})

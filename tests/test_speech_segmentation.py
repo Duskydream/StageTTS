@@ -111,6 +111,6 @@ def test_retired_subtitle_toolchain_configuration_is_rejected(tmp_path):
     from workers.research_training import load_config
 
     config = tmp_path / "toolchain.json"
-    config.write_text('{"videosubfinder_cli":"/old/tool"}')
+    config.write_text('{"videosubfinder_cli":"/old/tool"}', encoding="utf-8")
     with pytest.raises(ValueError, match="Subtitle/OCR input"):
         load_config(config)

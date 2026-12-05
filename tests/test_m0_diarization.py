@@ -48,7 +48,7 @@ class DiarizationFallbackTest(unittest.TestCase):
         args = Namespace(project_id="m0-test", input=self.audio, output_dir=self.audio.parent,
                          mode="video_dubbing", target_lang="zh", skip_llm=True)
         saved = parse_worker._build_and_save_script(args, 2, self.audio, None, segments, "en")
-        script = ProjectScript.model_validate_json(saved.read_text())
+        script = ProjectScript.model_validate_json(saved.read_text(encoding="utf-8"))
         self.assertEqual(script.characters["UNKNOWN"].display_name, "待确认说话人")
         self.assertTrue(all(seg.speaker_fallback_reason == reason for seg in script.segments))
 

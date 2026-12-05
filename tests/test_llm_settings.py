@@ -53,7 +53,7 @@ class LLMSettingsTest(unittest.TestCase):
         response = self.put(api_key='new-secret')
         self.assertEqual(response.status_code, 200, response.text)
         self.assertNotIn('new-secret', response.text)
-        self.assertEqual(json.loads(self.path.read_text())['api_key'], 'new-secret')
+        self.assertEqual(json.loads(self.path.read_text(encoding='utf-8'))['api_key'], 'new-secret')
         response = self.put(model='third-model', api_key='')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(settings.get_llm_snapshot().api_key, 'new-secret')

@@ -236,7 +236,9 @@ class DialogueWorkflowTest(unittest.TestCase):
                 factory.return_value.__enter__.return_value = session
                 self.assertEqual(tts_client.synthesize_segments_grouped(script), ([0, 1, 2], []))
                 self.assertEqual(tts_client.synthesize_segments_grouped(script, [0]), ([0], []))
-            self.assertEqual(heard[:3], [
+            # 候选质检不通过会换种子重试（最多 3 次），按连续相同调用去重后校验角色路由。
+            routed = [entry for i, entry in enumerate(heard) if i == 0 or entry != heard[i - 1]]
+            self.assertEqual(routed[:3], [
                 ("Script A", "A.wav", {"gpt": "voice-gpt", "sovits": "voice-sovits"}),
                 ("Script B", "B.wav", {"gpt": "second-gpt", "sovits": "base-sovits"}),
                 ("Script C", "C.wav", defaults),
@@ -555,7 +557,8 @@ class DialogueWorkflowTest(unittest.TestCase):
             cjk_preview = references.automatic_reference(cjk_script, "A")
             self.assertIsNotNone(cjk_preview)
             assert cjk_preview is not None
-            self.assertEqual(cjk_preview.text, "今天天气真的非常")
+            # prepare_tts_text 会为中文参考音补句末标点。
+            self.assertEqual(cjk_preview.text, "今天天气真的非常。")
             self.assertNotIn(" ", cjk_preview.text)
 
     def test_suspicious_check_handles_non_ascii_latin_and_cyrillic(self):

@@ -127,14 +127,14 @@ class ParseEvidenceTest(unittest.TestCase):
             row = {"id": 0, "start": 0.2, "end": 1.5, "orig_text": "Hello.", "speaker": "A"}
             path = parse_worker._build_and_save_script(args, 4, source, None, [dict(row)], "en",
                                                       evidence_context={})
-            saved = ProjectScript.model_validate_json(path.read_text())
+            saved = ProjectScript.model_validate_json(path.read_text(encoding="utf-8"))
             saved.segments[0].speaker_reviewed_by_user = True
-            path.write_text(saved.model_dump_json())
+            path.write_text(saved.model_dump_json(), encoding="utf-8")
             changed = {**row, "speaker": "B", "id": 4, "start": 0.26, "end": 1.56}
             repeated = {**row, "speaker": "B", "id": 6, "start": 2, "end": 3}
             parse_worker._build_and_save_script(args, 4, source, None, [changed, repeated], "en",
                                              evidence_context={})
-            parsed = ProjectScript.model_validate_json(path.read_text())
+            parsed = ProjectScript.model_validate_json(path.read_text(encoding="utf-8"))
             first, second = parsed.segments
             self.assertEqual(first.id, 4)
             self.assertEqual(first.speaker, "A")

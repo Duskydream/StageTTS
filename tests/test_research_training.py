@@ -165,7 +165,7 @@ def test_voice_corpus_uses_scoped_speaker_ids_without_feature_models(tmp_path):
         rows.append({"audio": audio.name, "start": 0, "end": 4, "speaker": speaker,
                      "text": "はい。", "language": "ja", "rms_dbfs": -60 if i == 4 else -30,
                      "provenance": {"source": source, "origin": "original"}})
-    (corpus / "manifest.json").write_text(json.dumps({"clips": rows}))
+    (corpus / "manifest.json").write_text(json.dumps({"clips": rows}), encoding="utf-8")
     output = tmp_path / "voices"
     args = Namespace(corpus=corpus, output=output, min_clips=1, min_seconds=1,
                      min_clip_seconds=1, max_clip_seconds=10)
@@ -175,10 +175,10 @@ def test_voice_corpus_uses_scoped_speaker_ids_without_feature_models(tmp_path):
 
     with patch("workers.research_voice_corpus.subprocess.run", side_effect=ffmpeg):
         build_voice_corpus(args)
-    report = json.loads((output / "voices.json").read_text())
+    report = json.loads((output / "voices.json").read_text(encoding="utf-8"))
     assert report["group_by"] == "speaker"
     assert [[clip["row"] for clip in voice["clips"]] for voice in report["voices"]] == [[1, 2], [3]]
     for voice in report["voices"]:
-        labels = (output / "training-candidates" / voice["voice"] / "labels.list").read_text()
+        labels = (output / "training-candidates" / voice["voice"] / "labels.list").read_text(encoding="utf-8")
         assert "|ja|はい。" in labels
         assert all("similarity" not in clip for clip in voice["clips"])
