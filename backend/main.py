@@ -155,6 +155,13 @@ config.ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
 _PROJECT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
+# 与 batch_update_segments 的判定保持一致：这些字段一变，已生成的配音就不再适用。
+_AUDIO_INVALIDATING_FIELDS = (
+    "speaker", "target_text", "target_lang", "emotion", "keep_original",
+    "speed_factor", "start", "end", "orig_text",
+)
+
+
 @asynccontextmanager
 async def _app_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Run lightweight cache cleanup on backend startup without blocking readiness."""
@@ -517,6 +524,17 @@ def put_project_script(project_id: str, payload: ProjectScript) -> ProjectScript
                     segment.invalidate_audio()
                 if (segment.orig_text, segment.start, segment.end) != (before.orig_text, before.start, before.end):
                     segment.alignment_needs_review = True
+                if segment.tts_wav is None and before.tts_wav and not any(
+                    getattr(segment, field) != getattr(before, field)
+                    for field in _AUDIO_INVALIDATING_FIELDS
+                ):
+                    # 配音成品同样不是客户端能声明的：拿着合成前的旧剧本整份保存
+                    # （撤销、陈旧标签页）不得抹掉磁盘上已经生成的音频引用。
+                    segment.tts_wav = before.tts_wav
+                    segment.status = before.status
+                    segment.actual_duration = before.actual_duration
+                    segment.applied_speed_factor = before.applied_speed_factor
+                    segment.tts_source_rms_dbfs = before.tts_source_rms_dbfs
         save_project_script(payload)
     return payload
 

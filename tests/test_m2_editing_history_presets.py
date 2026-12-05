@@ -83,6 +83,50 @@ class M2EditingHistoryPresetsTests(unittest.TestCase):
                         [{"id": 0, "start": 3.0, "end": 2.0}],
                     )
 
+    def test_stale_full_script_save_cannot_drop_generated_audio(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace_dir = Path(tmp) / "workspace"
+            with patch.object(config, "WORKSPACE_DIR", workspace_dir):
+                script = _sample_script("proj_stale")
+                save_project_script(script)
+
+                # 前端撤销回合成前的副本：音频引用被清空，但台词/时间/角色都没变。
+                stale = script.model_dump(mode="json")
+                for seg in stale["segments"]:
+                    seg.update(tts_wav=None, actual_duration=None, applied_speed_factor=None, status="pending")
+                stale["segments"][0]["speaker_needs_review"] = False
+
+                with TestClient(app) as client:
+                    res = client.put("/api/projects/proj_stale/script", json=stale)
+                self.assertEqual(res.status_code, 200, res.text)
+                for seg in res.json()["segments"]:
+                    self.assertEqual(seg["status"], "ready")
+                    self.assertIsNotNone(seg["tts_wav"])
+                    self.assertIsNotNone(seg["actual_duration"])
+                self.assertFalse(res.json()["segments"][0]["speaker_needs_review"])
+
+                reloaded = load_project_script("proj_stale")
+                self.assertEqual(reloaded.segments[0].tts_wav, script.segments[0].tts_wav)
+                self.assertEqual(reloaded.segments[1].actual_duration, 2.1)
+
+    def test_changed_target_text_still_drops_audio_on_save(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace_dir = Path(tmp) / "workspace"
+            with patch.object(config, "WORKSPACE_DIR", workspace_dir):
+                save_project_script(_sample_script("proj_retext"))
+                payload = _sample_script("proj_retext").model_dump(mode="json")
+                payload["segments"][0]["target_text"] = "改写后的台词。"
+                payload["segments"][0]["tts_wav"] = None
+                payload["segments"][0]["status"] = "pending"
+
+                with TestClient(app) as client:
+                    res = client.put("/api/projects/proj_retext/script", json=payload)
+                self.assertEqual(res.status_code, 200, res.text)
+                first = res.json()["segments"][0]
+                self.assertIsNone(first["tts_wav"])
+                self.assertEqual(first["status"], "pending")
+                self.assertEqual(res.json()["segments"][1]["status"], "ready")
+
     def test_project_script_rejects_duplicate_segment_ids(self) -> None:
         script = _sample_script("proj_dup")
         payload = script.model_dump(mode="json")

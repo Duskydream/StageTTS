@@ -780,15 +780,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         error: null,
         isDirty: false,
         ...(mediaChanged ? { mediaVersion: Date.now() } : {}),
-        ...(isDifferentProject
-          ? {
-              dubbingRange: null,
-              exportRange: null,
-              pastScripts: [],
-              futureScripts: [],
-              lastUndoMergeKey: null,
-            }
-          : { futureScripts: [], lastUndoMergeKey: null }),
+        // 后端整份替换剧本后，撤销栈里的旧副本已作废；留着它会让一次撤销
+        // 把合成前的剧本（无配音引用）重新标脏并保存回磁盘。
+        pastScripts: [],
+        futureScripts: [],
+        lastUndoMergeKey: null,
+        ...(isDifferentProject ? { dubbingRange: null, exportRange: null } : {}),
       };
     }),
 
@@ -1768,7 +1765,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (get().script !== script) return "重译已在后端完成，当前编辑保留在本地";
       const errNote = result.errors?.length ? `（部分批次失败：${result.errors[0]}）` : "";
       const message = `已翻译 ${result.translated_ids.length} 条，保留 ${result.skipped_count} 条${errNote}`;
-      set({ script: result.script, isDirty: false, lastSyncMessage: message });
+      set({
+        script: result.script,
+        isDirty: false,
+        pastScripts: [],
+        futureScripts: [],
+        lastUndoMergeKey: null,
+        lastSyncMessage: message,
+      });
       return message;
     } catch (err) {
       return err instanceof Error ? err.message : "重译失败";
@@ -1995,6 +1999,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           script: res.script,
           selectedSegmentId: nextSelected,
           selectedSegmentIds: nextSelectedIds,
+          pastScripts: [],
+          futureScripts: [],
+          lastUndoMergeKey: null,
           isSynthesizing: false,
           isDirty: false,
           backendStatus: "online",
