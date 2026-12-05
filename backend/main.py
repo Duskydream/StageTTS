@@ -428,7 +428,16 @@ def rename_project_route(project_id: str, req: ProjectRenameRequest) -> Dict[str
     with project_task_guard(safe_id), project_task_guard(new_id):
         if (config.WORKSPACE_DIR.resolve() / new_id).exists():
             raise HTTPException(status_code=409, detail=f"项目 {new_id} 已存在")
-        return rename_project_files(safe_id, new_id)
+        try:
+            return rename_project_files(safe_id, new_id)
+        except PermissionError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "项目文件正被占用（音频/视频播放、导出或杀毒软件），"
+                    f"请暂停播放后重试：{exc}"
+                ),
+            ) from exc
 
 
 @app.get("/api/projects/{project_id}/script", response_model=ProjectScript)

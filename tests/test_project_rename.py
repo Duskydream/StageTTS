@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +12,7 @@ from backend import config
 from backend.agent.tools import save_project_script
 from backend.main import app
 from backend.schemas import CharacterConfig, MediaInfo, ProjectScript, Segment
+from backend.services import project_rename
 from backend.services.activity_log import get_activity, log_activity
 
 
@@ -93,6 +95,78 @@ class RenameProjectTests(unittest.TestCase):
                     404,
                 )
                 self.assertEqual(client.get("/api/projects").json()["projects"], ["proj_a", "proj_b"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows 独占句柄才会阻塞目录改名")
+    def test_rename_reports_conflict_while_a_project_file_is_held_open(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "workspace"
+            with patch.object(config, "WORKSPACE_DIR", workspace), patch.object(
+                project_rename, "_RENAME_RETRY_DELAY", 0.0
+            ):
+                save_project_script(_sample_script("proj_busy"))
+                wav = workspace / "proj_busy" / "tts" / "seg_0000.wav"
+                wav.parent.mkdir(parents=True, exist_ok=True)
+                wav.write_bytes(b"RIFF")
+
+                with open(wav, "rb"), TestClient(app) as client:
+                    res = client.put(
+                        "/api/projects/proj_busy/rename", json={"new_project_id": "proj_busy_new"}
+                    )
+                self.assertEqual(res.status_code, 409, res.text)
+                self.assertIn("占用", res.json()["detail"])
+                self.assertTrue((workspace / "proj_busy" / "script.json").is_file())
+                self.assertFalse((workspace / "proj_busy_new").exists())
+
+    def test_rename_retries_a_transient_lock(self) -> None:
+        original_rename = Path.rename
+        attempts = []
+
+        def flaky_rename(self: Path, target: Path) -> None:
+            attempts.append(target)
+            if len(attempts) == 1:
+                raise PermissionError(5, "拒绝访问")
+            original_rename(self, target)
+
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "workspace"
+            with patch.object(config, "WORKSPACE_DIR", workspace), patch.object(
+                project_rename, "_RENAME_RETRY_DELAY", 0.0
+            ), patch.object(Path, "rename", flaky_rename):
+                save_project_script(_sample_script("proj_flaky"))
+                result = project_rename.rename_project_files("proj_flaky", "proj_flaky_new")
+                self.assertEqual(result["new_project_id"], "proj_flaky_new")
+                self.assertGreaterEqual(len(attempts), 2)
+                self.assertTrue((workspace / "proj_flaky_new" / "script.json").is_file())
+
+    def test_failed_rewrite_restores_json_contents_and_folder_name(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "workspace"
+            with patch.object(config, "WORKSPACE_DIR", workspace):
+                save_project_script(_sample_script("proj_half"))
+                project_dir = workspace / "proj_half"
+                original = {
+                    path: path.read_text(encoding="utf-8") for path in project_dir.rglob("*.json")
+                }
+                self.assertGreaterEqual(len(original), 2)
+
+                real_write = project_rename._atomic_write_text
+                calls = []
+
+                def fail_second_write(path: Path, text: str) -> None:
+                    calls.append(path)
+                    if len(calls) == 2:
+                        raise PermissionError(5, "拒绝访问")
+                    real_write(path, text)
+
+                with patch.object(project_rename, "_atomic_write_text", fail_second_write):
+                    with self.assertRaises(PermissionError):
+                        project_rename.rename_project_files("proj_half", "proj_half_new")
+
+                self.assertTrue(project_dir.is_dir())
+                self.assertFalse((workspace / "proj_half_new").exists())
+                for path, text in original.items():
+                    self.assertEqual(path.read_text(encoding="utf-8"), text)
+                self.assertEqual(sorted(p.name for p in project_dir.rglob("*.tmp")), [])
 
 
 if __name__ == "__main__":
