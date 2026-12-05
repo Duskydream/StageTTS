@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   ApiError,
   deleteProject as apiDeleteProject,
+  renameProject as apiRenameProject,
   restoreProjectSnapshot as apiRestoreProjectSnapshot,
   saveProjectScript as apiSaveProjectScript,
   synthesizeSegments as apiSynthesizeSegments,
@@ -132,6 +133,7 @@ interface ProjectState {
   bumpMediaVersion: () => void;
   closeProject: () => void;
   deleteProject: (projectId: string) => Promise<boolean>;
+  renameProject: (projectId: string, newProjectId: string) => Promise<boolean>;
   importMediaFile: (file: File) => Promise<void>;
   setScript: (script: ProjectScript) => void;
   setMode: (mode: ProjectMode) => void;
@@ -578,6 +580,26 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "删除项目失败";
+      set({ isLoading: false, error: msg, lastSyncMessage: msg });
+      return false;
+    }
+  },
+
+  renameProject: async (projectId, newProjectId) => {
+    set({ isLoading: true, error: null });
+    try {
+      await apiRenameProject(projectId, newProjectId);
+      set((state) => ({
+        projectList: state.projectList.map((id) => (id === projectId ? newProjectId : id)),
+        ...(state.script?.project_id === projectId
+          ? { script: { ...state.script, project_id: newProjectId } }
+          : {}),
+        isLoading: false,
+        lastSyncMessage: `已重命名项目 ${projectId} → ${newProjectId}`,
+      }));
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "重命名项目失败";
       set({ isLoading: false, error: msg, lastSyncMessage: msg });
       return false;
     }

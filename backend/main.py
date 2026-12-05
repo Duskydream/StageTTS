@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import AsyncIterator, Dict, List, Literal
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -100,7 +100,8 @@ from backend.services.llm_settings import (
     save_llm_settings,
     test_llm_connection,
 )
-from backend.services.media_mixer import check_ffmpeg_available
+from backend.services.media_mixer import _subtitle_canvas, check_ffmpeg_available
+from backend.services.project_rename import rename_project_files
 from backend.services.references import automatic_reference, store_reference_audio
 from backend.services.subtitles import generate_ass_subtitles
 from backend.services.task_runner import (
@@ -404,6 +405,23 @@ def delete_project(project_id: str) -> Dict[str, str]:
             raise FileNotFoundError(f"未找到项目目录: {safe_id}")
         shutil.rmtree(project_dir)
     return {"status": "deleted", "project_id": safe_id}
+
+
+class ProjectRenameRequest(BaseModel):
+    new_project_id: str
+
+
+@app.put("/api/projects/{project_id}/rename")
+def rename_project_route(project_id: str, req: ProjectRenameRequest) -> Dict[str, object]:
+    """重命名项目：同步修改 workspace 文件夹名与剧本/快照中的路径引用。"""
+    safe_id = _validate_project_id(project_id)
+    new_id = _validate_project_id(req.new_project_id)
+    if new_id == safe_id:
+        raise ValueError("新项目名与原项目名相同")
+    with project_task_guard(safe_id), project_task_guard(new_id):
+        if (config.WORKSPACE_DIR.resolve() / new_id).exists():
+            raise HTTPException(status_code=409, detail=f"项目 {new_id} 已存在")
+        return rename_project_files(safe_id, new_id)
 
 
 @app.get("/api/projects/{project_id}/script", response_model=ProjectScript)
@@ -1123,7 +1141,8 @@ def download_project_subtitles(
     """导出指定项目的 ASS 字幕文件（原文、译文或双语对照）。"""
     safe_id = _validate_project_id(project_id)
     script = load_project_script(safe_id)
-    ass_content = generate_ass_subtitles(script, layout=layout)
+    canvas_w, canvas_h = _subtitle_canvas(script)
+    ass_content = generate_ass_subtitles(script, layout=layout, width=canvas_w, height=canvas_h)
     return Response(
         content=ass_content.encode("utf-8-sig"),
         media_type="text/x-ssa; charset=utf-8",

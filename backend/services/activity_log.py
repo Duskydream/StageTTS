@@ -117,6 +117,16 @@ def clear_activity(project_id: str) -> None:
     with _lock:
         _activities.pop(project_id, None)
 
+def rename_project_activity(project_id: str, new_project_id: str) -> None:
+    """项目改名后把内存中的活动时间线迁移到新 project_id。"""
+    with _lock:
+        state = _activities.pop(project_id, None)
+        if state is None:
+            return
+        state["project_id"] = new_project_id
+        state["updated_at"] = time.time()
+        _activities[new_project_id] = state
+
 
 def running_stage(project_id: str) -> Optional[str]:
     with _lock:

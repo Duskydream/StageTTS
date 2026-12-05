@@ -1,7 +1,16 @@
-import { ChevronRight, Clapperboard, FolderOpen, RefreshCw, Trash2, Upload } from "lucide-react";
+import {
+  ChevronRight,
+  Clapperboard,
+  FolderOpen,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { useProjectStore } from "../../store/useProjectStore";
+import { RenameProjectControl } from "./RenameProjectControl";
 
 /**
  * Premiere 风格极简项目启动器（去口号、图标+操作直达）。
@@ -19,6 +28,7 @@ export const WelcomeCanvas: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   const handleFiles = (files: FileList | null) => {
     if (isLoading) return;
@@ -135,6 +145,7 @@ export const WelcomeCanvas: React.FC = () => {
                   <tbody>
                     {projectList.map((projId) => {
                       const confirming = confirmDeleteId === projId;
+                      const renaming = renamingId === projId;
                       return (
                         <tr
                           key={projId}
@@ -144,7 +155,13 @@ export const WelcomeCanvas: React.FC = () => {
                             {projId}
                           </td>
                           <td className="px-3 py-1.5 text-right">
-                            {confirming ? (
+                            {renaming ? (
+                              <RenameProjectControl
+                                projectId={projId}
+                                onClose={() => setRenamingId(null)}
+                                disabled={isLoading || backendStatus !== "online"}
+                              />
+                            ) : confirming ? (
                               <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
@@ -179,9 +196,25 @@ export const WelcomeCanvas: React.FC = () => {
                                 <button
                                   type="button"
                                   disabled={isLoading || backendStatus !== "online"}
+                                  title="重命名项目（同时重命名项目文件夹）"
+                                  aria-label={`重命名项目 ${projId}`}
+                                  onClick={() => {
+                                    setConfirmDeleteId(null);
+                                    setRenamingId(projId);
+                                  }}
+                                  className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] text-secondary transition-colors hover:text-primary disabled:opacity-40"
+                                >
+                                  <Pencil className="h-3 w-3" strokeWidth={1.6} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLoading || backendStatus !== "online"}
                                   title="删除项目文件夹"
                                   aria-label={`删除项目 ${projId}`}
-                                  onClick={() => setConfirmDeleteId(projId)}
+                                  onClick={() => {
+                                    setRenamingId(null);
+                                    setConfirmDeleteId(projId);
+                                  }}
                                   className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-white/[0.08] bg-[#2C2C2C] text-secondary transition-colors hover:border-status-error/40 hover:text-status-error disabled:opacity-40"
                                 >
                                   <Trash2 className="h-3 w-3" strokeWidth={1.6} />

@@ -7,6 +7,7 @@ import {
   Keyboard,
   Loader2,
   Mic,
+  Pencil,
   Play,
   Redo2,
   RefreshCw,
@@ -26,6 +27,7 @@ import { SettingsPage } from "../SettingsPage";
 import { ExportModal } from "../modals/ExportModal";
 import { useShortcutsModal } from "../modals/ShortcutsModal";
 import { PipelineRunControls } from "../workflow/PipelineRunControls";
+import { RenameProjectControl } from "./RenameProjectControl";
 
 const PRESET_OPTIONS: Array<{
   id: WorkspacePreset;
@@ -103,6 +105,7 @@ export const TopMenuBar: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const [renamingProject, setRenamingProject] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string, durationMs = 3500) => {
@@ -224,9 +227,25 @@ export const TopMenuBar: React.FC = () => {
 
         {script && (
           <>
-            <span className="flex h-6 items-center rounded-[4px] bg-white/[0.04] px-2 font-mono tabular-nums text-[11px] text-secondary">
-              {script.project_id}
-            </span>
+            {renamingProject ? (
+              <RenameProjectControl
+                projectId={script.project_id}
+                onClose={() => setRenamingProject(false)}
+                disabled={isLoading || isSynthesizing || isExporting || isPipelineRunning}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setRenamingProject(true)}
+                disabled={isLoading || isSynthesizing || isExporting || isPipelineRunning}
+                title="重命名项目（同时重命名项目文件夹）"
+                aria-label="重命名项目"
+                className="flex h-6 items-center gap-1.5 rounded-[4px] bg-white/[0.04] px-2 font-mono tabular-nums text-[11px] text-secondary transition-colors hover:bg-white/[0.08] hover:text-primary disabled:opacity-50"
+              >
+                {script.project_id}
+                <Pencil className="h-3 w-3" strokeWidth={1.5} />
+              </button>
+            )}
             <button
               type="button"
               disabled={isLoading || isSynthesizing || isExporting || isPipelineRunning}
