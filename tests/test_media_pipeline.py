@@ -20,7 +20,7 @@ from backend.agent import orchestrator
 from backend.agent.tools import save_project_script
 from backend.main import app
 from backend.schemas import CinematicStems, MediaInfo, ProjectScript, Segment
-from backend.services import media_mixer, references, synthesis, task_runner, tts_client
+from backend.services import media_mixer, references, synthesis, task_runner, tts_client, tts_settings
 from workers import parse_worker
 
 
@@ -42,6 +42,8 @@ class SynthesisTest(unittest.TestCase):
         workspace = context.enter_context(tempfile.TemporaryDirectory())
         self.root = Path(workspace)
         context.enter_context(patch.object(config, "WORKSPACE_DIR", self.root))
+        # 断言写的是 GPT-SoVITS 权重路由，不能继承开发机上保存的引擎选择。
+        context.enter_context(patch.object(tts_settings, "SETTINGS_PATH", self.root / "tts_settings.local.json"))
         context.enter_context(patch.object(tts_client, "ensure_tts_running"))
         context.enter_context(patch.object(tts_client, "_resolve_ref_for_segment", return_value=(None, None)))
 
@@ -293,6 +295,40 @@ class ParseTest(unittest.TestCase):
                     parse_worker._stage_banquet(root / "input.wav", root, "cpu")
             interrupted.kill.assert_called_once()
             self.assertTrue(interrupted.stdout.closed)
+
+    def test_parse_worker_output_is_persisted_to_project_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            project_dir = workspace / "demo"
+            project_dir.mkdir(parents=True)
+            worker_script = root / "parse_worker.py"
+            worker_script.touch()
+            input_media = root / "input.mp4"
+            input_media.write_bytes(b"fake")
+
+            proc = MagicMock()
+            proc.stdout = io.StringIO(
+                "[parse_worker][Stage1] Banquet (cuda) 直接分离\n"
+                "[parse_worker][Error] CUDA out of memory\n"
+            )
+            proc.wait.return_value = 1
+            with (
+                patch.object(config, "WORKSPACE_DIR", workspace),
+                patch.object(config, "ENV_PARSE_PYTHON", "python"),
+                patch.object(config, "PARSE_WORKER_SCRIPT", worker_script),
+                patch.object(config, "resolve_banquet_paths", return_value=(root, root / "banquet.ckpt")),
+                patch.object(task_runner.shutil, "which", return_value="/usr/bin/python"),
+                patch.object(task_runner, "_prepare_gpu_for_parse"),
+                patch.object(task_runner, "probe_media_duration", return_value=12.0),
+                patch.object(task_runner.subprocess, "Popen", return_value=proc),
+            ):
+                with self.assertRaisesRegex(task_runner.ParseWorkerError, "parse.log"):
+                    task_runner.run_parse_worker("demo", input_media)
+
+            log_text = (project_dir / "parse.log").read_text(encoding="utf-8")
+            self.assertIn("CUDA out of memory", log_text)
+            self.assertIn("[Stage1] Banquet (cuda) 直接分离", log_text)
 
     def test_banquet_readiness_and_fail_fast(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from backend import config
 from backend.main import app
 from backend.schemas import AlignedWord, CharacterConfig, EmotionRef, MediaInfo, ProjectScript, Segment
-from backend.services import references, synthesis, translation, tts_client
+from backend.services import references, synthesis, translation, tts_client, tts_settings
 from workers.aligned_segments import normalize_segments
 from workers.parse_worker import _build_and_save_script
 
@@ -229,6 +229,7 @@ class DialogueWorkflowTest(unittest.TestCase):
             session.post.side_effect = speak
             self.addCleanup(tts_client.reset_active_weights_cache)
             with (
+                patch.object(tts_settings, "SETTINGS_PATH", root / "tts_settings.local.json"),
                 patch.object(tts_client, "ensure_tts_running"),
                 patch.object(tts_client, "_default_weights", return_value=defaults),
                 patch.object(tts_client.httpx, "Client") as factory,

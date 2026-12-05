@@ -218,6 +218,10 @@ def _handle_sigterm(_signum: int, _frame: Any) -> None:
     raise SystemExit(143)
 
 
+# CPU 回退的实测速度约为此倍数的实时时长；用于判断回退是否可能跑完。
+_BANQUET_CPU_REALTIME_FACTOR = 8.0
+
+
 def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
     source_root, checkpoint = config.resolve_banquet_paths()
 
@@ -266,6 +270,11 @@ def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
         if remaining <= 0:
             raise RuntimeError(f"Banquet ({target_device}) 分离超时（>{banquet_timeout:.0f}s）。")
         _log("Stage1", f"Banquet ({target_device}) 直接分离对白、歌声、音乐与音效")
+        if target_device == "cuda":
+            # 8GB 显存下即使总量够，碎片化也会报 OOM；可扩展段分配能显著减少这类失败。
+            env["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+        else:
+            env.pop("PYTORCH_CUDA_ALLOC_CONF", None)
         cmd = [
             sys.executable,
             str(ROOT_DIR / "workers/banquet_worker.py"),
@@ -321,6 +330,10 @@ def _stage_banquet(extracted_wav: Path, output_dir: Path, device: str) -> None:
             suffix = detail[-600:] if detail else "无错误输出"
             raise RuntimeError(f"Banquet ({target_device}) 分离失败 (code={returncode})：{suffix}")
         _log("Stage1", "Banquet CUDA 显存不足，改用 CPU 重试")
+        cpu_seconds = _audio_seconds * _BANQUET_CPU_REALTIME_FACTOR
+        if cpu_seconds > deadline - time.monotonic():
+            _log("Stage1", f"提醒：CPU 重试预计约 {cpu_seconds / 60:.0f} 分钟，可能超出本次时限；"
+                           "释放显存后重跑解析通常更快（停止配音服务、关闭浏览器硬件加速）。")
 
 
 def _ffmpeg_filter_help(filter_name: str) -> str:

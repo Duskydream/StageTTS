@@ -745,8 +745,14 @@ def run_parse_worker(
             _finish_parse_progress(error=str(exc))
             raise
         collected_lines: List[str] = []
+        # 子进程输出只存在内存里，后端一重启就查不到失败原因（例如 OOM 落在哪个阶段）。
+        parse_log_path = output_dir / "parse.log"
+        parse_log = None
         proc: Optional[subprocess.Popen[str]] = None
         try:
+            parse_log = parse_log_path.open("w", encoding="utf-8", errors="replace")
+            parse_log.write(f"# {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n")
+            parse_log.flush()
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(config.ROOT_DIR),
@@ -764,6 +770,12 @@ def run_parse_worker(
                 assert proc is not None and proc.stdout is not None
                 for raw_line in proc.stdout:
                     collected_lines.append(raw_line)
+                    try:
+                        if parse_log is not None:
+                            parse_log.write(raw_line)
+                            parse_log.flush()
+                    except ValueError:
+                        pass  # 超时收尾已关闭日志句柄，剩余行仍进内存与活动时间线
                     _record_parse_line(raw_line)
 
             reader = threading.Thread(target=_drain_stdout, daemon=True)
@@ -784,10 +796,16 @@ def run_parse_worker(
             err_msg = f"启动 parse_worker 失败: {exc}"
             _finish_parse_progress(error=err_msg)
             raise ParseWorkerError(err_msg) from exc
+        finally:
+            if parse_log is not None:
+                parse_log.close()
 
         if returncode != 0:
             tail = "".join(collected_lines).strip()[-800:]
-            err_msg = f"parse_worker 子进程异常退出 (code={returncode}): {tail or '无日志输出'}"
+            err_msg = (
+                f"parse_worker 子进程异常退出 (code={returncode}): {tail or '无日志输出'}"
+                f"（完整日志：{parse_log_path}）"
+            )
             _finish_parse_progress(error=err_msg)
             raise ParseWorkerError(err_msg)
 
