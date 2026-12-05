@@ -57,7 +57,8 @@ export function TrainingSettingsPanel() {
       const result = await saveTtsEngine(nextEngine);
       setTtsData(result);
       queryClient.setQueryData(["tts-settings"], result);
-      const label = result.engines.find((entry) => entry.id === result.engine)?.label ?? result.engine;
+      const label =
+        result.engines.find((entry) => entry.id === result.engine)?.label ?? result.engine;
       setMessage(`配音引擎已切至 ${label}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "引擎切换失败");

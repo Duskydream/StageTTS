@@ -243,8 +243,14 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
       : 0;
     const isCosyVoice = ttsSettings?.engine === "cosyvoice3";
     const isV5 = ttsSettings?.engine === "gpt_sovits_v5";
-    const engineLabel = ttsSettings?.engines.find((option) => option.id === ttsSettings.engine)?.label ?? "GPT-SoVITS";
-    const versionBadge = isCosyVoice ? "Cosy3" : isV5 ? "v5dev" : (trainingSettings?.inference_version ?? "v2Pro");
+    const engineLabel =
+      ttsSettings?.engines.find((option) => option.id === ttsSettings.engine)?.label ??
+      "GPT-SoVITS";
+    const versionBadge = isCosyVoice
+      ? "Cosy3"
+      : isV5
+        ? "v5dev"
+        : (trainingSettings?.inference_version ?? "v2Pro");
     return (
       <div className="nodrag nopan flex items-center justify-between border-t border-white/[0.06] px-2.5 py-1.5 text-[10px]">
         <span

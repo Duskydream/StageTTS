@@ -294,6 +294,7 @@ export const App: React.FC = () => {
       return <WelcomeCanvas />;
     }
 
+    const inStageMode = previewMode === "stage";
     return (
       <div className="flex min-h-0 flex-1 gap-[2px] overflow-hidden bg-[#121212]">
         <LeftIconRail />
@@ -302,18 +303,18 @@ export const App: React.FC = () => {
         <div className="min-w-0 flex-1">
           <ResizableSplit
             direction="vertical"
-            storageKey="split:editing-v"
-            initialSize={65}
-            minSize={46}
+            storageKey={inStageMode ? "split:stage-v" : "split:editing-v"}
+            initialSize={inStageMode ? 68 : 65}
+            minSize={inStageMode ? 50 : 46}
             maxSize={80}
             className="h-full"
             first={
               <ResizableSplit
                 direction="horizontal"
-                storageKey="split:editing-h"
-                initialSize={63}
-                minSize={45}
-                maxSize={78}
+                storageKey={inStageMode ? "split:stage-h" : "split:editing-h"}
+                initialSize={inStageMode ? 74 : 63}
+                minSize={inStageMode ? 55 : 45}
+                maxSize={inStageMode ? 85 : 78}
                 className="h-full"
                 first={
                   previewMode === "stage" ? (

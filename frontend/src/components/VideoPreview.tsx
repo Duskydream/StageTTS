@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
+import { containAspectStyle } from "../lib/containAspect";
 import {
   type SubtitlePreviewMode,
   getCacheBustedUrl,
@@ -172,63 +173,69 @@ export const VideoPreview: React.FC = () => {
       {/* 16:9 监视器视口（#161616 深灰槽底，无边框；点击画布切换播放/暂停） */}
       <div className="flex min-h-0 flex-1 items-center justify-center bg-[#161616] p-2.5">
         <div
-          onClick={() => setIsPlaying(!isPlaying)}
-          title="点击画面播放 / 暂停 (Space)"
-          className="relative aspect-video max-h-full w-full max-w-full cursor-pointer overflow-hidden rounded-[2px] bg-[#111111]"
+          className="relative flex h-full w-full items-center justify-center"
+          style={{ containerType: "size" }}
         >
-          {videoSrc && (
-            <video
-              {...video}
-              src={videoSrc}
-              muted={muteVideo}
-              onError={() =>
-                setFailedState((prev) => ({
-                  key: mediaKey,
-                  urls: prev.key === mediaKey ? [...prev.urls, videoSrc] : [videoSrc],
-                }))
-              }
-              className="h-full w-full object-contain"
-            />
-          )}
-
-          {!videoSrc && (
-            <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
-              <div
-                className="mb-2 h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: speakerColor }}
+          <div
+            onClick={() => setIsPlaying(!isPlaying)}
+            title="点击画面播放 / 暂停 (Space)"
+            className="relative cursor-pointer overflow-hidden rounded-[2px] bg-[#111111]"
+            style={containAspectStyle(16, 9)}
+          >
+            {videoSrc && (
+              <video
+                {...video}
+                src={videoSrc}
+                muted={muteVideo}
+                onError={() =>
+                  setFailedState((prev) => ({
+                    key: mediaKey,
+                    urls: prev.key === mediaKey ? [...prev.urls, videoSrc] : [videoSrc],
+                  }))
+                }
+                className="h-full w-full object-contain"
               />
-              <p className="text-[13px] font-medium text-primary">
-                {activeSpeaker?.display_name ?? "视频监视器"}
-                {activeSegment
-                  ? activeSegment.keep_original
-                    ? " · 原声片段"
-                    : ` · ${EMOTION_LABELS[activeSegment.emotion]}情绪`
-                  : ""}
-              </p>
-              <p className="mt-1 text-[11px] text-muted">
-                {script?.media.output_video ? "成片已就绪" : "实时台词与节奏预览"}
-              </p>
-            </div>
-          )}
+            )}
 
-          {/* 无边框时间码浮标 */}
-          <div className="pointer-events-none absolute left-2.5 top-2 rounded-[4px] bg-black/60 px-2 py-0.5 font-mono tabular-nums text-[11px] text-primary">
-            {formatSmpte(currentTime)}
-          </div>
-
-          {/* 无边框字幕条（支持双语 / 译文 / 关切换） */}
-          {activeSegment && subtitlePreviewMode !== "none" && (
-            <div className="pointer-events-none absolute inset-x-8 bottom-3 flex flex-col items-center gap-1 text-center">
-              <div className="rounded-[4px] bg-black/65 px-3 py-1 text-[13px] font-medium text-[#FFFFFF]">
-                {activeSegment.target_text}
+            {!videoSrc && (
+              <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
+                <div
+                  className="mb-2 h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: speakerColor }}
+                />
+                <p className="text-[13px] font-medium text-primary">
+                  {activeSpeaker?.display_name ?? "视频监视器"}
+                  {activeSegment
+                    ? activeSegment.keep_original
+                      ? " · 原声片段"
+                      : ` · ${EMOTION_LABELS[activeSegment.emotion]}情绪`
+                    : ""}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {script?.media.output_video ? "成片已就绪" : "实时台词与节奏预览"}
+                </p>
               </div>
-              {subtitlePreviewMode === "bilingual" && activeSegment.orig_text && (
-                <div className="rounded-[4px] bg-black/50 px-2 py-0.5 text-[11px] text-secondary">
-                  {activeSegment.orig_text}
-                </div>
-              )}
+            )}
+
+            {/* 无边框时间码浮标 */}
+            <div className="pointer-events-none absolute left-2.5 top-2 rounded-[4px] bg-black/60 px-2 py-0.5 font-mono tabular-nums text-[11px] text-primary">
+              {formatSmpte(currentTime)}
             </div>
-          )}
+
+            {/* 无边框字幕条（支持双语 / 译文 / 关切换） */}
+            {activeSegment && subtitlePreviewMode !== "none" && (
+              <div className="pointer-events-none absolute inset-x-8 bottom-3 flex flex-col items-center gap-1 text-center">
+                <div className="rounded-[4px] bg-black/65 px-3 py-1 text-[13px] font-medium text-[#FFFFFF]">
+                  {activeSegment.target_text}
+                </div>
+                {subtitlePreviewMode === "bilingual" && activeSegment.orig_text && (
+                  <div className="rounded-[4px] bg-black/50 px-2 py-0.5 text-[11px] text-secondary">
+                    {activeSegment.orig_text}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <TimelineAudio

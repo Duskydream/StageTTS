@@ -1,6 +1,18 @@
-import { Loader2, Maximize2, Minimize2, Pause, Play, Sparkles } from "lucide-react";
+import {
+  Focus,
+  Frame,
+  Grid3x3,
+  Loader2,
+  Magnet,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Sparkles,
+} from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { containAspectStyle } from "../../lib/containAspect";
 import { LIVE2D_MODELS } from "../../lib/live2dModels";
 import {
   type AvatarCuesResponse,
@@ -60,6 +72,34 @@ const ASPECT_OPTIONS: Array<{ value: StageConfig["aspect_ratio"]; label: string 
   { value: "9:16", label: "9:16 竖屏" },
   { value: "1:1", label: "1:1 方屏" },
 ];
+
+const ASPECT_RATIO_NUMBERS: Record<StageConfig["aspect_ratio"], [number, number]> = {
+  "16:9": [16, 9],
+  "9:16": [9, 16],
+  "1:1": [1, 1],
+};
+
+const ToolbarToggle: React.FC<{
+  active: boolean;
+  title: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}> = ({ active, title, onClick, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    aria-label={title}
+    aria-pressed={active}
+    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+      active
+        ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
+        : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
+    }`}
+  >
+    {children}
+  </button>
+);
 
 export const VirtualStage: React.FC = () => {
   const script = useProjectStore((s) => s.script);
@@ -390,13 +430,6 @@ export const VirtualStage: React.FC = () => {
       ((item.motionGroups?.length ?? 0) > 0 || (item.expressions?.length ?? 0) > 0),
   );
 
-  const aspectRatioCss =
-    effectiveStage.aspect_ratio === "9:16"
-      ? "9 / 16"
-      : effectiveStage.aspect_ratio === "1:1"
-        ? "1 / 1"
-        : "16 / 9";
-
   const handleSelectTemplate = (presetId: string) => {
     const preset = presets.find((item) => item.preset_id === presetId);
     if (preset) {
@@ -505,59 +538,39 @@ export const VirtualStage: React.FC = () => {
               </select>
             )}
 
-            <button
-              type="button"
+            <ToolbarToggle
+              active={effectiveStage.auto_focus_speaker}
+              title={`跟焦：${effectiveStage.auto_focus_speaker ? "开" : "关"}（自动平滑推近当前说话人）`}
               onClick={() =>
                 updateStage({ auto_focus_speaker: !effectiveStage.auto_focus_speaker })
               }
-              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-                effectiveStage.auto_focus_speaker
-                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-              }`}
-              title="自动平滑推近当前说话人"
             >
-              跟焦：{effectiveStage.auto_focus_speaker ? "开" : "关"}
-            </button>
+              <Focus className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </ToolbarToggle>
 
-            <button
-              type="button"
+            <ToolbarToggle
+              active={gizmoEnabled}
+              title={`框选：${gizmoEnabled ? "开" : "关"}（画布拖拽 / 缩放 / 旋转）`}
               onClick={() => setGizmoEnabled((v) => !v)}
-              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-                gizmoEnabled
-                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-              }`}
-              title="开启或关闭画布拖拽/缩放框选"
             >
-              框选：{gizmoEnabled ? "开" : "关"}
-            </button>
+              <Frame className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </ToolbarToggle>
 
-            <button
-              type="button"
-              onClick={() => setShowGrid((v) => !v)}
-              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-                showGrid
-                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-              }`}
+            <ToolbarToggle
+              active={showGrid}
               title="显示三分线与中心构图网格"
+              onClick={() => setShowGrid((v) => !v)}
             >
-              网格
-            </button>
+              <Grid3x3 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </ToolbarToggle>
 
-            <button
-              type="button"
+            <ToolbarToggle
+              active={snapEnabled}
+              title="吸附：拖动图层时自动对齐中线、三分线与其他图层（按住 Alt 临时关闭）"
               onClick={() => setSnapEnabled((v) => !v)}
-              className={`h-6 shrink-0 whitespace-nowrap rounded-[3px] border px-2 text-[10px] transition-colors ${
-                snapEnabled
-                  ? "border-[#525252] bg-[#2a2a2a] text-[#f5f5f5]"
-                  : "border-[#2a2a2a] bg-[#161616] text-[#8a8a8a] hover:text-[#d4d4d4]"
-              }`}
-              title="拖动图层时自动吸附中线、三分线与其他图层（按住 Alt 可临时关闭）"
             >
-              吸附：{snapEnabled ? "开" : "关"}
-            </button>
+              <Magnet className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </ToolbarToggle>
 
             <button
               type="button"
@@ -594,42 +607,43 @@ export const VirtualStage: React.FC = () => {
         </div>
       )}
 
-      {/* 居中按画幅自适应的统一 PixiJS 画布区 */}
+      {/* 居中按画幅自适应的统一 PixiJS 画布区（contain 适配，任何面板比例下都不拉伸画面） */}
       <div
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
           cleanPresentMode ? "bg-[#0d0d0d] p-0" : "bg-[#111111] p-2"
         }`}
       >
         <div
-          className={
-            cleanPresentMode
-              ? "relative max-h-full max-w-full overflow-hidden bg-[#0d0d0d]"
-              : "relative max-h-full max-w-full overflow-hidden rounded-[3px] border border-[#262626] bg-[#0d0d0d]"
-          }
-          style={{
-            aspectRatio: aspectRatioCss,
-            height: effectiveStage.aspect_ratio === "9:16" ? "100%" : undefined,
-            width: effectiveStage.aspect_ratio === "9:16" ? undefined : "100%",
-          }}
+          className="relative flex h-full w-full items-center justify-center"
+          style={{ containerType: "size" }}
         >
-          <div ref={canvasHostRef} className="h-full w-full" />
-          {!cleanPresentMode && (
-            <StageGizmoOverlay
-              stage={effectiveStage}
-              camera={
-                frameSummary?.camera ?? {
-                  x: 0.5,
-                  y: 0.5,
-                  zoom: 1.0,
-                  cameraId: effectiveStage.active_camera_id,
-                  label: "全景",
+          <div
+            className={
+              cleanPresentMode
+                ? "relative overflow-hidden bg-[#0d0d0d]"
+                : "relative overflow-hidden rounded-[3px] border border-[#262626] bg-[#0d0d0d]"
+            }
+            style={containAspectStyle(...ASPECT_RATIO_NUMBERS[effectiveStage.aspect_ratio])}
+          >
+            <div ref={canvasHostRef} className="h-full w-full" />
+            {!cleanPresentMode && (
+              <StageGizmoOverlay
+                stage={effectiveStage}
+                camera={
+                  frameSummary?.camera ?? {
+                    x: 0.5,
+                    y: 0.5,
+                    zoom: 1.0,
+                    cameraId: effectiveStage.active_camera_id,
+                    label: "全景",
+                  }
                 }
-              }
-              enabled={gizmoEnabled}
-              showGrid={showGrid}
-              snapEnabled={snapEnabled}
-            />
-          )}
+                enabled={gizmoEnabled}
+                showGrid={showGrid}
+                snapEnabled={snapEnabled}
+              />
+            )}
+          </div>
         </div>
 
         {/* 纯净窗口悬停右上角才显露的极简播控/退出条（不干扰 OBS 采集） */}
