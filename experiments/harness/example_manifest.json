@@ -1,0 +1,47 @@
+{
+  "protocol_version": "1.0",
+  "audio_sources": ["raw", "dialogue"],
+  "collar_seconds": 0.25,
+  "runners": [
+    {
+      "id": "stagetts_ours",
+      "kind": "stagetts_script"
+    },
+    {
+      "id": "gemini_2_5_flash",
+      "kind": "gemini_omni",
+      "model": "gemini-2.5-flash",
+      "api_key_env": "GEMINI_API_KEY",
+      "window_seconds": 90.0,
+      "overlap_seconds": 10.0,
+      "max_retries": 2,
+      "extra": {
+        "input_cost_per_1m": 0.30,
+        "output_cost_per_1m": 2.50
+      }
+    },
+    {
+      "id": "qwen_omni_or_gpt4o",
+      "kind": "openai_omni",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o-audio-preview",
+      "api_key_env": "OPENAI_API_KEY",
+      "window_seconds": 90.0,
+      "overlap_seconds": 10.0,
+      "max_retries": 2
+    }
+  ],
+  "samples": [
+    {
+      "id": "proj_1795952130",
+      "raw_audio": "workspace/proj_1795952130/raw.wav",
+      "dialogue_audio": "workspace/proj_1795952130/dialogue.wav",
+      "video_path": "workspace/proj_1795952130/input.mp4",
+      "stagetts_script": "workspace/proj_1795952130/script.json",
+      "gold_json": null,
+      "gold_rttm": null,
+      "language": "ja",
+      "speaker_hints": ["缪里", "赫萝", "罗伦斯"]
+    }
+  ]
+}

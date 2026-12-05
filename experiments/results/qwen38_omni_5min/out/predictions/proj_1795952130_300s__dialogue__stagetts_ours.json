@@ -1,0 +1,280 @@
+{
+  "sample_id": "proj_1795952130_300s",
+  "runner_id": "stagetts_ours",
+  "audio_source": "dialogue",
+  "segments": [
+    {
+      "start": 5.34,
+      "end": 7.84,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "ねえねえ、今夜のお話は？",
+      "confidence": null
+    },
+    {
+      "start": 7.98,
+      "end": 12.04,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "うん。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 12.12,
+      "end": 13.62,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "それ聞いたよ。",
+      "confidence": null
+    },
+    {
+      "start": 13.72,
+      "end": 18.42,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "では、偉そうにしておったタワケの尻を噛んでやった話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 18.52,
+      "end": 24.52,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "confidence": null
+    },
+    {
+      "start": 24.66,
+      "end": 30.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "ならば、遠い遠い村で始まる少々昔の物語はどうかよ？",
+      "confidence": null
+    },
+    {
+      "start": 30.54,
+      "end": 37.14,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "confidence": null
+    },
+    {
+      "start": 37.26,
+      "end": 38.26,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "狼？",
+      "confidence": null
+    },
+    {
+      "start": 38.54,
+      "end": 47.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "狼はその村の若者と約束を交わしたんじゃ。村の麦を豊作にするようにと。狼はその約束を守り続けた。",
+      "confidence": null
+    },
+    {
+      "start": 49.1,
+      "end": 51.88,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "と、長い間。",
+      "confidence": null
+    },
+    {
+      "start": 52.92,
+      "end": 60.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "confidence": null
+    },
+    {
+      "start": 60.74,
+      "end": 67.86,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "風で麦穂が倒れることを、狼に踏まれたといい。不作の時は狼に食われたともいと。",
+      "confidence": null
+    },
+    {
+      "start": 68.44,
+      "end": 71.23,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "狼は村で大切にされたんだね。",
+      "confidence": null
+    },
+    {
+      "start": 71.44,
+      "end": 73.16,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "そう、そうじゃな。",
+      "confidence": null
+    },
+    {
+      "start": 73.54,
+      "end": 76.88,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "めでたしめでたし。お話はそれで終わり？",
+      "confidence": null
+    },
+    {
+      "start": 77.28,
+      "end": 84.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "いや。どれだけ時が過ぎたのか、もはや狼との約束を覚えている者はおらんくなった。",
+      "confidence": null
+    },
+    {
+      "start": 85.52,
+      "end": 92.64,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "親しみと恐れを込めて語られていた狼の話は、いつしか古臭いだけの昔話になった。",
+      "confidence": null
+    },
+    {
+      "start": 93.38,
+      "end": 102.24,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "麦は人が蒔き、育て、収穫するものとなり、狼が恵んでくれるものだなどと信じている者はいなくなったんじゃな。",
+      "confidence": null
+    },
+    {
+      "start": 102.92,
+      "end": 105.88,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "ねえ、それじゃあその狼はどうしたの？",
+      "confidence": null
+    },
+    {
+      "start": 108.88,
+      "end": 111.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "さてそんな折、村にはno。",
+      "confidence": null
+    },
+    {
+      "start": 218.36,
+      "end": 220.44,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "今日も夜まで天気は良さそうだ。",
+      "confidence": null
+    },
+    {
+      "start": 221.48,
+      "end": 223.52,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "雨は困るだろ、お前も。",
+      "confidence": null
+    },
+    {
+      "start": 231.24,
+      "end": 232.24,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "行商人？",
+      "confidence": null
+    },
+    {
+      "start": 232.88,
+      "end": 238.68,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "半日ほど東に行くと、山の中に小さな村があるんです。そこに塩売りに行った帰りです。",
+      "confidence": null
+    },
+    {
+      "start": 239.08,
+      "end": 240.2,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "では罪には？",
+      "confidence": null
+    },
+    {
+      "start": 243.12,
+      "end": 244.04,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "毛革です。",
+      "confidence": null
+    },
+    {
+      "start": 244.24,
+      "end": 245.96,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "ほう、これは。",
+      "confidence": null
+    },
+    {
+      "start": 246.2,
+      "end": 251.76,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "村でもらってきた麦束です。寒さに強く、虫にも食わりにくい品種らしくて。",
+      "confidence": null
+    },
+    {
+      "start": 253.39,
+      "end": 257.76,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "何事ですか？普段この辺りには騎士様などいらっしゃらないはずですが。",
+      "confidence": null
+    },
+    {
+      "start": 258.04,
+      "end": 262.12,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "実はこの辺りの村で、伊京都の祭りが開かれると聞いてな。",
+      "confidence": null
+    },
+    {
+      "start": 262.36,
+      "end": 263.2,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "伊京都？",
+      "confidence": null
+    },
+    {
+      "start": 263.56,
+      "end": 268.12,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "この世界を創造した偉大なる唯一神を崇めぬ者どものことよ。",
+      "confidence": null
+    },
+    {
+      "start": 268.52,
+      "end": 273.92,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "北方はともかくこの辺りにもまだ残ってるとはな。貴様は何か知らんか？",
+      "confidence": null
+    },
+    {
+      "start": 275.48,
+      "end": 276.24,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "さて。",
+      "confidence": null
+    },
+    {
+      "start": 280.83,
+      "end": 283.88,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "うん。伊京都の村か。",
+      "confidence": null
+    },
+    {
+      "start": 291.44,
+      "end": 294.0,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "こんにちは。お久しぶりです。",
+      "confidence": null
+    },
+    {
+      "start": 295.04,
+      "end": 296.95,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "text": "おお、あんた確か。",
+      "confidence": null
+    },
+    {
+      "start": 298.92,
+      "end": 303.04,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "text": "行商人のクラフト・ロレンスです。今年も豊作のようですね。",
+      "confidence": null
+    }
+  ],
+  "elapsed_seconds": null,
+  "cost_usd": null,
+  "usage": {},
+  "meta": {
+    "source_path": "c:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_5min\\inputs\\stagetts_300s_script.json",
+    "text_field": "orig_text"
+  }
+}

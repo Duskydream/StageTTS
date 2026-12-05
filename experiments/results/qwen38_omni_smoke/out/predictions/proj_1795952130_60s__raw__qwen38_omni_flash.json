@@ -1,0 +1,75 @@
+{
+  "sample_id": "proj_1795952130_60s",
+  "runner_id": "qwen38_omni_flash",
+  "audio_source": "raw",
+  "segments": [
+    {
+      "start": 5.0,
+      "end": 7.5,
+      "speaker": "缪里",
+      "text": "ねえねえ、今夜のお話は？",
+      "confidence": null
+    },
+    {
+      "start": 8.0,
+      "end": 11.5,
+      "speaker": "赫萝",
+      "text": "うん。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 12.0,
+      "end": 13.0,
+      "speaker": "缪里",
+      "text": "それ聞いたよ。",
+      "confidence": null
+    },
+    {
+      "start": 13.5,
+      "end": 17.5,
+      "speaker": "赫萝",
+      "text": "では、偉そうにしておった川下の尻を噛んでやった話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 18.0,
+      "end": 23.5,
+      "speaker": "缪里",
+      "text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "confidence": null
+    },
+    {
+      "start": 24.0,
+      "end": 36.5,
+      "speaker": "赫萝",
+      "text": "ならば、遠い遠い村で始まる、少々昔の物語はどうかや？ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "confidence": null
+    },
+    {
+      "start": 37.0,
+      "end": 37.5,
+      "speaker": "缪里",
+      "text": "狼？",
+      "confidence": null
+    },
+    {
+      "start": 38.0,
+      "end": 60.0,
+      "speaker": "赫萝",
+      "text": "狼はその村の若者と約束を交わしたんじゃ。村の麦を豊作にするようにと。狼はその約束を守り続けた。ずっと、ずっと、長い間。いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "confidence": null
+    }
+  ],
+  "elapsed_seconds": 10.506,
+  "cost_usd": 0.000455,
+  "usage": {
+    "input_tokens": 677,
+    "output_tokens": 751
+  },
+  "meta": {
+    "model": "aliyun-bailian/qwen3.8-omni-flash",
+    "windows": 1,
+    "retries_used": 0,
+    "audio_path": "c:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_smoke\\inputs\\raw_60s.wav"
+  }
+}

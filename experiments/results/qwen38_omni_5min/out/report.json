@@ -1,0 +1,162 @@
+{
+  "protocol_version": "1.0",
+  "generated_at": 1796440148.2084005,
+  "collar_seconds": 0.25,
+  "runs": [
+    {
+      "status": "ok",
+      "sample_id": "proj_1795952130_300s",
+      "audio_source": "dialogue",
+      "runner_id": "stagetts_ours",
+      "prediction_path": "C:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_5min\\out\\predictions\\proj_1795952130_300s__dialogue__stagetts_ours.json",
+      "metrics": {
+        "sample_id": "proj_1795952130_300s",
+        "runner_id": "stagetts_ours",
+        "audio_source": "dialogue",
+        "elapsed_seconds": null,
+        "cost_usd": null,
+        "usage": {},
+        "structural": {
+          "segment_count": 38,
+          "predicted_speakers": 4,
+          "tiny_ratio": 0.1579,
+          "overlong_ratio": 0.0,
+          "overlap_ratio": 0.0,
+          "chained_boundary_ratio": 0.0,
+          "silence_intrusion_ratio": 0.2921
+        },
+        "boundary": {
+          "status": "not_evaluated_no_gold"
+        },
+        "der": {
+          "status": "not_evaluated_no_gold"
+        },
+        "asr": {
+          "status": "not_evaluated_no_gold"
+        }
+      }
+    },
+    {
+      "status": "ok",
+      "sample_id": "proj_1795952130_300s",
+      "audio_source": "raw",
+      "runner_id": "qwen38_omni_flash",
+      "prediction_path": "C:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_5min\\out\\predictions\\proj_1795952130_300s__raw__qwen38_omni_flash.json",
+      "metrics": {
+        "sample_id": "proj_1795952130_300s",
+        "runner_id": "qwen38_omni_flash",
+        "audio_source": "raw",
+        "elapsed_seconds": 94.854,
+        "cost_usd": 0.004035,
+        "usage": {
+          "input_tokens": 3687,
+          "output_tokens": 7409
+        },
+        "structural": {
+          "segment_count": 43,
+          "predicted_speakers": 8,
+          "tiny_ratio": 0.2326,
+          "overlong_ratio": 0.0698,
+          "overlap_ratio": 0.0952,
+          "chained_boundary_ratio": 0.0,
+          "silence_intrusion_ratio": 0.6013
+        },
+        "boundary": {
+          "status": "not_evaluated_no_gold"
+        },
+        "der": {
+          "status": "not_evaluated_no_gold"
+        },
+        "asr": {
+          "status": "not_evaluated_no_gold"
+        }
+      }
+    },
+    {
+      "status": "ok",
+      "sample_id": "proj_1795952130_300s",
+      "audio_source": "dialogue",
+      "runner_id": "qwen38_omni_flash",
+      "prediction_path": "C:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_5min\\out\\predictions\\proj_1795952130_300s__dialogue__qwen38_omni_flash.json",
+      "metrics": {
+        "sample_id": "proj_1795952130_300s",
+        "runner_id": "qwen38_omni_flash",
+        "audio_source": "dialogue",
+        "elapsed_seconds": 117.674,
+        "cost_usd": 0.005094,
+        "usage": {
+          "input_tokens": 3877,
+          "output_tokens": 9602
+        },
+        "structural": {
+          "segment_count": 45,
+          "predicted_speakers": 6,
+          "tiny_ratio": 0.2889,
+          "overlong_ratio": 0.0222,
+          "overlap_ratio": 0.0227,
+          "chained_boundary_ratio": 0.0455,
+          "silence_intrusion_ratio": 0.2703
+        },
+        "boundary": {
+          "status": "not_evaluated_no_gold"
+        },
+        "der": {
+          "status": "not_evaluated_no_gold"
+        },
+        "asr": {
+          "status": "not_evaluated_no_gold"
+        }
+      }
+    }
+  ],
+  "summary": [
+    {
+      "runner_id": "qwen38_omni_flash",
+      "audio_source": "dialogue",
+      "samples": 1,
+      "der_mean": null,
+      "confusion_mean": null,
+      "boundary_f1_025": null,
+      "boundary_f1_050": null,
+      "cer_mean": null,
+      "cpcer_mean": null,
+      "tiny_ratio_mean": 0.2889,
+      "overlong_ratio_mean": 0.0222,
+      "silence_intrusion_mean": 0.2703,
+      "elapsed_seconds_total": 117.67,
+      "cost_usd_total": 0.00509
+    },
+    {
+      "runner_id": "qwen38_omni_flash",
+      "audio_source": "raw",
+      "samples": 1,
+      "der_mean": null,
+      "confusion_mean": null,
+      "boundary_f1_025": null,
+      "boundary_f1_050": null,
+      "cer_mean": null,
+      "cpcer_mean": null,
+      "tiny_ratio_mean": 0.2326,
+      "overlong_ratio_mean": 0.0698,
+      "silence_intrusion_mean": 0.6013,
+      "elapsed_seconds_total": 94.85,
+      "cost_usd_total": 0.00404
+    },
+    {
+      "runner_id": "stagetts_ours",
+      "audio_source": "dialogue",
+      "samples": 1,
+      "der_mean": null,
+      "confusion_mean": null,
+      "boundary_f1_025": null,
+      "boundary_f1_050": null,
+      "cer_mean": null,
+      "cpcer_mean": null,
+      "tiny_ratio_mean": 0.1579,
+      "overlong_ratio_mean": 0.0,
+      "silence_intrusion_mean": 0.2921,
+      "elapsed_seconds_total": 0.0,
+      "cost_usd_total": null
+    }
+  ]
+}

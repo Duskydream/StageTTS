@@ -1,0 +1,37 @@
+{
+  "protocol_version": "1.0",
+  "audio_sources": ["raw", "dialogue"],
+  "collar_seconds": 0.25,
+  "runners": [
+    {
+      "id": "stagetts_ours",
+      "kind": "stagetts_script"
+    },
+    {
+      "id": "qwen38_omni_flash",
+      "kind": "openai_omni",
+      "base_url": "http://127.0.0.1:3425/v1",
+      "model": "aliyun-bailian/qwen3.8-omni-flash",
+      "window_seconds": 90.0,
+      "overlap_seconds": 10.0,
+      "max_retries": 2,
+      "extra": {
+        "stream": true,
+        "audio_data_uri": true,
+        "reasoning_effort": "low",
+        "input_cost_per_1m": 0.15,
+        "output_cost_per_1m": 0.47
+      }
+    }
+  ],
+  "samples": [
+    {
+      "id": "proj_1795952130_300s",
+      "raw_audio": "c:/Project/StageTTS/experiments/results/qwen38_omni_5min/inputs/raw_300s.wav",
+      "dialogue_audio": "c:/Project/StageTTS/experiments/results/qwen38_omni_5min/inputs/dialogue_300s.wav",
+      "stagetts_script": "c:/Project/StageTTS/experiments/results/qwen38_omni_5min/inputs/stagetts_300s_script.json",
+      "language": "ja",
+      "speaker_hints": ["缪里", "赫萝", "罗伦斯"]
+    }
+  ]
+}

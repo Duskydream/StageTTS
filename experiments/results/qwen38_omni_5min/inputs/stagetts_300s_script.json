@@ -1,0 +1,1483 @@
+{
+  "project_id": "proj_1795952130_300s",
+  "segments": [
+    {
+      "id": 0,
+      "start": 5.34,
+      "end": 7.84,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "ねえねえ、今夜のお話は？",
+      "words": [],
+      "source_token_ids": [
+        "token_adc5b4f411c09c2803a1c407"
+      ],
+      "source_turn_ids": [
+        "turn_2840012a684ac1aa5977c7f1",
+        "turn_unknown_8a038a2eba7f6aed75577582"
+      ],
+      "translation_unit_ids": [
+        "translation_c834d4ab0e5e530c7acdb34b"
+      ],
+      "performance_unit_ids": [
+        "performance_be3e6465ffea87811bdd8982"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "喂喂，今晚讲啥故事？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0000.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 2.08,
+      "status": "ready"
+    },
+    {
+      "id": 1,
+      "start": 7.98,
+      "end": 12.04,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "うん。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "words": [],
+      "source_token_ids": [
+        "token_3bbcde9ead653ecc524aa6af"
+      ],
+      "source_turn_ids": [
+        "turn_1ee023068b7a93ff4e8e7d55",
+        "turn_unknown_870e83f82a7e29f4899e122d"
+      ],
+      "translation_unit_ids": [
+        "translation_c17a5d4b39e64bbf863acb68"
+      ],
+      "performance_unit_ids": [
+        "performance_5e6c787e4e5ade9818e3807b"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "咸水大湖的故事，如何？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0001.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 2.48,
+      "status": "ready"
+    },
+    {
+      "id": 2,
+      "start": 12.12,
+      "end": 13.62,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "それ聞いたよ。",
+      "words": [],
+      "source_token_ids": [
+        "token_21bfe88275c240a823d1c6bc"
+      ],
+      "source_turn_ids": [
+        "turn_c5afed9169e9c92b98d87c06",
+        "turn_unknown_e8e0121660684240cee6d468"
+      ],
+      "translation_unit_ids": [
+        "translation_e342474d68a368917e54df89"
+      ],
+      "performance_unit_ids": [
+        "performance_206d1fde0a33db07636cd29e"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "这个你讲过啦",
+      "target_lang": "zh",
+      "emotion": "happy",
+      "action": "shake_head",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0002.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 1.28,
+      "status": "ready"
+    },
+    {
+      "id": 3,
+      "start": 13.72,
+      "end": 18.42,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "では、偉そうにしておったタワケの尻を噛んでやった話はどうじゃ？",
+      "words": [],
+      "source_token_ids": [
+        "token_92f698a94e969dea2fdf79ee"
+      ],
+      "source_turn_ids": [
+        "turn_e86fbf3a403ec170da7d5940",
+        "turn_unknown_8ee278c029171ce2388baaa4"
+      ],
+      "translation_unit_ids": [
+        "translation_16f09373d934d4a30cacea41"
+      ],
+      "performance_unit_ids": [
+        "performance_cce7ac54cab882e1e2c20e6d"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "那，咱咬了那自大蠢货屁股的故事，如何？",
+      "target_lang": "zh",
+      "emotion": "happy",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0003.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 3.48,
+      "status": "ready"
+    },
+    {
+      "id": 4,
+      "start": 18.52,
+      "end": 24.52,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "words": [],
+      "source_token_ids": [
+        "token_b5246f4640f07438e2585de4"
+      ],
+      "source_turn_ids": [
+        "turn_67647bde697b59adc3c2bd08",
+        "turn_unknown_acccc23c45b5fcbe3a356d42"
+      ],
+      "translation_unit_ids": [
+        "translation_9925e883dc3cae19e2ebbae2"
+      ],
+      "performance_unit_ids": [
+        "performance_89e436ca87aa4bc2bb63e6cb"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "也听过啦。别讲小孩气的故事，有没有没听过的？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "shake_head",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0004.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 3.6,
+      "status": "ready"
+    },
+    {
+      "id": 5,
+      "start": 24.66,
+      "end": 30.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "ならば、遠い遠い村で始まる少々昔の物語はどうかよ？",
+      "words": [],
+      "source_token_ids": [
+        "token_892a6e743033e393be521e71"
+      ],
+      "source_turn_ids": [
+        "turn_5bedffe2d56c9474ca0c6cad",
+        "turn_unknown_6a6fb712fbc1c9c4c560b59a"
+      ],
+      "translation_unit_ids": [
+        "translation_713440e994fc39e8ab1f9180"
+      ],
+      "performance_unit_ids": [
+        "performance_db7ebf3c57686b171ab21c78"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "那么，讲个很远很远的村子往事，如何？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0005.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 3.6,
+      "status": "ready"
+    },
+    {
+      "id": 6,
+      "start": 30.54,
+      "end": 37.14,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "words": [],
+      "source_token_ids": [
+        "token_f0903c79baa9b5eafa9cb77d"
+      ],
+      "source_turn_ids": [
+        "turn_52b42fcddb605cc45d6a4ddf",
+        "turn_unknown_348c85920864d70499d72726"
+      ],
+      "translation_unit_ids": [
+        "translation_4b621532806d6d191b864eb5"
+      ],
+      "performance_unit_ids": [
+        "performance_34105a4457407253fc1fa654"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "据说，在比这里更远更远的南方，曾有狼守护村子的丰收。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0006.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 4.84,
+      "status": "ready"
+    },
+    {
+      "id": 7,
+      "start": 37.26,
+      "end": 38.26,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "狼？",
+      "words": [],
+      "source_token_ids": [
+        "token_9737c742d81d8b811a57971f"
+      ],
+      "source_turn_ids": [
+        "turn_3779eeb63f42a77831980efd",
+        "turn_unknown_15abefff52899c84354f06c2"
+      ],
+      "translation_unit_ids": [
+        "translation_bc2349d4d5eed44a64edb857"
+      ],
+      "performance_unit_ids": [
+        "performance_505b51d1cf67bc1b12e014a2"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "狼？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "surprise",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0007.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 0.64,
+      "status": "ready"
+    },
+    {
+      "id": 8,
+      "start": 38.54,
+      "end": 47.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "狼はその村の若者と約束を交わしたんじゃ。村の麦を豊作にするようにと。狼はその約束を守り続けた。",
+      "words": [],
+      "source_token_ids": [
+        "token_8e845d29820c90d79cd684c2"
+      ],
+      "source_turn_ids": [
+        "turn_79291168e3d20e7a4bac287c",
+        "turn_unknown_a7287a185c091b00a2097180"
+      ],
+      "translation_unit_ids": [
+        "translation_e48b841bd6f1848f703946a5"
+      ],
+      "performance_unit_ids": [
+        "performance_df0ca3414f6d85986b3bce88"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "狼和村里的年轻人立下约定，要让村子的麦子丰收。狼一直守着这个约定。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0008.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 6.304,
+      "status": "ready"
+    },
+    {
+      "id": 9,
+      "start": 49.1,
+      "end": 51.88,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "と、長い間。",
+      "words": [],
+      "source_token_ids": [],
+      "source_turn_ids": [
+        "turn_3dc74b8e990bc0d64c108475",
+        "turn_unknown_626813d9ed495e663cbdaedd"
+      ],
+      "translation_unit_ids": [
+        "translation_0d9cf544aef945e35d7f49ce"
+      ],
+      "performance_unit_ids": [
+        "performance_dea06bdde4b25d75df4292cd"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "过了好多年。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 0.9,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0009.wav",
+      "applied_speed_factor": 0.9,
+      "actual_duration": 1.091,
+      "status": "ready"
+    },
+    {
+      "id": 10,
+      "start": 52.92,
+      "end": 60.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "words": [],
+      "source_token_ids": [
+        "token_180bfb92a2dc409ead5cfb44"
+      ],
+      "source_turn_ids": [
+        "turn_d5254aeb6d7e2f7030755d0b",
+        "turn_unknown_b626f63c07f3812c84457859"
+      ],
+      "translation_unit_ids": [
+        "translation_6248c4eafa321828b8b03d86"
+      ],
+      "performance_unit_ids": [
+        "performance_8f02a2a092d33845ec713d16"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "不知何时，村里把随风摇曳的麦穗说成狼在奔跑。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": "/workspace/proj_1795952130/tts/seg_0010.wav",
+      "applied_speed_factor": 1.0,
+      "actual_duration": 4.24,
+      "status": "ready"
+    },
+    {
+      "id": 11,
+      "start": 60.74,
+      "end": 67.86,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "風で麦穂が倒れることを、狼に踏まれたといい。不作の時は狼に食われたともいと。",
+      "words": [],
+      "source_token_ids": [],
+      "source_turn_ids": [
+        "turn_926c384f34f275b1b49ea58a",
+        "turn_unknown_2d78bab528af3cae06c1016a"
+      ],
+      "translation_unit_ids": [
+        "translation_a3279dc29ac19fcec659285a"
+      ],
+      "performance_unit_ids": [
+        "performance_a7e653faa7b4e123b633014c"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "麦穗被风吹倒，就说是被狼踩了；收成不好时，又说被狼吃了。",
+      "target_lang": "zh",
+      "emotion": "whisper",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 12,
+      "start": 68.44,
+      "end": 71.23,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "狼は村で大切にされたんだね。",
+      "words": [],
+      "source_token_ids": [
+        "token_c87022eeb735a19dfc88c562"
+      ],
+      "source_turn_ids": [
+        "turn_75ad027910a64f2a74629162",
+        "turn_unknown_f2dbefb845a83dd983d15b33"
+      ],
+      "translation_unit_ids": [
+        "translation_5eeb7594623125fbfc5155c9"
+      ],
+      "performance_unit_ids": [
+        "performance_7a607bd36a5cd285fd28c03f"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "狼在村里很受重视呢。",
+      "target_lang": "zh",
+      "emotion": "happy",
+      "action": "nod",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 13,
+      "start": 71.44,
+      "end": 73.16,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "そう、そうじゃな。",
+      "words": [],
+      "source_token_ids": [
+        "token_ebfac69c19399d8b0c33414e"
+      ],
+      "source_turn_ids": [
+        "turn_99be83f65d3dd3b15fd4c15a",
+        "turn_unknown_23cbd03cc9667aaa979bc1fb"
+      ],
+      "translation_unit_ids": [
+        "translation_12ef6cda609ca1561568fa1a"
+      ],
+      "performance_unit_ids": [
+        "performance_005e79bcf7404a15f84efeea"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "是啊，确实如此。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "nod",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 14,
+      "start": 73.54,
+      "end": 76.88,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "めでたしめでたし。お話はそれで終わり？",
+      "words": [],
+      "source_token_ids": [
+        "token_7c70c9838d09be85c723b118"
+      ],
+      "source_turn_ids": [
+        "turn_ea91d6ab4987a4b050a8fd82",
+        "turn_unknown_82bb233f044a35d42f434152"
+      ],
+      "translation_unit_ids": [
+        "translation_ae2e36d9a1054b009458b63f"
+      ],
+      "performance_unit_ids": [
+        "performance_0e0f5f60e9dda5ddbd8f4250"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "皆大欢喜。故事到这就完啦？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 15,
+      "start": 77.28,
+      "end": 84.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "いや。どれだけ時が過ぎたのか、もはや狼との約束を覚えている者はおらんくなった。",
+      "words": [],
+      "source_token_ids": [
+        "token_bbb289d7940e475451050583"
+      ],
+      "source_turn_ids": [
+        "turn_756cc48bf650139831333ae1",
+        "turn_unknown_4d723dd7f29a8d048a12d79a"
+      ],
+      "translation_unit_ids": [
+        "translation_d61c3ecdf1aee6ba3f205bf9"
+      ],
+      "performance_unit_ids": [
+        "performance_cdba69ad95dc23f9a0f45616"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "不。不知过了多少岁月，已经再没人记得和狼的约定了。",
+      "target_lang": "zh",
+      "emotion": "sad",
+      "action": "shake_head",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 16,
+      "start": 85.52,
+      "end": 92.64,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "親しみと恐れを込めて語られていた狼の話は、いつしか古臭いだけの昔話になった。",
+      "words": [],
+      "source_token_ids": [
+        "token_1a811ac04a1b60782b24b0d0"
+      ],
+      "source_turn_ids": [
+        "turn_53ca26b60e8ca1fa3f8fe1a3",
+        "turn_unknown_806ea952616c63c787c55ebf"
+      ],
+      "translation_unit_ids": [
+        "translation_05d95428e5fe82368e0affcb"
+      ],
+      "performance_unit_ids": [
+        "performance_a30856616fa351b433c938bc"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "曾带着亲近与敬畏讲述的狼故事，不知何时成了老掉牙的旧谈。",
+      "target_lang": "zh",
+      "emotion": "sad",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 17,
+      "start": 93.38,
+      "end": 102.24,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "麦は人が蒔き、育て、収穫するものとなり、狼が恵んでくれるものだなどと信じている者はいなくなったんじゃな。",
+      "words": [],
+      "source_token_ids": [
+        "token_d8af466bda5685644305edea"
+      ],
+      "source_turn_ids": [
+        "turn_2c2144746e340472a8464167",
+        "turn_unknown_b1d9485ef49172ef2c88d541"
+      ],
+      "translation_unit_ids": [
+        "translation_924ebb2e5ad7305ded49a450"
+      ],
+      "performance_unit_ids": [
+        "performance_676c3bfee875ff6f267cf740"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "麦子已经成了人播种、培育、收获的东西；再没人相信那是狼赐予的了。",
+      "target_lang": "zh",
+      "emotion": "sad",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 18,
+      "start": 102.92,
+      "end": 105.88,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "orig_text": "ねえ、それじゃあその狼はどうしたの？",
+      "words": [],
+      "source_token_ids": [
+        "token_9b3af63caaa697e620c3cc35"
+      ],
+      "source_turn_ids": [
+        "turn_5ebfddb531f9106d8bbcba41",
+        "turn_unknown_39ede4c7f2a8c71a1e0854df"
+      ],
+      "translation_unit_ids": [
+        "translation_4b44e41ae85dc443de67e80e"
+      ],
+      "performance_unit_ids": [
+        "performance_d3cf85fcc81d1b71fef185f2"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "喂，那后来狼怎么样啦？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 19,
+      "start": 108.88,
+      "end": 111.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "orig_text": "さてそんな折、村にはno。",
+      "words": [],
+      "source_token_ids": [
+        "token_3e3a5d9b3357e95ac5e922d4"
+      ],
+      "source_turn_ids": [
+        "turn_0bff959dbde51209f3b7059c",
+        "turn_unknown_c1a921afcd1965dc95b74a23"
+      ],
+      "translation_unit_ids": [
+        "translation_94647bc70aaa40118a80ee06"
+      ],
+      "performance_unit_ids": [
+        "performance_9221052b8ef02e4b8d93bd26"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "话说就在这时，村里……",
+      "target_lang": "zh",
+      "emotion": "whisper",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 20,
+      "start": 218.36,
+      "end": 220.44,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "今日も夜まで天気は良さそうだ。",
+      "words": [],
+      "source_token_ids": [
+        "token_b1c55c117671c29f6997189b"
+      ],
+      "source_turn_ids": [
+        "turn_4e5f5aaa3291aaed5ad838f7",
+        "turn_unknown_736d1d97684527bf4364036e"
+      ],
+      "translation_unit_ids": [
+        "translation_1f9d116687ae0fd13742522c"
+      ],
+      "performance_unit_ids": [
+        "performance_3cde2526a48e0c3f449d38a0"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "今天到夜里天气都不错。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 21,
+      "start": 221.48,
+      "end": 223.52,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "雨は困るだろ、お前も。",
+      "words": [],
+      "source_token_ids": [
+        "token_ed08355aa40aaeade9f3d0f1"
+      ],
+      "source_turn_ids": [
+        "turn_af588d894479f8a97714b4a5",
+        "turn_unknown_eff4f61f2f0ca0afc9c3ce6f"
+      ],
+      "translation_unit_ids": [
+        "translation_0eba8df11f9537a26525a6a7"
+      ],
+      "performance_unit_ids": [
+        "performance_17049aa197c870a277b67892"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "下雨你也麻烦吧。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 22,
+      "start": 231.24,
+      "end": 232.24,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "行商人？",
+      "words": [],
+      "source_token_ids": [
+        "token_8191fe06b702aa11108f7c1d"
+      ],
+      "source_turn_ids": [
+        "turn_560e6b70c33fa72d47686068",
+        "turn_unknown_b7c61bb54a92eefca032105e"
+      ],
+      "translation_unit_ids": [
+        "translation_32f55ba7cbc91d398429efd5"
+      ],
+      "performance_unit_ids": [
+        "performance_ef353d6f497f2c72369568cc"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "行商？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 23,
+      "start": 232.88,
+      "end": 238.68,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "半日ほど東に行くと、山の中に小さな村があるんです。そこに塩売りに行った帰りです。",
+      "words": [],
+      "source_token_ids": [
+        "token_db059fb8a7f7e2146e8a36df"
+      ],
+      "source_turn_ids": [
+        "turn_9dabf8fc4a2b74bbabc92a74",
+        "turn_unknown_cdd9b776512b52a234969e9c"
+      ],
+      "translation_unit_ids": [
+        "translation_8fa7e51ecbf1e007fcc15154"
+      ],
+      "performance_unit_ids": [
+        "performance_de424b59b9c02bea46934eb4"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "往东走半天，山里有个小村子。我是去那儿卖盐，回来的路上。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 24,
+      "start": 239.08,
+      "end": 240.2,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "では罪には？",
+      "words": [],
+      "source_token_ids": [
+        "token_1c62a0038959711324f69244"
+      ],
+      "source_turn_ids": [
+        "turn_738d92ef6fe9274931bf9f8e",
+        "turn_unknown_aa635a41bfdba168b38b74cb"
+      ],
+      "translation_unit_ids": [
+        "translation_99e67ec58a6186b65ce4b13a"
+      ],
+      "performance_unit_ids": [
+        "performance_626e3c54fc7f317381de4436"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "那货呢？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 25,
+      "start": 243.12,
+      "end": 244.04,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "毛革です。",
+      "words": [],
+      "source_token_ids": [
+        "token_f745808844df69a39f6057ba"
+      ],
+      "source_turn_ids": [
+        "turn_e744dca0a001dce17cec48b1",
+        "turn_unknown_80ef8a7105a0250add0df250"
+      ],
+      "translation_unit_ids": [
+        "translation_c7e30e653889cf6f44a65a74"
+      ],
+      "performance_unit_ids": [
+        "performance_d70c5ae9ebce1d280b77562a"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "毛皮。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 26,
+      "start": 244.24,
+      "end": 245.96,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "ほう、これは。",
+      "words": [],
+      "source_token_ids": [
+        "token_01affd791d3dc71cb59b43a7"
+      ],
+      "source_turn_ids": [
+        "turn_1117c5c845937416bb10a71d",
+        "turn_unknown_569b197cbb575b49dd82aa10"
+      ],
+      "translation_unit_ids": [
+        "translation_3469f319de208333f925fbc1"
+      ],
+      "performance_unit_ids": [
+        "performance_bc9440a223fad0b6de1364e6"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "嚯，这。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "surprise",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 27,
+      "start": 246.2,
+      "end": 251.76,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "村でもらってきた麦束です。寒さに強く、虫にも食わりにくい品種らしくて。",
+      "words": [],
+      "source_token_ids": [
+        "token_77e72a800365bfd07f9b554f"
+      ],
+      "source_turn_ids": [
+        "turn_a68fc9cb6336238d65a907bc",
+        "turn_unknown_15e56879eaf101ea005f9b70"
+      ],
+      "translation_unit_ids": [
+        "translation_54118962e8a913851ffb2faa"
+      ],
+      "performance_unit_ids": [
+        "performance_9978f356fe4ffe4689b903cb"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "村里给的麦束，据说这品种耐寒，也不易生虫。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 28,
+      "start": 253.39,
+      "end": 257.76,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "何事ですか？普段この辺りには騎士様などいらっしゃらないはずですが。",
+      "words": [],
+      "source_token_ids": [
+        "token_f413443f82f9a94df53cf55b"
+      ],
+      "source_turn_ids": [
+        "turn_ebfed7d79af58a04e37ef533",
+        "turn_unknown_14c730640bba8ac567f9aad3"
+      ],
+      "translation_unit_ids": [
+        "translation_35dff767a5bf5bdca81b9fff"
+      ],
+      "performance_unit_ids": [
+        "performance_782e84d56d58a03c674ac2e2"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "有什么事吗？这一带平时不会有骑士来的。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 29,
+      "start": 258.04,
+      "end": 262.12,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "実はこの辺りの村で、伊京都の祭りが開かれると聞いてな。",
+      "words": [],
+      "source_token_ids": [
+        "token_cdacd53188bb7ccf52430b45"
+      ],
+      "source_turn_ids": [
+        "turn_fb46db7e165dcfcc812ac164",
+        "turn_unknown_d319cef1357d96f806ce36c1"
+      ],
+      "translation_unit_ids": [
+        "translation_2d78af5872828af39c2d839e"
+      ],
+      "performance_unit_ids": [
+        "performance_ad43812cd1946f33bbfb3e91"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "听说这一带村子要办异教徒祭典。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 30,
+      "start": 262.36,
+      "end": 263.2,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "伊京都？",
+      "words": [],
+      "source_token_ids": [
+        "token_3c6c740cb50cc17fe81a4e3c"
+      ],
+      "source_turn_ids": [
+        "turn_2833a9b3589577516f9c800f",
+        "turn_unknown_42bfe71ac27249d1bbbb8350"
+      ],
+      "translation_unit_ids": [
+        "translation_b55902ca658724cd06e75a85"
+      ],
+      "performance_unit_ids": [
+        "performance_291663bf664f1868f48b1cd2"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "异教徒？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "surprise",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 31,
+      "start": 263.56,
+      "end": 268.12,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "この世界を創造した偉大なる唯一神を崇めぬ者どものことよ。",
+      "words": [],
+      "source_token_ids": [
+        "token_3bc92a27622a5145336bbd4d"
+      ],
+      "source_turn_ids": [
+        "turn_8147f74112c2964c3660353b",
+        "turn_unknown_becad939dd6c2e8d51fc061e"
+      ],
+      "translation_unit_ids": [
+        "translation_8ac31fd91ef0060cbc952542"
+      ],
+      "performance_unit_ids": [
+        "performance_1190cdf77f4e63e541f84a66"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "就是不敬奉创造世界的伟大唯一神的人。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 32,
+      "start": 268.52,
+      "end": 273.92,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "北方はともかくこの辺りにもまだ残ってるとはな。貴様は何か知らんか？",
+      "words": [],
+      "source_token_ids": [
+        "token_2862cf2abcb18901dbd0def4"
+      ],
+      "source_turn_ids": [
+        "turn_745c6b9013cca030862bf566",
+        "turn_unknown_07de1126ee0f4f4ce4d0408c"
+      ],
+      "translation_unit_ids": [
+        "translation_864db9579bc75fded0677455"
+      ],
+      "performance_unit_ids": [
+        "performance_78cd0f888bd69ee1ec675ad2"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "北方且不说，这附近竟也还有。你可知道些什么？",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "point",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 33,
+      "start": 275.48,
+      "end": 276.24,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "さて。",
+      "words": [],
+      "source_token_ids": [
+        "token_b21cceb7063607cc53d33d47"
+      ],
+      "source_turn_ids": [
+        "turn_dccbba9a470e1545d3483210",
+        "turn_unknown_ba0d9af37b3635a9704429c0"
+      ],
+      "translation_unit_ids": [
+        "translation_6626e44424dd4e2eacab3ee9"
+      ],
+      "performance_unit_ids": [
+        "performance_26077cd4f4e0176d9718eb56"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "这个嘛。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 34,
+      "start": 280.83,
+      "end": 283.88,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "うん。伊京都の村か。",
+      "words": [],
+      "source_token_ids": [
+        "token_c55009e62f410d96bb35097e"
+      ],
+      "source_turn_ids": [
+        "turn_6b17588182b5f0b4413584f6",
+        "turn_unknown_a3f0efc9cea1423d988c7152"
+      ],
+      "translation_unit_ids": [
+        "translation_f7bbd746e538de61f969f2c0"
+      ],
+      "performance_unit_ids": [
+        "performance_a9465bdc508daee6884e56f4"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "嗯，异教徒村。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "nod",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 35,
+      "start": 291.44,
+      "end": 294.0,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "こんにちは。お久しぶりです。",
+      "words": [],
+      "source_token_ids": [
+        "token_d5d4275820285e5761eb2c22"
+      ],
+      "source_turn_ids": [
+        "turn_2bd4744d9a723eaaef9f553d",
+        "turn_unknown_e6e804d770e434cd45a78900"
+      ],
+      "translation_unit_ids": [
+        "translation_6c87242e64ff1481c8561fb9"
+      ],
+      "performance_unit_ids": [
+        "performance_6403fb6a6afdbd6fe0b4da50"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "您好，好久不见了。",
+      "target_lang": "zh",
+      "emotion": "happy",
+      "action": "nod",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 36,
+      "start": 295.04,
+      "end": 296.95,
+      "speaker": "MOSS_7950cb295b89_S04",
+      "orig_text": "おお、あんた確か。",
+      "words": [],
+      "source_token_ids": [
+        "token_91e3b984a6e3908ea4009318"
+      ],
+      "source_turn_ids": [
+        "turn_19242ba8fddf97eb272696bb",
+        "turn_unknown_770a8c38d8bce00b4f707f00"
+      ],
+      "translation_unit_ids": [
+        "translation_5acc8705e781b534b12dd681"
+      ],
+      "performance_unit_ids": [
+        "performance_3389f27b82449f2ce38dec47"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "哦，你好像是那位。",
+      "target_lang": "zh",
+      "emotion": "happy",
+      "action": "point",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    },
+    {
+      "id": 37,
+      "start": 298.92,
+      "end": 303.04,
+      "speaker": "MOSS_7950cb295b89_S03",
+      "orig_text": "行商人のクラフト・ロレンスです。今年も豊作のようですね。",
+      "words": [],
+      "source_token_ids": [
+        "token_1e73c6a780bff98d37a35183"
+      ],
+      "source_turn_ids": [
+        "turn_8bda17028da2ba178f69e88e",
+        "turn_unknown_860b99aa02bc72eaef588b0e"
+      ],
+      "translation_unit_ids": [
+        "translation_28054ceedea00fc62da95426"
+      ],
+      "performance_unit_ids": [
+        "performance_2b716814861814f0ea080d0b"
+      ],
+      "boundary_provenance": [],
+      "boundary_review_reasons": [],
+      "alignment_granularity": "segment",
+      "timing_source": "moss_joint_generated",
+      "segment_timing_needs_review": false,
+      "alignment_needs_review": false,
+      "speaker_needs_review": false,
+      "speaker_fallback_reason": null,
+      "target_text": "我是行商克拉福·罗伦斯，今年也丰收。",
+      "target_lang": "zh",
+      "emotion": "neutral",
+      "action": "idle",
+      "keep_original": false,
+      "speed_factor": 1.0,
+      "tts_wav": null,
+      "applied_speed_factor": null,
+      "actual_duration": null,
+      "status": "pending"
+    }
+  ]
+}

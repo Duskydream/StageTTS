@@ -277,5 +277,62 @@ class MetricsApiTest(unittest.TestCase):
                 self.assertEqual(gaps["natural_gap_count"], 1)
 
 
+class SpeakerMarginTest(unittest.TestCase):
+    """成品串角裕量：margin = cos(成品, 本角色参考) − max cos(成品, 其他角色参考)。"""
+
+    def _report(self, tts_vec: list[float], names: tuple[str, ...] = ("A", "B")) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(config, "WORKSPACE_DIR", root):
+                project = root / "sp"
+                (project / "tts").mkdir(parents=True)
+                _write_blocks(project / "tts" / "s.wav", [(0.05, 1.0, 0.3)], 1.2)
+                for name in names:
+                    _write_blocks(project / f"{name}.wav", [(0.05, 3.0, 0.3)], 3.5)
+                script = ProjectScript(
+                    project_id="sp", media=MediaInfo(duration=5.0),
+                    characters={
+                        name: CharacterConfig(display_name=name, emotion_refs={
+                            "neutral": EmotionRef(wav=f"/workspace/sp/{name}.wav", text="参考台词"),
+                        })
+                        for name in names
+                    },
+                    segments=[Segment(id=0, start=0.0, end=1.2, speaker=names[0], status="ready",
+                                      tts_wav="/workspace/sp/tts/s.wav", actual_duration=1.2)],
+                )
+                (project / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
+                vectors = {f"ref:{name}:neutral": vec for name, vec in
+                           zip(names, ([1.0, 0.0], [0.0, 1.0]))}
+                vectors["tts:0"] = tts_vec
+                from experiments import eval_pipeline
+
+                with patch("backend.services.speaker_verification._run_embeddings",
+                           side_effect=lambda items: {i["id"]: vectors[i["id"]] for i in items}):
+                    return eval_pipeline._speaker_similarity("sp")
+
+    def test_negative_margin_flags_cross_speaker(self):
+        report = self._report([0.6, 0.8])
+        self.assertEqual(report["cosine_mean"], 0.6)
+        margin = report["margin"]
+        self.assertEqual(margin["mean"], -0.2)
+        self.assertEqual(margin["cross_speaker_count"], 1)
+        self.assertEqual(margin["low_margin_count"], 1)
+        row = report["per_segment"][0]
+        self.assertEqual(row["best_other_speaker"], "B")
+        self.assertEqual(row["margin"], -0.2)
+
+    def test_positive_margin_when_timbre_holds(self):
+        margin = self._report([0.8, 0.6])["margin"]
+        self.assertEqual(margin["mean"], 0.2)
+        self.assertEqual(margin["min"], 0.2)
+        self.assertEqual(margin["cross_speaker_count"], 0)
+        self.assertEqual(margin["low_margin_count"], 0)
+
+    def test_single_speaker_project_reports_no_margin(self):
+        report = self._report([1.0, 0.0], names=("A",))
+        self.assertEqual(report["margin"], {"status": "not_evaluated_single_speaker"})
+        self.assertEqual(report["cosine_mean"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

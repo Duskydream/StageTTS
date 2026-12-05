@@ -4,7 +4,8 @@
 - segmentation：长段/碎片比例、槽位时长分布、链式时间戳比例；可选 gold 边界 F1。
 - duration_fit：fill 分布、溢出/不足、变速统计。
 - audio_health：首/尾/内部静音、活跃比、异常句数。
-- speaker_sim：用捆绑 ERes2NetV2 计算「合成成品 ↔ 角色参考音」声纹余弦（音色保持度）。
+- speaker_sim：用捆绑 ERes2NetV2 计算「合成成品 ↔ 角色参考音」声纹余弦（音色保持度），
+  并给出串角裕量（成品更像本角色还是别的角色）。
 
 用法：
   python -m experiments.eval_pipeline --projects workspace/argo_verify --output experiments/results/argo.json
@@ -27,8 +28,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def boundary_f1(predicted: list[float], gold: list[float], *, tolerance: float = 0.3) -> dict:
-    """Match predicted boundaries to gold within tolerance (greedy nearest)."""
+def boundary_f1(predicted: list[float], gold: list[float], *, tolerance: float = 0.25) -> dict:
+    """Match predicted boundaries to gold within tolerance (greedy nearest).
+
+    默认容差与 experiments/harness 的边界 F1 主口径一致（0.25s）。
+    """
     if not gold:
         return {"status": "not_evaluated_no_gold"}
     remaining = sorted(gold)
@@ -77,57 +81,107 @@ def evaluate_project(project_dir: Path, *, speaker_sim: bool = False, limit: int
 
 
 def _speaker_similarity(project_id: str, *, limit: int | None = None) -> dict:
-    """Cosine similarity between synthesized WAVs and the character's reference clips."""
+    """Cosine similarity between synthesized WAVs and the character's reference clips.
+
+    同时给出串角裕量 margin = cos(成品, 本角色参考) − max cos(成品, 其他角色参考)：
+    正值越大说明音色越「只像自己」，负值说明成品更像别的角色。
+    """
     from backend import config
     from backend.agent.tools import load_project_script
-    from backend.services.speaker_verification import _run_embeddings
+    from backend.services.speaker_verification import _SUSPICIOUS_MARGIN, _cos, _run_embeddings
 
     script = load_project_script(project_id)
     items: list[dict] = []
-    pairs: list[tuple[int, str, str]] = []  # (segment_id, tts_key, ref_key)
+    pairs: list[tuple[int, str, str, list[str]]] = []
     ready = [seg for seg in script.segments if seg.tts_wav and seg.status == "ready" and not seg.keep_original]
     if limit:
         ready = ready[:limit]
-    ref_keys: dict[str, str] = {}
-    for seg in ready:
-        character = script.characters.get(seg.speaker)
-        if not character:
-            continue
-        ref = (character.emotion_refs or {}).get(seg.emotion) or (character.emotion_refs or {}).get("neutral")
+    ref_keys: dict[tuple[str, str], str] = {}
+    ref_speakers: dict[str, str] = {}
+
+    def register_ref(speaker: str, emotion: str) -> str | None:
+        character = script.characters.get(speaker)
+        refs = (character.emotion_refs or {}) if character else {}
+        ref, used = refs.get(emotion), emotion
         if not ref or not ref.wav:
+            ref, used = refs.get("neutral"), "neutral"
+        if not ref or not ref.wav:
+            return None
+        cache_key = (speaker, used)
+        if cache_key in ref_keys:
+            return ref_keys[cache_key]
+        try:
+            path = config.resolve_media_path(ref.wav)
+        except ValueError:
+            return None
+        if not path.is_file():
+            return None
+        key = f"ref:{speaker}:{used}"
+        items.append({"id": key, "wav": str(path)})
+        ref_keys[cache_key] = key
+        ref_speakers[key] = speaker
+        return key
+
+    names = [name for name in script.characters if name != "UNKNOWN"]
+    for seg in ready:
+        own_key = register_ref(seg.speaker, seg.emotion)
+        if own_key is None:
             continue
         try:
             tts_path = config.resolve_media_path(seg.tts_wav)
-            ref_path = config.resolve_media_path(ref.wav)
         except ValueError:
             continue
-        if not tts_path.is_file() or not ref_path.is_file():
+        if not tts_path.is_file():
             continue
         tts_key = f"tts:{seg.id}"
-        if seg.speaker not in ref_keys:
-            ref_keys[seg.speaker] = f"ref:{seg.speaker}"
-            items.append({"id": ref_keys[seg.speaker], "wav": str(ref_path)})
         items.append({"id": tts_key, "wav": str(tts_path)})
-        pairs.append((seg.id, tts_key, ref_keys[seg.speaker]))
+        rivals: list[str] = []
+        for name in names:
+            if name == seg.speaker:
+                continue
+            key = register_ref(name, seg.emotion)
+            if key:
+                rivals.append(key)
+        pairs.append((seg.id, tts_key, own_key, rivals))
     if not pairs:
         return {"status": "not_evaluated_no_pairs"}
     try:
         embeddings = _run_embeddings(items)
     except (ValueError, RuntimeError) as exc:
         return {"status": "not_run", "reason": str(exc)}
-    sims = []
+    sims: list[float] = []
+    margins: list[float] = []
     per_segment = []
-    for seg_id, tts_key, ref_key in pairs:
-        a, b = embeddings.get(tts_key), embeddings.get(ref_key)
-        if not a or not b:
+    cross_speaker = 0
+    for seg_id, tts_key, own_key, rivals in pairs:
+        vec, own_vec = embeddings.get(tts_key), embeddings.get(own_key)
+        if not vec or not own_vec:
             continue
-        cos = sum(x * y for x, y in zip(a, b))
-        sims.append(cos)
-        per_segment.append({"segment_id": seg_id, "cosine": round(cos, 4)})
+        own = _cos(vec, own_vec)
+        sims.append(own)
+        row = {"segment_id": seg_id, "cosine": round(own, 4)}
+        best_other: float | None = None
+        best_name: str | None = None
+        for key in rivals:
+            other_vec = embeddings.get(key)
+            if not other_vec:
+                continue
+            cos = _cos(vec, other_vec)
+            if best_other is None or cos > best_other:
+                best_other, best_name = cos, ref_speakers[key]
+        if best_other is not None:
+            margin = own - best_other
+            margins.append(margin)
+            row["margin"] = round(margin, 4)
+            row["best_other_speaker"] = best_name
+            row["best_other_similarity"] = round(best_other, 4)
+            if best_other - own >= _SUSPICIOUS_MARGIN:
+                cross_speaker += 1
+        per_segment.append(row)
     if not sims:
         return {"status": "not_evaluated_no_embeddings"}
     ordered = sorted(sims)
-    return {
+    report = {
         "status": "evaluated",
         "model": "eres2netv2",
         "pairs": len(sims),
@@ -137,6 +191,20 @@ def _speaker_similarity(project_id: str, *, limit: int | None = None) -> dict:
         "low_similarity_count": sum(1 for v in sims if v < 0.5),
         "per_segment": per_segment,
     }
+    if margins:
+        ordered_m = sorted(margins)
+        report["margin"] = {
+            "pairs": len(margins),
+            "mean": round(sum(margins) / len(margins), 4),
+            "p10": round(ordered_m[int(0.1 * (len(ordered_m) - 1))], 4),
+            "min": round(ordered_m[0], 4),
+            "cross_speaker_count": cross_speaker,
+            "low_margin_count": sum(1 for m in margins if m < _SUSPICIOUS_MARGIN),
+            "suspicious_margin": _SUSPICIOUS_MARGIN,
+        }
+    else:
+        report["margin"] = {"status": "not_evaluated_single_speaker"}
+    return report
 
 
 def main() -> int:
@@ -164,6 +232,8 @@ def main() -> int:
                 "true_early_finish": (r.get("source_gaps") or {}).get("true_early_finish_count"),
                 "issues": r["issues"]["issue_count"],
                 "speaker_sim_mean": (r.get("speaker_sim") or {}).get("cosine_mean"),
+                "speaker_margin_mean": ((r.get("speaker_sim") or {}).get("margin") or {}).get("mean"),
+                "cross_speaker": ((r.get("speaker_sim") or {}).get("margin") or {}).get("cross_speaker_count"),
             }
             for r in reports
         ]

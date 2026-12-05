@@ -27,6 +27,13 @@ CHAINED_TIMESTAMP_TOLERANCE = 0.02
 CHAINED_TIMESTAMP_MIN_RATIO = 0.6
 MAX_SPLIT_DEPTH = 4
 
+# 产品看板与离线评测共用同一把尺子，否则同一份切分会在两套报告里得出不同结论。
+SEGMENT_QUALITY_THRESHOLDS = {
+    "tiny_seconds": TINY_DURATION_SECONDS,
+    "overlong_seconds": MAX_MOSS_SEGMENT_SECONDS,
+    "chained_tolerance_seconds": CHAINED_TIMESTAMP_TOLERANCE,
+}
+
 _STRONG_PUNCT_RE = re.compile(r"[。！？；.!?;]")
 _SOFT_PUNCT_RE = re.compile(r"[、，,:：]")
 _TERMINAL_PUNCT_RE = re.compile(r"""[.!?。！？…]["'”’）)\]]*$""")

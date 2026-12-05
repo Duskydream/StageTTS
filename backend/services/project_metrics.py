@@ -23,19 +23,26 @@ def compute_project_metrics(project_id: str) -> ProjectMetricsResponse:
     script = load_project_script(project_id)
     segments = sorted(script.segments, key=lambda seg: (seg.start, seg.id))
     durations = [seg.end - seg.start for seg in segments]
+    from workers.moss_segmentation import (
+        CHAINED_TIMESTAMP_TOLERANCE,
+        MAX_MOSS_SEGMENT_SECONDS,
+        SEGMENT_QUALITY_THRESHOLDS,
+        TINY_DURATION_SECONDS,
+    )
+
     chained = sum(
         1 for left, right in zip(segments, segments[1:])
-        if abs(left.end - right.start) <= 0.02
+        if abs(left.end - right.start) <= CHAINED_TIMESTAMP_TOLERANCE
     )
-    from workers.moss_segmentation import MAX_MOSS_SEGMENT_SECONDS
 
     segmentation = {
         "count": len(segments),
         "overlong_count": sum(1 for d in durations if d > MAX_MOSS_SEGMENT_SECONDS),
-        "tiny_count": sum(1 for d in durations if d < 1.25),
+        "tiny_count": sum(1 for d in durations if d < TINY_DURATION_SECONDS),
         "duration_seconds": _percentiles(durations),
         "chained_boundary_ratio": round(chained / max(1, len(segments) - 1), 3),
         "speakers": len(script.characters),
+        "thresholds": dict(SEGMENT_QUALITY_THRESHOLDS),
         "needs_review": {
             "speaker": sum(1 for seg in segments if seg.speaker_needs_review),
             "timing": sum(1 for seg in segments if seg.segment_timing_needs_review),

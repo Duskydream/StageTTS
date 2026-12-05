@@ -1,0 +1,775 @@
+{
+  "version": "1.0",
+  "reports": [
+    {
+      "project_id": "argo_verify",
+      "generated_at": 1796469929.5094078,
+      "segmentation": {
+        "count": 88,
+        "overlong_count": 3,
+        "tiny_count": 5,
+        "duration_seconds": {
+          "p10": 1.83,
+          "p50": 5.8,
+          "p90": 12.07,
+          "max": 17.03
+        },
+        "chained_boundary_ratio": 0.034,
+        "speakers": 5,
+        "thresholds": {
+          "tiny_seconds": 1.25,
+          "overlong_seconds": 14.0,
+          "chained_tolerance_seconds": 0.02
+        },
+        "needs_review": {
+          "speaker": 0,
+          "timing": 2,
+          "alignment": 2
+        }
+      },
+      "duration_fit": {
+        "synthesized": 87,
+        "fill_ratio": {
+          "p10": 0.8,
+          "p50": 0.964,
+          "p90": 1.092,
+          "max": 2.63
+        },
+        "overflow_count": 4,
+        "underflow_count": 2,
+        "speed_factor": {
+          "p10": 0.85,
+          "p50": 1.0,
+          "p90": 1.0,
+          "max": 1.15
+        },
+        "slowed_count": 10,
+        "sped_count": 8
+      },
+      "audio_health": {
+        "measured": 87,
+        "lead_silence": {
+          "p10": 0.06,
+          "p50": 0.1,
+          "p90": 0.26,
+          "max": 1.02
+        },
+        "tail_silence": {
+          "p10": 0.04,
+          "p50": 0.08,
+          "p90": 0.12,
+          "max": 0.48
+        },
+        "internal_silence": {
+          "p10": 0.06,
+          "p50": 1.02,
+          "p90": 2.5,
+          "max": 5.06
+        },
+        "active_ratio": {
+          "p10": 0.449,
+          "p50": 0.583,
+          "p90": 0.761,
+          "max": 0.917
+        },
+        "anomaly_count": 44
+      },
+      "source_gaps": {
+        "big_gap_count": 22,
+        "true_early_finish_count": 0,
+        "natural_gap_count": 22,
+        "early_finish_seconds": {}
+      },
+      "references": {
+        "MOSS_5fc1cc934a93_S01": {
+          "display_name": "八代让叶",
+          "segments": 11,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S02": {
+          "display_name": "沙沙贵林檎",
+          "segments": 6,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": true
+        },
+        "MOSS_5fc1cc934a93_S03": {
+          "display_name": "沙沙贵莓",
+          "segments": 35,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S04": {
+          "display_name": "小御门奈莉奈",
+          "segments": 15,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        },
+        "MOSS_5fc1cc934a93_S05": {
+          "display_name": "沙沙贵沙贵",
+          "segments": 21,
+          "configured_emotions": [
+            "angry",
+            "happy",
+            "neutral",
+            "sad",
+            "whisper"
+          ],
+          "finetuned": false
+        }
+      },
+      "issues": {
+        "issue_count": 61,
+        "code_counts": {
+          "AUDIO_ANOMALY": 6,
+          "TIMELINE_COLLISION": 6,
+          "TEXT_DENSE": 10,
+          "DURATION_OVERFLOW": 4,
+          "HEAVY_SPEEDUP": 8,
+          "INTERNAL_SILENCE": 38,
+          "FORBIDDEN_TEXT_PATTERN": 3,
+          "OVERLONG_SEGMENT": 10,
+          "DURATION_UNDERFLOW": 2,
+          "TINY_FRAGMENT": 1,
+          "TEXT_SPARSE": 2
+        },
+        "high_severity": 12
+      },
+      "boundary_accuracy": {
+        "status": "not_evaluated_no_gold"
+      },
+      "speaker_sim": {
+        "status": "evaluated",
+        "model": "eres2netv2",
+        "pairs": 84,
+        "cosine_mean": 0.6986,
+        "cosine_p10": 0.6201,
+        "cosine_p50": 0.7067,
+        "low_similarity_count": 0,
+        "per_segment": [
+          {
+            "segment_id": 0,
+            "cosine": 0.7441,
+            "margin": 0.1322,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6119
+          },
+          {
+            "segment_id": 2,
+            "cosine": 0.7182,
+            "margin": 0.0852,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.633
+          },
+          {
+            "segment_id": 3,
+            "cosine": 0.7629,
+            "margin": 0.0933,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6696
+          },
+          {
+            "segment_id": 4,
+            "cosine": 0.7189,
+            "margin": 0.0537,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6652
+          },
+          {
+            "segment_id": 5,
+            "cosine": 0.7811,
+            "margin": 0.1581,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6231
+          },
+          {
+            "segment_id": 6,
+            "cosine": 0.5263,
+            "margin": -0.0907,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6171
+          },
+          {
+            "segment_id": 7,
+            "cosine": 0.8116,
+            "margin": 0.1259,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6857
+          },
+          {
+            "segment_id": 8,
+            "cosine": 0.6867,
+            "margin": 0.0961,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.5906
+          },
+          {
+            "segment_id": 9,
+            "cosine": 0.7383,
+            "margin": 0.0722,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6661
+          },
+          {
+            "segment_id": 10,
+            "cosine": 0.8573,
+            "margin": 0.018,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.8392
+          },
+          {
+            "segment_id": 11,
+            "cosine": 0.7737,
+            "margin": 0.1288,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.645
+          },
+          {
+            "segment_id": 12,
+            "cosine": 0.7892,
+            "margin": 0.0369,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.7523
+          },
+          {
+            "segment_id": 13,
+            "cosine": 0.6833,
+            "margin": 0.0587,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6246
+          },
+          {
+            "segment_id": 14,
+            "cosine": 0.7433,
+            "margin": 0.1209,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6224
+          },
+          {
+            "segment_id": 15,
+            "cosine": 0.6578,
+            "margin": 0.0047,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6531
+          },
+          {
+            "segment_id": 16,
+            "cosine": 0.7401,
+            "margin": 0.0849,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6552
+          },
+          {
+            "segment_id": 17,
+            "cosine": 0.6725,
+            "margin": 0.0899,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.5826
+          },
+          {
+            "segment_id": 18,
+            "cosine": 0.5981,
+            "margin": -0.0609,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.659
+          },
+          {
+            "segment_id": 19,
+            "cosine": 0.6715,
+            "margin": 0.0701,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6015
+          },
+          {
+            "segment_id": 20,
+            "cosine": 0.7877,
+            "margin": 0.1098,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.678
+          },
+          {
+            "segment_id": 21,
+            "cosine": 0.6737,
+            "margin": 0.0363,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6374
+          },
+          {
+            "segment_id": 22,
+            "cosine": 0.7095,
+            "margin": 0.0832,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6262
+          },
+          {
+            "segment_id": 23,
+            "cosine": 0.5604,
+            "margin": -0.0474,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6078
+          },
+          {
+            "segment_id": 24,
+            "cosine": 0.6539,
+            "margin": 0.0488,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6052
+          },
+          {
+            "segment_id": 25,
+            "cosine": 0.6691,
+            "margin": 0.06,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6091
+          },
+          {
+            "segment_id": 26,
+            "cosine": 0.6628,
+            "margin": 0.0989,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5639
+          },
+          {
+            "segment_id": 27,
+            "cosine": 0.6674,
+            "margin": 0.0535,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6139
+          },
+          {
+            "segment_id": 28,
+            "cosine": 0.6628,
+            "margin": 0.0519,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6109
+          },
+          {
+            "segment_id": 29,
+            "cosine": 0.7169,
+            "margin": 0.1058,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6111
+          },
+          {
+            "segment_id": 30,
+            "cosine": 0.6595,
+            "margin": 0.0471,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6124
+          },
+          {
+            "segment_id": 31,
+            "cosine": 0.7366,
+            "margin": 0.0842,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6524
+          },
+          {
+            "segment_id": 32,
+            "cosine": 0.8196,
+            "margin": 0.1421,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6775
+          },
+          {
+            "segment_id": 33,
+            "cosine": 0.7528,
+            "margin": -0.0004,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.7532
+          },
+          {
+            "segment_id": 34,
+            "cosine": 0.6668,
+            "margin": 0.0854,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5814
+          },
+          {
+            "segment_id": 35,
+            "cosine": 0.7568,
+            "margin": 0.1026,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6542
+          },
+          {
+            "segment_id": 36,
+            "cosine": 0.7476,
+            "margin": 0.123,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6246
+          },
+          {
+            "segment_id": 37,
+            "cosine": 0.6723,
+            "margin": 0.0801,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5922
+          },
+          {
+            "segment_id": 38,
+            "cosine": 0.7361,
+            "margin": 0.0689,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S02",
+            "best_other_similarity": 0.6672
+          },
+          {
+            "segment_id": 39,
+            "cosine": 0.675,
+            "margin": -0.0248,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6998
+          },
+          {
+            "segment_id": 40,
+            "cosine": 0.6436,
+            "margin": 0.0454,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5982
+          },
+          {
+            "segment_id": 41,
+            "cosine": 0.577,
+            "margin": 0.0522,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5248
+          },
+          {
+            "segment_id": 42,
+            "cosine": 0.7181,
+            "margin": 0.0905,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6276
+          },
+          {
+            "segment_id": 43,
+            "cosine": 0.6201,
+            "margin": -0.015,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6351
+          },
+          {
+            "segment_id": 44,
+            "cosine": 0.6886,
+            "margin": 0.1421,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5465
+          },
+          {
+            "segment_id": 45,
+            "cosine": 0.7661,
+            "margin": 0.0272,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.7389
+          },
+          {
+            "segment_id": 46,
+            "cosine": 0.7513,
+            "margin": 0.1115,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6398
+          },
+          {
+            "segment_id": 47,
+            "cosine": 0.7493,
+            "margin": 0.0841,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6652
+          },
+          {
+            "segment_id": 49,
+            "cosine": 0.7446,
+            "margin": 0.0967,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S02",
+            "best_other_similarity": 0.6479
+          },
+          {
+            "segment_id": 50,
+            "cosine": 0.6567,
+            "margin": 0.0467,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.61
+          },
+          {
+            "segment_id": 51,
+            "cosine": 0.6573,
+            "margin": 0.0585,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.5988
+          },
+          {
+            "segment_id": 52,
+            "cosine": 0.7067,
+            "margin": 0.1082,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5985
+          },
+          {
+            "segment_id": 53,
+            "cosine": 0.6518,
+            "margin": 0.0906,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5612
+          },
+          {
+            "segment_id": 54,
+            "cosine": 0.6464,
+            "margin": 0.0634,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.583
+          },
+          {
+            "segment_id": 55,
+            "cosine": 0.7533,
+            "margin": 0.1396,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6137
+          },
+          {
+            "segment_id": 56,
+            "cosine": 0.6517,
+            "margin": 0.0713,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.5803
+          },
+          {
+            "segment_id": 57,
+            "cosine": 0.6866,
+            "margin": 0.1197,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5669
+          },
+          {
+            "segment_id": 58,
+            "cosine": 0.6869,
+            "margin": 0.1148,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5721
+          },
+          {
+            "segment_id": 59,
+            "cosine": 0.8048,
+            "margin": 0.0578,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.747
+          },
+          {
+            "segment_id": 60,
+            "cosine": 0.6349,
+            "margin": 0.0467,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5882
+          },
+          {
+            "segment_id": 61,
+            "cosine": 0.6751,
+            "margin": 0.0648,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6104
+          },
+          {
+            "segment_id": 62,
+            "cosine": 0.7176,
+            "margin": 0.1021,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6155
+          },
+          {
+            "segment_id": 63,
+            "cosine": 0.6455,
+            "margin": 0.0411,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6044
+          },
+          {
+            "segment_id": 64,
+            "cosine": 0.7654,
+            "margin": 0.0652,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.7002
+          },
+          {
+            "segment_id": 65,
+            "cosine": 0.753,
+            "margin": 0.0227,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S04",
+            "best_other_similarity": 0.7303
+          },
+          {
+            "segment_id": 66,
+            "cosine": 0.5598,
+            "margin": -0.0429,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6027
+          },
+          {
+            "segment_id": 67,
+            "cosine": 0.7399,
+            "margin": 0.1005,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6395
+          },
+          {
+            "segment_id": 69,
+            "cosine": 0.6933,
+            "margin": 0.0656,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S02",
+            "best_other_similarity": 0.6277
+          },
+          {
+            "segment_id": 70,
+            "cosine": 0.7259,
+            "margin": 0.1286,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.5973
+          },
+          {
+            "segment_id": 71,
+            "cosine": 0.6855,
+            "margin": 0.0632,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6223
+          },
+          {
+            "segment_id": 72,
+            "cosine": 0.5688,
+            "margin": -0.0665,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.6353
+          },
+          {
+            "segment_id": 73,
+            "cosine": 0.7747,
+            "margin": 0.131,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6437
+          },
+          {
+            "segment_id": 74,
+            "cosine": 0.7116,
+            "margin": 0.0927,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6189
+          },
+          {
+            "segment_id": 75,
+            "cosine": 0.6065,
+            "margin": 0.045,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.5615
+          },
+          {
+            "segment_id": 76,
+            "cosine": 0.7739,
+            "margin": 0.1111,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6628
+          },
+          {
+            "segment_id": 77,
+            "cosine": 0.5299,
+            "margin": 0.0906,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.4393
+          },
+          {
+            "segment_id": 78,
+            "cosine": 0.6998,
+            "margin": 0.0975,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6024
+          },
+          {
+            "segment_id": 79,
+            "cosine": 0.6544,
+            "margin": 0.0608,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.5936
+          },
+          {
+            "segment_id": 80,
+            "cosine": 0.7375,
+            "margin": 0.0937,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6438
+          },
+          {
+            "segment_id": 81,
+            "cosine": 0.6744,
+            "margin": 0.0803,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S05",
+            "best_other_similarity": 0.594
+          },
+          {
+            "segment_id": 82,
+            "cosine": 0.6383,
+            "margin": -0.0354,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S02",
+            "best_other_similarity": 0.6736
+          },
+          {
+            "segment_id": 83,
+            "cosine": 0.7273,
+            "margin": 0.0436,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6837
+          },
+          {
+            "segment_id": 84,
+            "cosine": 0.7207,
+            "margin": 0.0626,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S03",
+            "best_other_similarity": 0.6581
+          },
+          {
+            "segment_id": 86,
+            "cosine": 0.7265,
+            "margin": 0.0759,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6506
+          },
+          {
+            "segment_id": 87,
+            "cosine": 0.7186,
+            "margin": 0.0645,
+            "best_other_speaker": "MOSS_5fc1cc934a93_S01",
+            "best_other_similarity": 0.6541
+          }
+        ],
+        "margin": {
+          "pairs": 84,
+          "mean": 0.0678,
+          "p10": -0.0004,
+          "min": -0.0907,
+          "cross_speaker_count": 3,
+          "low_margin_count": 23,
+          "suspicious_margin": 0.05
+        }
+      }
+    }
+  ]
+}

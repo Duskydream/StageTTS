@@ -1,0 +1,91 @@
+{
+  "sample_id": "proj_1795952130_60s",
+  "runner_id": "stagetts_ours",
+  "audio_source": "dialogue",
+  "segments": [
+    {
+      "start": 5.34,
+      "end": 7.84,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "ねえねえ、今夜のお話は？",
+      "confidence": null
+    },
+    {
+      "start": 7.98,
+      "end": 12.04,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "うん。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 12.12,
+      "end": 13.62,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "それ聞いたよ。",
+      "confidence": null
+    },
+    {
+      "start": 13.72,
+      "end": 18.42,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "では、偉そうにしておったタワケの尻を噛んでやった話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 18.52,
+      "end": 24.52,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "confidence": null
+    },
+    {
+      "start": 24.66,
+      "end": 30.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "ならば、遠い遠い村で始まる少々昔の物語はどうかよ？",
+      "confidence": null
+    },
+    {
+      "start": 30.54,
+      "end": 37.14,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "confidence": null
+    },
+    {
+      "start": 37.26,
+      "end": 38.26,
+      "speaker": "MOSS_7950cb295b89_S01",
+      "text": "狼？",
+      "confidence": null
+    },
+    {
+      "start": 38.54,
+      "end": 47.84,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "狼はその村の若者と約束を交わしたんじゃ。村の麦を豊作にするようにと。狼はその約束を守り続けた。",
+      "confidence": null
+    },
+    {
+      "start": 49.1,
+      "end": 51.88,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "と、長い間。",
+      "confidence": null
+    },
+    {
+      "start": 52.92,
+      "end": 60.12,
+      "speaker": "MOSS_7950cb295b89_S02",
+      "text": "いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "confidence": null
+    }
+  ],
+  "elapsed_seconds": null,
+  "cost_usd": null,
+  "usage": {},
+  "meta": {
+    "source_path": "c:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_smoke\\inputs\\stagetts_60s_script.json",
+    "text_field": "orig_text"
+  }
+}

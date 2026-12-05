@@ -1,0 +1,110 @@
+{
+  "sample_id": "proj_1795952130_60s",
+  "runner_id": "qwen38_omni_flash",
+  "audio_source": "dialogue",
+  "segments": [
+    {
+      "start": 5.28,
+      "end": 7.52,
+      "speaker": "缪里",
+      "text": "ねえねえ、今夜のお話は？",
+      "confidence": null
+    },
+    {
+      "start": 7.84,
+      "end": 11.68,
+      "speaker": "赫萝",
+      "text": "うん。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 11.92,
+      "end": 13.28,
+      "speaker": "缪里",
+      "text": "それ聞いたよ。",
+      "confidence": null
+    },
+    {
+      "start": 13.52,
+      "end": 18.08,
+      "speaker": "赫萝",
+      "text": "では、偉そうにしておったたわけの尻を噛んでやった話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 18.4,
+      "end": 24.24,
+      "speaker": "缪里",
+      "text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "confidence": null
+    },
+    {
+      "start": 24.56,
+      "end": 29.84,
+      "speaker": "赫萝",
+      "text": "ならば、遠い遠い村で始まる、少々昔の物語はどうかや？",
+      "confidence": null
+    },
+    {
+      "start": 30.48,
+      "end": 36.96,
+      "speaker": "赫萝",
+      "text": "ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "confidence": null
+    },
+    {
+      "start": 37.28,
+      "end": 38.08,
+      "speaker": "缪里",
+      "text": "狼？",
+      "confidence": null
+    },
+    {
+      "start": 38.56,
+      "end": 41.92,
+      "speaker": "赫萝",
+      "text": "狼はその村の若者と約束を交わしたんじゃ。",
+      "confidence": null
+    },
+    {
+      "start": 42.56,
+      "end": 44.96,
+      "speaker": "赫萝",
+      "text": "村の麦を豊作にするようにと。",
+      "confidence": null
+    },
+    {
+      "start": 45.44,
+      "end": 47.68,
+      "speaker": "赫萝",
+      "text": "狼はその約束を守り続けた。",
+      "confidence": null
+    },
+    {
+      "start": 49.92,
+      "end": 51.68,
+      "speaker": "赫萝",
+      "text": "と、長い間。",
+      "confidence": null
+    },
+    {
+      "start": 52.96,
+      "end": 60.0,
+      "speaker": "赫萝",
+      "text": "いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "confidence": null
+    }
+  ],
+  "elapsed_seconds": 14.721,
+  "cost_usd": 0.000615,
+  "usage": {
+    "input_tokens": 677,
+    "output_tokens": 1092
+  },
+  "meta": {
+    "model": "aliyun-bailian/qwen3.8-omni-flash",
+    "windows": 1,
+    "retries_used": 0,
+    "audio_path": "c:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_smoke\\inputs\\dialogue_60s.wav"
+  }
+}

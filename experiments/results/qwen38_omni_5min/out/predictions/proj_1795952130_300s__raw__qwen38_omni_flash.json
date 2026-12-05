@@ -1,0 +1,320 @@
+{
+  "sample_id": "proj_1795952130_300s",
+  "runner_id": "qwen38_omni_flash",
+  "audio_source": "raw",
+  "segments": [
+    {
+      "start": 5.4,
+      "end": 7.68,
+      "speaker": "SPEAKER_00",
+      "text": "ねえねえ、今夜のお話は？",
+      "confidence": null
+    },
+    {
+      "start": 8.08,
+      "end": 11.92,
+      "speaker": "SPEAKER_01",
+      "text": "うむ。しょっぱい大きな池を見に行った話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 12.24,
+      "end": 13.44,
+      "speaker": "SPEAKER_00",
+      "text": "それ聞いたよ。",
+      "confidence": null
+    },
+    {
+      "start": 13.76,
+      "end": 18.24,
+      "speaker": "SPEAKER_01",
+      "text": "では、偉そうにしておった川下の尻を噛んでやった話はどうじゃ？",
+      "confidence": null
+    },
+    {
+      "start": 18.56,
+      "end": 24.32,
+      "speaker": "SPEAKER_00",
+      "text": "それも聞いた。子供っぽい話じゃなくて、今までに聞いたことのない話はないの？",
+      "confidence": null
+    },
+    {
+      "start": 24.72,
+      "end": 30.0,
+      "speaker": "SPEAKER_01",
+      "text": "ならば、遠い遠い村で始まる、少々昔の物語はどうかや。",
+      "confidence": null
+    },
+    {
+      "start": 30.64,
+      "end": 37.04,
+      "speaker": "SPEAKER_01",
+      "text": "ここよりもずっとずっと南の地に、村の豊作を守る狼がおったという話じゃ。",
+      "confidence": null
+    },
+    {
+      "start": 37.36,
+      "end": 38.08,
+      "speaker": "SPEAKER_00",
+      "text": "狼？",
+      "confidence": null
+    },
+    {
+      "start": 38.64,
+      "end": 45.04,
+      "speaker": "SPEAKER_01",
+      "text": "狼はその村の若者と約束を交わしたんじゃ。村の麦を豊作にするようにと。",
+      "confidence": null
+    },
+    {
+      "start": 45.52,
+      "end": 51.76,
+      "speaker": "SPEAKER_01",
+      "text": "狼はその約束を守り続けた。ずっと、ずっと、長い間。",
+      "confidence": null
+    },
+    {
+      "start": 53.04,
+      "end": 60.08,
+      "speaker": "SPEAKER_01",
+      "text": "いつしかその村では、見事に実った麦穂が風に揺れることを、狼が走るというようになった。",
+      "confidence": null
+    },
+    {
+      "start": 60.8,
+      "end": 68.08,
+      "speaker": "SPEAKER_01",
+      "text": "風で麦穂が倒れることを狼に踏まれたと言い、不作の時は狼に食われたとも言った。",
+      "confidence": null
+    },
+    {
+      "start": 68.56,
+      "end": 71.12,
+      "speaker": "SPEAKER_00",
+      "text": "狼は村で大切にされたんだね。",
+      "confidence": null
+    },
+    {
+      "start": 71.6,
+      "end": 73.04,
+      "speaker": "SPEAKER_01",
+      "text": "そう、そうじゃな。",
+      "confidence": null
+    },
+    {
+      "start": 73.6,
+      "end": 76.8,
+      "speaker": "SPEAKER_00",
+      "text": "めでたしめでたし？お話はそれで終わり？",
+      "confidence": null
+    },
+    {
+      "start": 77.36,
+      "end": 77.84,
+      "speaker": "SPEAKER_01",
+      "text": "いや。",
+      "confidence": null
+    },
+    {
+      "start": 78.8,
+      "end": 84.64,
+      "speaker": "SPEAKER_01",
+      "text": "どれだけ時が過ぎたのか、もはや狼との約束を覚えている者はおらんくなった。",
+      "confidence": null
+    },
+    {
+      "start": 80.0,
+      "end": 92.5,
+      "speaker": "SPEAKER_01",
+      "text": "古臭いだけの昔話になった。麦は人が蒔き、育て、収穫するものとなり、狼が恵んでくれるものだなどと信じている者はいなくなったんじゃな。",
+      "confidence": null
+    },
+    {
+      "start": 102.5,
+      "end": 105.5,
+      "speaker": "SPEAKER_02",
+      "text": "ねえ、それじゃあその狼はどうしたの？",
+      "confidence": null
+    },
+    {
+      "start": 108.5,
+      "end": 111.5,
+      "speaker": "SPEAKER_01",
+      "text": "さてそんな折、村にはノウ…",
+      "confidence": null
+    },
+    {
+      "start": 113.0,
+      "end": 170.0,
+      "speaker": "SPEAKER_03",
+      "text": "長い旅の途中 君に出会い 移ろう景色 一人じゃない 想うそのたび 失う怖さに気づいた 今日も笑い合える 居場所 繋ぐ道へ ほらまるで雲のように 行方はわからない それでも ただ進もう なぜか君がいるだけで 信じてどこへだって",
+      "confidence": null
+    },
+    {
+      "start": 160.0,
+      "end": 195.0,
+      "speaker": "SPEAKER_03",
+      "text": "なぜか君がいる だけど信じてどこへだって 心の声に錆を委ねたよ 風立つ向こう側 踏み出した 手繋ぎ歩き続けたいよ あの空 手の届く距離で 見つけた",
+      "confidence": null
+    },
+    {
+      "start": 218.44,
+      "end": 220.44,
+      "speaker": "罗伦斯",
+      "text": "今日も夜まで天気は良さそうだ。",
+      "confidence": null
+    },
+    {
+      "start": 221.64,
+      "end": 223.48,
+      "speaker": "罗伦斯",
+      "text": "雨は困るだろ、お前も。",
+      "confidence": null
+    },
+    {
+      "start": 225.0,
+      "end": 225.32,
+      "speaker": "罗伦斯",
+      "text": "ん？",
+      "confidence": null
+    },
+    {
+      "start": 231.4,
+      "end": 232.2,
+      "speaker": "赫萝",
+      "text": "行商人？",
+      "confidence": null
+    },
+    {
+      "start": 233.0,
+      "end": 236.36,
+      "speaker": "缪里",
+      "text": "半日ほど東に行くと、山の中に小さな村があるんです。",
+      "confidence": null
+    },
+    {
+      "start": 236.84,
+      "end": 238.6,
+      "speaker": "缪里",
+      "text": "そこに塩を売りに行った帰りです。",
+      "confidence": null
+    },
+    {
+      "start": 239.24,
+      "end": 240.12,
+      "speaker": "罗伦斯",
+      "text": "では罪には…",
+      "confidence": null
+    },
+    {
+      "start": 243.28,
+      "end": 244.0,
+      "speaker": "缪里",
+      "text": "怪我です。",
+      "confidence": null
+    },
+    {
+      "start": 243.5,
+      "end": 247.5,
+      "speaker": "罗伦斯",
+      "text": "何事ですか？普段この辺りには騎士様などいらっしゃらないはずですが。",
+      "confidence": null
+    },
+    {
+      "start": 244.4,
+      "end": 244.8,
+      "speaker": "罗伦斯",
+      "text": "ほう。",
+      "confidence": null
+    },
+    {
+      "start": 247.8,
+      "end": 251.5,
+      "speaker": "缪里",
+      "text": "実はこの辺りの村で異教徒の祭りが開かれると聞いてな。",
+      "confidence": null
+    },
+    {
+      "start": 251.8,
+      "end": 253.0,
+      "speaker": "罗伦斯",
+      "text": "異教徒？",
+      "confidence": null
+    },
+    {
+      "start": 253.3,
+      "end": 257.5,
+      "speaker": "缪里",
+      "text": "この世界を創造した偉大なる唯一神を崇める者どものことよ。",
+      "confidence": null
+    },
+    {
+      "start": 257.8,
+      "end": 262.0,
+      "speaker": "罗伦斯",
+      "text": "北方はともかく、この辺りにもまだ残ってるとはな。",
+      "confidence": null
+    },
+    {
+      "start": 262.3,
+      "end": 264.0,
+      "speaker": "缪里",
+      "text": "貴様は何か知らんか？",
+      "confidence": null
+    },
+    {
+      "start": 264.3,
+      "end": 266.0,
+      "speaker": "罗伦斯",
+      "text": "ふん、さて。",
+      "confidence": null
+    },
+    {
+      "start": 272.5,
+      "end": 274.5,
+      "speaker": "赫萝",
+      "text": "異教徒の村か。",
+      "confidence": null
+    },
+    {
+      "start": 280.5,
+      "end": 283.5,
+      "speaker": "缪里",
+      "text": "こんにちは、お久しぶりです。",
+      "confidence": null
+    },
+    {
+      "start": 284.0,
+      "end": 286.5,
+      "speaker": "SPEAKER_04",
+      "text": "おお、あんた確か…",
+      "confidence": null
+    },
+    {
+      "start": 286.8,
+      "end": 288.0,
+      "speaker": "SPEAKER_04",
+      "text": "えーと…",
+      "confidence": null
+    },
+    {
+      "start": 288.3,
+      "end": 290.0,
+      "speaker": "缪里",
+      "text": "行商人の…",
+      "confidence": null
+    }
+  ],
+  "elapsed_seconds": 94.854,
+  "cost_usd": 0.004035,
+  "usage": {
+    "input_tokens": 3687,
+    "output_tokens": 7409
+  },
+  "meta": {
+    "model": "aliyun-bailian/qwen3.8-omni-flash",
+    "windows": 4,
+    "retries_used": 0,
+    "audio_path": "c:\\Project\\StageTTS\\experiments\\results\\qwen38_omni_5min\\inputs\\raw_300s.wav"
+  }
+}
