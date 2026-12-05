@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydub import AudioSegment
 
 from backend import config
-from backend.schemas import ProjectScript, StemVolumes, SubtitleBurnMode, SubtitleLayout
+from backend.schemas import ProjectScript, Segment, StemVolumes, SubtitleBurnMode, SubtitleLayout
 from backend.services.subtitles import write_ass_file
 from backend.services.task_runner import probe_media_duration
 from workers.prosody_worker import read_wav
@@ -335,6 +335,27 @@ def _resolve_render_window(
     return round(eff_start, 3), round(eff_end, 3), True
 
 
+def _occupied_audio_end(seg: Segment) -> float:
+    """片段在成品人声轨里实际发声到的时刻，而不是被静音撑大的槽位尾部。"""
+    if seg.keep_original:
+        return seg.speech_cue.speech_end if seg.speech_cue else seg.end
+    if seg.status == "ready" and seg.tts_wav and seg.actual_duration:
+        return seg.dub_start + seg.actual_duration
+    # 尚未配好的片段之后会占上自己的槽位，这里按整槽保守处理。
+    return seg.dub_end
+
+
+def _audible_collision(script: ProjectScript, seg: Segment, clip_end: float) -> Optional[Segment]:
+    """溢出只有压到对方真实发声区间才算侵入；切分槽位重叠不等于语音重叠。"""
+    for other in script.segments:
+        if other.id == seg.id or other.dub_start >= clip_end or other.dub_end <= seg.dub_end:
+            continue
+        overlap = min(clip_end, _occupied_audio_end(other)) - max(seg.dub_end, other.dub_start)
+        if overlap > config.EXPORT_COLLISION_TOLERANCE_SECONDS:
+            return other
+    return None
+
+
 def _build_vocal_track(
     script: ProjectScript,
     project_dir: Path,
@@ -448,7 +469,7 @@ def _build_vocal_track(
                 if next_start is not None:
                     guard_end = next_start - 0.03 if next_start - 0.03 > seg.start + 0.1 else next_start
                     safe_end = min(safe_end, guard_end)
-                collides_next = next_start is not None and clip_end > seg.end and clip_end > next_start
+                collides_next = clip_end > seg.dub_end and _audible_collision(script, seg, clip_end) is not None
                 needs_fit = clip_end > boundary_limit + 0.000001 or collides_next
                 if needs_fit and clip_end > safe_end and safe_end > seg.start + 0.1:
                     avail_sec = safe_end - seg.start
@@ -475,10 +496,7 @@ def _build_vocal_track(
             if seg.speech_cue and clip_end > seg.dub_end + 0.001:
                 raise RuntimeError(f"片段 #{seg.id} 超出配音时间窗，请重配或调整后再导出。")
             if clip_end > seg.dub_end:
-                collision = next((
-                    other for other in script.segments
-                    if other.id != seg.id and other.dub_start < clip_end and other.dub_end > seg.dub_end
-                ), None)
+                collision = _audible_collision(script, seg, clip_end)
                 if collision is not None:
                     raise RuntimeError(
                         f"片段 #{seg.id} 导出待审核：完整配音侵入片段 #{collision.id}，"

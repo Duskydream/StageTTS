@@ -177,7 +177,7 @@ class SubtitleBurnTests(unittest.TestCase):
                 capture_output=True,
                 timeout=30,
             )
-            _write_tone_wav(tts_dir / "seg_0000.wav", 1.10)
+            _write_tone_wav(tts_dir / "seg_0000.wav", 1.25)
 
             script = ProjectScript(
                 project_id="fit_spill",

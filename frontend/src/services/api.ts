@@ -602,7 +602,7 @@ export function renderVideo(
       body: {
         burn_watermark: false,
         burn_subtitles: "none",
-        auto_fit_overflow: false,
+        auto_fit_overflow: true,
         ...options,
       },
     }),

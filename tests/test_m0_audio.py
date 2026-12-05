@@ -53,11 +53,44 @@ class AudioRegressionTest(unittest.TestCase):
             self.assertEqual(audio.getnframes(), 4 * audio.getframerate())
 
     def test_overflow_collision_blocks_even_when_next_line_is_pending(self):
-        seg = self.ready(duration=1.2)
+        seg = self.ready(duration=1.4)
         script = self.script([seg, Segment(id=1, start=1.1, end=2, speaker='B')])
         with self.assertRaisesRegex(RuntimeError, '待审核.*#1'):
             media_mixer._build_vocal_track(script, self.project)
         self.assertFalse((self.project / 'dubbed_vocals.wav').exists())
+
+    def neighbor(self, *, start, end, duration):
+        write_audio(self.project / 'next.wav', duration, sentinel=True)
+        return Segment(id=1, start=start, end=end, speaker='B', status='ready',
+                       tts_wav='/workspace/demo/next.wav', applied_speed_factor=1,
+                       actual_duration=duration)
+
+    def test_slot_overlap_without_audio_overlap_is_exportable(self):
+        # 邻句切分槽位与本句重叠，但它只说了 0.1s，溢出落在它后面的静音里。
+        script = self.script([self.ready(duration=1.2),
+                              self.neighbor(start=0.8, end=2, duration=0.1)])
+        self.assertTrue(media_mixer._build_vocal_track(script, self.project).is_file())
+
+    def test_millisecond_spill_into_next_line_is_exportable(self):
+        for spill in (0.02, 0.12):
+            with self.subTest(spill=spill):
+                script = self.script([self.ready(duration=1.0 + spill),
+                                      self.neighbor(start=1.0, end=2, duration=0.8)])
+                self.assertTrue(media_mixer._build_vocal_track(script, self.project).is_file())
+
+    def test_audible_spill_into_next_line_still_blocks(self):
+        script = self.script([self.ready(duration=1.3),
+                              self.neighbor(start=1.1, end=2, duration=0.8)])
+        with self.assertRaisesRegex(RuntimeError, '待审核.*#1'):
+            media_mixer._build_vocal_track(script, self.project)
+
+    def test_auto_fit_does_not_speed_up_for_ignorable_spill(self):
+        script = self.script([self.ready(duration=1.02),
+                              self.neighbor(start=1.01, end=2, duration=0.8)])
+        with patch.object(media_mixer, 'apply_gentle_tempo') as tempo:
+            self.assertTrue(media_mixer._build_vocal_track(
+                script, self.project, auto_fit_overflow=True).is_file())
+            tempo.assert_not_called()
 
     def test_project_end_blocks_instead_of_overlay_truncation(self):
         with self.assertRaisesRegex(RuntimeError, '媒体结尾'):
