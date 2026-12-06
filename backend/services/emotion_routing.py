@@ -9,6 +9,7 @@ import statistics
 import subprocess
 import tempfile
 import wave
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
 
@@ -221,7 +222,7 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
             tmp_path.unlink(missing_ok=True)
 
 
-def _compute_clip_clarity(samples: list[float], rate: int, active_ratio: float | None) -> tuple[float, float]:
+def _compute_clip_clarity(samples: Sequence[float], rate: int, active_ratio: float | None) -> tuple[float, float]:
     """Return (snr_proxy_db, clarity_score in [0, 1]) for choosing cleaner voice references."""
     if not samples or rate <= 0:
         return 0.0, 0.4

@@ -1,4 +1,4 @@
-"""Run GPT-SoVITS training scripts on Windows with DataLoader workers disabled."""
+"""Run GPT-SoVITS training and feature-extraction scripts with Windows memory patches."""
 from __future__ import annotations
 
 import functools
@@ -113,12 +113,47 @@ def patch_lightning_teardown() -> None:
     Strategy.teardown = _skip_model_cpu_teardown  # type: ignore[method-assign]
 
 
+def patch_transformers_half_load(pretrained_cls: Any | None = None, torch_mod: Any | None = None) -> None:
+    """Load transformers weights straight into fp16 when the script runs half precision.
+
+    from_pretrained defaults to fp32, so BERT-large peaks at ~1.7 GB of host RAM
+    before the script's own .half() call; loading fp16 directly measures ~250 MB.
+    """
+    if os.environ.get("is_half") != "True":
+        return
+    if torch_mod is None:
+        try:
+            import torch as torch_mod
+        except ImportError:
+            return
+    if pretrained_cls is None:
+        try:
+            from transformers.modeling_utils import PreTrainedModel as pretrained_cls
+        except ImportError:
+            return
+    if not torch_mod.cuda.is_available():
+        return
+    orig = pretrained_cls.from_pretrained.__func__
+    if getattr(orig, "_stagetts_patched", False):
+        return
+
+    @functools.wraps(orig)
+    def _half_from_pretrained(cls: Any, *args: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("torch_dtype", torch_mod.float16)
+        return orig(cls, *args, **kwargs)
+
+    _half_from_pretrained._stagetts_patched = True  # type: ignore[attr-defined]
+    pretrained_cls.from_pretrained = classmethod(_half_from_pretrained)  # type: ignore[method-assign]
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Usage: gsv_train_launcher.py <script_path> [script_args...]")
 
-    target = Path(sys.argv[1]).resolve()
-    cwd_str = str(Path.cwd().resolve())
+    # 不要 resolve()：GSV 目录常是跨盘 junction，解析后 sys.path 落到另一个盘，
+    # 而 cwd 仍在原盘，tools/i18n 的 os.path.relpath(__file__) 会跨盘抛 ValueError。
+    target = Path(sys.argv[1]).absolute()
+    cwd_str = str(Path.cwd())
     target_dir = str(target.parent)
 
     sys.argv = [sys.argv[1], *sys.argv[2:]]
@@ -129,6 +164,7 @@ def main() -> None:
     patch_windows_dataloader()
     patch_lightning_atomic_save()
     patch_lightning_teardown()
+    patch_transformers_half_load()
     runpy.run_path(str(target), run_name="__main__")
 
 

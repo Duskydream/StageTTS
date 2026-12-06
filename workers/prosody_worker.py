@@ -17,14 +17,20 @@ import statistics
 import sys
 import wave
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable, Sequence
 
 VERSION = '1.0'
 METHOD = 'pcm_rms_energy_gate_v1'
 
 
 def read_wav(path: str | Path, *, start: float | None = None,
-             end: float | None = None) -> tuple[list[float], int, dict]:
+             end: float | None = None) -> tuple[array.array, int, dict]:
+    """Decode a PCM range into a compact float32 buffer.
+
+    A Python list of floats costs ~32 bytes per sample against 4 for array('f'),
+    which matters because callers hold one clip per segment while measuring.
+    16/24-bit PCM is exact in float32, so only downmix averages can round.
+    """
     with wave.open(str(path), 'rb') as audio:
         channels, width, rate = audio.getnchannels(), audio.getsampwidth(), audio.getframerate()
         if audio.getcomptype() != 'NONE' or width not in (1, 2, 3, 4) or channels < 1 or rate < 1:
@@ -42,17 +48,36 @@ def read_wav(path: str | Path, *, start: float | None = None,
     if width in (2, 4):
         values = array.array('h' if width == 2 else 'i')
         values.frombytes(raw)
+        del raw
         if sys.byteorder != 'little':
             values.byteswap()
-        decoded = [value / float(1 << (width * 8 - 1)) for value in values]
+        scale = 1.0 / float(1 << (width * 8 - 1))
+        if channels == 1:
+            mono = array.array('f', (value * scale for value in values))
+        else:
+            strides = [values[channel::channels] for channel in range(channels)]
+            del values
+            mono = array.array('f', ((sum(frame) / channels) * scale for frame in zip(*strides)))
+            del strides
     elif width == 1:
-        decoded = [(value - 128) / 128.0 for value in raw]
+        decoded = array.array('f', ((value - 128) / 128.0 for value in raw))
+        del raw
+        mono = _downmix(decoded, channels)
     else:
-        decoded = [int.from_bytes(raw[index:index + 3], 'little', signed=True) / 8388608.0
-                   for index in range(0, len(raw), 3)]
-    mono = [sum(decoded[index:index + channels]) / channels for index in range(0, len(decoded), channels)]
+        decoded = array.array('f', (int.from_bytes(raw[index:index + 3], 'little', signed=True) / 8388608.0
+                                    for index in range(0, len(raw), 3)))
+        del raw
+        mono = _downmix(decoded, channels)
     return mono, rate, {'sample_rate': rate, 'channels': channels, 'sample_width': width,
                         'frames': count, 'downmix': 'arithmetic_mean' if channels > 1 else 'none'}
+
+
+def _downmix(decoded: array.array, channels: int) -> array.array:
+    if channels == 1:
+        return decoded
+    strides = [decoded[channel::channels] for channel in range(channels)]
+    del decoded
+    return array.array('f', (sum(frame) / channels for frame in zip(*strides)))
 
 
 def _measurement(name: str, value: float | None, unit: str, *, status: str = 'ok', reason: str | None = None) -> dict:
@@ -64,11 +89,11 @@ def _measurement(name: str, value: float | None, unit: str, *, status: str = 'ok
     return result
 
 
-def _rms(samples: list[float]) -> float:
+def _rms(samples: Sequence[float]) -> float:
     return math.sqrt(sum(value * value for value in samples) / len(samples)) if samples else 0.0
 
 
-def _optional_f0(samples: list[float], rate: int, active_mask: list[bool], hop: int) -> list[dict]:
+def _optional_f0(samples: Sequence[float], rate: int, active_mask: list[bool], hop: int) -> list[dict]:
     if importlib.util.find_spec('librosa') is None or importlib.util.find_spec('numpy') is None:
         return [_measurement('f0_median_hz', None, 'Hz', status='not_available', reason='optional_librosa_or_numpy_missing')]
     # pYIN supplies an explicit voiced decision. Acoustic energy alone is not
@@ -79,7 +104,7 @@ def _optional_f0(samples: list[float], rate: int, active_mask: list[bool], hop: 
     with contextlib.redirect_stdout(sys.stderr):
         import numpy as np
         import librosa
-        signal = np.asarray(samples)
+        signal = np.asarray(samples, dtype=np.float32)
         f0, voiced_flag, voiced_probability = librosa.pyin(
             signal, fmin=60.0, fmax=min(600.0, rate / 2 - 1), sr=rate,
             frame_length=frame_length, hop_length=hop, center=False, fill_na=np.nan,
@@ -96,7 +121,7 @@ def _optional_f0(samples: list[float], rate: int, active_mask: list[bool], hop: 
             _measurement('f0_range_hz', max(voiced) - min(voiced), 'Hz')]
 
 
-def measure_clip(samples: list[float], rate: int, *, token_count: int = 0,
+def measure_clip(samples: Sequence[float], rate: int, *, token_count: int = 0,
                  enable_f0: bool = False, f0_provider: Callable | None = None) -> list[dict]:
     if rate <= 0 or not samples:
         raise ValueError('empty clip or invalid sample rate')
@@ -104,13 +129,18 @@ def measure_clip(samples: list[float], rate: int, *, token_count: int = 0,
     rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
     peak = max(abs(sample) for sample in samples)
     threshold = max(10 ** (-45 / 20), rms * 0.1)
-    frames = [samples[index:index + hop] for index in range(0, len(samples), hop)]
-    active = [math.sqrt(sum(value * value for value in frame) / len(frame)) >= threshold for frame in frames]
-    active_seconds = sum(len(frame) / rate for frame, flag in zip(frames, active) if flag)
+    # 只留每帧的长度与能量，不把整段音频再复制一份成帧列表。
+    frame_lengths: list[int] = []
+    active: list[bool] = []
+    for index in range(0, len(samples), hop):
+        frame = samples[index:index + hop]
+        frame_lengths.append(len(frame))
+        active.append(math.sqrt(sum(value * value for value in frame) / len(frame)) >= threshold)
+    active_seconds = sum(length / rate for length, flag in zip(frame_lengths, active) if flag)
     duration = len(samples) / rate
     longest_silence = current = 0.0
-    for frame, flag in zip(frames, active):
-        current = 0.0 if flag else current + len(frame) / rate
+    for length, flag in zip(frame_lengths, active):
+        current = 0.0 if flag else current + length / rate
         longest_silence = max(longest_silence, current)
     values = [
         _measurement('duration_sec', duration, 's'),

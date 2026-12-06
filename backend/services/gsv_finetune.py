@@ -11,6 +11,7 @@ import socket
 import subprocess
 import threading
 import time
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Literal
@@ -532,7 +533,7 @@ def _locate_trained_weight(directory: Path, primary_glob: str, fallback_glob: st
 
 
 def _gsv_train_cmd(python_exe: str, script_rel: str, script_args: list[str]) -> list[str]:
-    """Avoid Windows DataLoader spawn MemoryError by forcing num_workers=0 in training subprocesses."""
+    """Run GSV scripts through the launcher: no DataLoader spawn, fp16 weight loads."""
     if os.name == "nt":
         launcher = (config.WORKERS_DIR / "gsv_train_launcher.py").resolve()
         return [python_exe, "-s", str(launcher), script_rel, *script_args]
@@ -644,7 +645,7 @@ def _execute_pipeline_steps(
     # Step 1A: Text & BERT features
     _append_log(project_id, "[Step 1A] 提取音素与 BERT 文本特征…", stage="step_1a_text", progress_pct=25)
     _run_gsv_command(
-        [plan.python_exe, "-s", "GPT_SoVITS/prepare_datasets/1-get-text.py"],
+        _gsv_train_cmd(plan.python_exe, "GPT_SoVITS/prepare_datasets/1-get-text.py", []),
         cwd=root,
         env=base_env,
         on_line=on_line,
@@ -654,7 +655,7 @@ def _execute_pipeline_steps(
     # Step 1B: HuBERT & ERes2NetV2 speaker embedding (for Pro)
     _append_log(project_id, "[Step 1B] 提取 HuBERT 特征与 32k 音频…", stage="step_1b_ssl_sv", progress_pct=40)
     _run_gsv_command(
-        [plan.python_exe, "-s", "GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py"],
+        _gsv_train_cmd(plan.python_exe, "GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py", []),
         cwd=root,
         env=base_env,
         on_line=on_line,
@@ -662,7 +663,7 @@ def _execute_pipeline_steps(
     if "Pro" in base_model:
         _append_log(project_id, "[Step 1B+] 提取 v2Pro 说话人声纹特征 (ERes2NetV2)…")
         _run_gsv_command(
-            [plan.python_exe, "-s", "GPT_SoVITS/prepare_datasets/2-get-sv.py"],
+            _gsv_train_cmd(plan.python_exe, "GPT_SoVITS/prepare_datasets/2-get-sv.py", []),
             cwd=root,
             env=base_env,
             on_line=on_line,
@@ -684,7 +685,7 @@ def _execute_pipeline_steps(
         "s2config_path": s2_cfg_rel,
     }
     _run_gsv_command(
-        [plan.python_exe, "-s", "GPT_SoVITS/prepare_datasets/3-get-semantic.py"],
+        _gsv_train_cmd(plan.python_exe, "GPT_SoVITS/prepare_datasets/3-get-semantic.py", []),
         cwd=root,
         env=env_1c,
         on_line=on_line,

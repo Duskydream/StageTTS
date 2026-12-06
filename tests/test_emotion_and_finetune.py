@@ -274,7 +274,7 @@ class EmotionAndFinetuneTest(unittest.TestCase):
             executed_cmds.append(cmd)
             is_wrapped = Path(cmd[2]).name == "gsv_train_launcher.py"
             script_arg = cmd[3] if is_wrapped else cmd[2]
-            cfg_path = cmd[5] if is_wrapped else (cmd[4] if len(cmd) > 4 else "")
+            cfg_path = cmd[5] if len(cmd) > 5 else (cmd[4] if len(cmd) > 4 else "")
             opt_dir = Path(env.get("opt_dir", "")) if env.get("opt_dir") else None
             if script_arg.endswith("1-get-text.py"):
                 (opt_dir / "2-name2text-0.txt").write_text("seg_0000.wav\ta i u\t1 1 1\tあいう\n", encoding="utf-8")
@@ -448,6 +448,51 @@ class EmotionAndFinetuneTest(unittest.TestCase):
                 err_cloud._atomic_save({"weights": 3}, fail_dest)
             self.assertFalse(fail_dest.exists())
             self.assertEqual(list(Path(tmpdir).glob("fail.ckpt*.tmp")), [])
+
+
+    def test_patch_transformers_half_load_respects_explicit_dtype_and_flag(self) -> None:
+        from types import SimpleNamespace
+        from workers import gsv_train_launcher
+
+        seen: list[dict] = []
+
+        class FakeModel:
+            @classmethod
+            def from_pretrained(cls, path, **kwargs):
+                seen.append(kwargs)
+                return "model"
+
+        torch_mod = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True), float16="fp16")
+        with patch.dict("os.environ", {"is_half": "True"}):
+            gsv_train_launcher.patch_transformers_half_load(FakeModel, torch_mod)
+            gsv_train_launcher.patch_transformers_half_load(FakeModel, torch_mod)
+            FakeModel.from_pretrained("bert")
+            FakeModel.from_pretrained("bert", torch_dtype="fp32")
+        self.assertEqual(seen, [{"torch_dtype": "fp16"}, {"torch_dtype": "fp32"}])
+
+        class FullPrecisionModel:
+            @classmethod
+            def from_pretrained(cls, path, **kwargs):
+                seen.append(kwargs)
+                return "model"
+
+        with patch.dict("os.environ", {"is_half": "False"}):
+            gsv_train_launcher.patch_transformers_half_load(FullPrecisionModel, torch_mod)
+        FullPrecisionModel.from_pretrained("bert")
+        self.assertEqual(seen[-1], {})
+
+        cpu_only = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False), float16="fp16")
+
+        class CpuModel:
+            @classmethod
+            def from_pretrained(cls, path, **kwargs):
+                seen.append(kwargs)
+                return "model"
+
+        with patch.dict("os.environ", {"is_half": "True"}):
+            gsv_train_launcher.patch_transformers_half_load(CpuModel, cpu_only)
+        CpuModel.from_pretrained("bert")
+        self.assertEqual(seen[-1], {})
 
 
 if __name__ == "__main__":

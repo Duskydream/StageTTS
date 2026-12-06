@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import importlib.util
 import json
 import os
@@ -131,6 +132,11 @@ def extract_features(job: dict) -> None:
             prosody=codes[:1].cpu().numpy(), content=codes[1:3].cpu().numpy(),
             acoustic_detail=codes[3:].cpu().numpy(), timbre=timbre.cpu().numpy(),
         )
+        # 一个语料库有几百条切片，逐条释放后再回收，避免整轮特征提取把内存越堆越高。
+        del speech, emotion, codes, timbre
+        gc.collect()
+        if device == "cuda":
+            torch.cuda.empty_cache()
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)

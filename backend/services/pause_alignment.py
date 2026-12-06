@@ -5,6 +5,7 @@ import math
 import re
 import tempfile
 import wave
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +31,7 @@ class PauseAlignedClause:
     rel_end: float
 
 
-def _active_threshold_for_samples(samples: list[float]) -> float:
+def _active_threshold_for_samples(samples: Sequence[float]) -> float:
     rms = math.sqrt(sum(v * v for v in samples) / len(samples)) if samples else 0.0
     return max(10 ** (-43.0 / 20.0), rms * 0.14)
 

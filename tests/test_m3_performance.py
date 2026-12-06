@@ -1,3 +1,4 @@
+import array
 import copy
 import math
 import shutil
@@ -24,6 +25,19 @@ def write_wave(path, amplitudes=(0.1, 0.4), rate=16000, channels=1):
     with wave.open(str(path), 'wb') as audio:
         audio.setparams((channels, 2, rate, 0, 'NONE', 'not compressed'))
         audio.writeframes(data)
+
+
+def write_pcm(path, samples, width, channels, rate=16000):
+    """Write interleaved integers in the file's own encoding (8-bit is unsigned)."""
+    if width == 1:
+        raw = bytes(samples)
+    elif width == 3:
+        raw = b''.join(value.to_bytes(3, 'little', signed=True) for value in samples)
+    else:
+        raw = struct.pack('<%d%s' % (len(samples), 'h' if width == 2 else 'i'), *samples)
+    with wave.open(str(path), 'wb') as audio:
+        audio.setparams((channels, width, rate, 0, 'NONE', 'not compressed'))
+        audio.writeframes(raw)
 
 
 def project(path, *, evidence=True):
@@ -53,6 +67,40 @@ class PerformanceTest(unittest.TestCase):
             self.assertAlmostEqual(metrics['source_token_rate_active']['value'], 4, places=2)
             self.assertIsNone(metrics['f0_median_hz']['value'])
             self.assertEqual(metrics['f0_median_hz']['status'], 'not_available')
+
+    def test_read_wav_decodes_every_pcm_width_into_compact_float32(self):
+        left = {1: [128, 192, 64, 255], 2: [0, 16384, -16384, 32767],
+                3: [0, 4194304, -4194304, 8388607], 4: [0, 1073741824, -1073741824, 2147483647]}
+        scale = {1: 128.0, 2: 32768.0, 3: 8388608.0, 4: 2147483648.0}
+        with tempfile.TemporaryDirectory() as temp:
+            for width, values in left.items():
+                rotated = values[1:] + values[:1]
+                stereo = [item for index in range(4) for item in (values[index], rotated[index])]
+                for channels, frames in ((1, values), (2, stereo)):
+                    path = Path(temp) / f'w{width}c{channels}.wav'
+                    write_pcm(path, frames, width, channels)
+                    samples, rate, meta = read_wav(path)
+                    self.assertIsInstance(samples, array.array)
+                    self.assertEqual(samples.typecode, 'f')
+                    self.assertEqual((rate, meta['channels'], meta['sample_width']), (16000, channels, width))
+                    decoded = [(value - 128) / scale[width] if width == 1 else value / scale[width]
+                               for value in frames]
+                    expected = [sum(decoded[index:index + channels]) / channels
+                                for index in range(0, len(decoded), channels)]
+                    self.assertEqual(len(samples), len(expected))
+                    for got, want in zip(samples, expected):
+                        self.assertAlmostEqual(got, want, places=6)
+                    self.assertEqual(meta['downmix'], 'arithmetic_mean' if channels > 1 else 'none')
+
+    def test_read_wav_range_is_a_view_not_a_second_full_decode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'audio.wav'
+            write_wave(path, amplitudes=(0.0, 0.2), rate=16000, channels=1)
+            samples, rate, meta = read_wav(path, start=1.0, end=2.0)
+            self.assertEqual((rate, meta['frames'], len(samples)), (16000, 16000, 16000))
+            self.assertAlmostEqual(measure_clip(samples, rate)[0]['value'], 1.0, places=6)
+            with self.assertRaises(ValueError):
+                read_wav(path, start=1.5, end=1.0)
 
     def test_silence_never_invents_f0_or_rate(self):
         result = {item['name']: item for item in measure_clip([0.0] * 16000, 16000)}
