@@ -163,3 +163,70 @@ def test_final_qa_uses_timestamp_checks_instead_of_upstream_editor():
         assert "#0" in report.reply
         upstream.assert_not_called()
         synthesize.assert_not_called()
+
+
+def test_parse_request_and_worker_forward_precision_device_and_skip_llm(tmp_path):
+    import sys
+    from backend.schemas import ParseRequest
+    from backend.services import task_runner
+
+    req = ParseRequest(
+        target_lang="zh",
+        parse_backend="whisperx_diarizen",
+        compute_type="int8_float16",
+        device="cpu",
+        skip_llm=True,
+        whisper_model="D:/models/large-v3",
+    )
+    assert req.compute_type == "int8_float16"
+    assert req.device == "cpu"
+    assert req.skip_llm is True
+
+    media = tmp_path / "demo.mp4"
+    media.write_bytes(b"mp4")
+    banquet_root = tmp_path / "banquet"
+    banquet_root.mkdir()
+    banquet_ckpt = tmp_path / "banquet.ckpt"
+    banquet_ckpt.write_bytes(b"ckpt")
+    out_script = tmp_path / "demo" / "script.json"
+    out_script.parent.mkdir()
+    out_script.write_text("{}", encoding="utf-8")
+
+    captured = {}
+
+    def fake_popen(cmd, **kwargs):
+        captured["cmd"] = cmd
+        proc = Mock()
+        proc.stdout = iter(["[Done] ok\n"])
+        proc.wait.return_value = 0
+        proc.poll.return_value = 0
+        proc.returncode = 0
+        return proc
+
+    with patch.object(config, "ENV_FINAL_PARSE_PYTHON", sys.executable), patch.object(
+        config, "WORKSPACE_DIR", tmp_path
+    ), patch.object(
+        config, "resolve_banquet_paths", return_value=(banquet_root, banquet_ckpt)
+    ), patch.object(
+        task_runner, "_prepare_gpu_for_parse"
+    ), patch.object(
+        task_runner, "probe_media_duration", return_value=10.0
+    ), patch.object(
+        task_runner.subprocess, "Popen", side_effect=fake_popen
+    ):
+        task_runner.run_parse_worker(
+            project_id="demo",
+            input_path=media,
+            target_lang=req.target_lang,
+            parse_backend=req.parse_backend,
+            compute_type=req.compute_type,
+            device=req.device,
+            skip_llm=req.skip_llm,
+            whisper_model=req.whisper_model,
+        )
+
+    cmd = captured["cmd"]
+    assert "--device" in cmd and cmd[cmd.index("--device") + 1] == "cpu"
+    assert "--skip-llm" in cmd
+    assert "--compute-type" in cmd and cmd[cmd.index("--compute-type") + 1] == "int8_float16"
+    assert "--asr-model" in cmd and cmd[cmd.index("--asr-model") + 1] == "D:/models/large-v3"

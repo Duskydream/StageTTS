@@ -1,13 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { Upload } from "lucide-react";
 import type React from "react";
-import { memo, useRef } from "react";
-import { fetchTrainingSettings, fetchTtsSettings } from "../../services/api";
+import { memo, useRef, useState } from "react";
+import {
+  type TtsEngineId,
+  fetchTrainingSettings,
+  fetchTtsSettings,
+  matchDubbingLoudness,
+  reclusterProject,
+  saveTtsEngine,
+} from "../../services/api";
 import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleBurnMode } from "../../types/script";
-import type { NodeRunStatus } from "../../types/workflow";
+import type {
+  NodeRunStatus,
+  ParseBackendOption,
+  ParseComputeType,
+  ParseDeviceOption,
+} from "../../types/workflow";
 import { confirmAction } from "../modals/ConfirmDialog";
 
 const STATUS_DOT: Record<NodeRunStatus, string> = {
@@ -35,6 +47,8 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const isSynthesizing = useProjectStore((s) => s.isSynthesizing);
   const isExporting = useProjectStore((s) => s.isExporting);
   const importMediaFile = useProjectStore((s) => s.importMediaFile);
+  const setScript = useProjectStore((s) => s.setScript);
+  const bumpAudioVersion = useProjectStore((s) => s.bumpAudioVersion);
   const updateTranslationSettings = useProjectStore((s) => s.updateTranslationSettings);
   const updateBgmVolume = useProjectStore((s) => s.updateBgmVolume);
   const updateStemVolume = useProjectStore((s) => s.updateStemVolume);
@@ -43,6 +57,15 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const pipelineConfig = useWorkflowStore((s) => s.pipelineConfig);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
   const updatePipelineConfig = useWorkflowStore((s) => s.updatePipelineConfig);
+  const queryClient = useQueryClient();
+
+  const [reclustering, setReclustering] = useState(false);
+  const [switchingTts, setSwitchingTts] = useState(false);
+  const [matchingLoudness, setMatchingLoudness] = useState(false);
+  const [nodeNote, setNodeNote] = useState<string | null>(null);
+  const [ahcThreshold, setAhcThreshold] = useState("0.60");
+  const [diarizenFa, setDiarizenFa] = useState("0.07");
+  const [diarizenFb, setDiarizenFb] = useState("0.80");
 
   const isTtsNode = nodeId === "agent_tts";
   const { data: ttsSettings } = useQuery({
@@ -139,11 +162,192 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   }
 
   if (nodeId === "whisperx") {
+    const backend = pipelineConfig.parseBackend;
+    const scriptBackend = script?.parse_backend;
+    const canRecluster = Boolean(
+      script?.media.vocals_wav &&
+        script.parse_backend === "whisperx_diarizen" &&
+        !disabled &&
+        !reclustering,
+    );
+    const handleRecluster = async () => {
+      if (!script) return;
+      const ahc = Number(ahcThreshold);
+      const fa = Number(diarizenFa);
+      const fb = Number(diarizenFb);
+      if (!(ahc > 0 && ahc <= 1) || !(fa > 0 && fa <= 1) || !(fb > 0 && fb <= 15)) {
+        setNodeNote("聚类参数超出范围（AHC/Fa 0~1，Fb 0~15）");
+        return;
+      }
+      setReclustering(true);
+      setNodeNote(null);
+      try {
+        const updated = await reclusterProject(script.project_id, {
+          diarizen_ahc_threshold: ahc,
+          diarizen_fa: fa,
+          diarizen_fb: fb,
+        });
+        setScript(updated);
+        setNodeNote("重聚类完成，说话人已更新");
+      } catch (err) {
+        setNodeNote(err instanceof Error ? err.message : "重聚类失败");
+      } finally {
+        setReclustering(false);
+      }
+    };
     return (
-      <div className="nodrag nopan flex items-center gap-1 border-t border-white/[0.06] px-2.5 py-1.5">
-        <span className={chip}>MOSS</span>
-        <span className={chip}>BF16</span>
-        <span className={chip}>≤90m</span>
+      <div className="nodrag nopan space-y-1.5 border-t border-white/[0.06] px-2.5 py-2 text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <span className="w-7 shrink-0 text-[10px] text-muted">引擎</span>
+          <select
+            aria-label="解析引擎"
+            value={backend}
+            disabled={isPipelineRunning}
+            onChange={(e) =>
+              updatePipelineConfig({ parseBackend: e.target.value as ParseBackendOption })
+            }
+            className={selectCls}
+          >
+            <option value="auto">自动（后端默认）</option>
+            <option value="moss">MOSS 联合识别</option>
+            <option value="whisperx_diarizen">DiariZen + Faster-Whisper</option>
+          </select>
+        </div>
+        {backend !== "moss" ? (
+          <div className="flex items-center gap-1.5">
+            <span className="w-7 shrink-0 text-[10px] text-muted">精度</span>
+            <select
+              aria-label="识别计算精度"
+              value={pipelineConfig.parseComputeType}
+              disabled={isPipelineRunning}
+              onChange={(e) =>
+                updatePipelineConfig({
+                  parseComputeType: e.target.value as ParseComputeType,
+                })
+              }
+              className={selectCls}
+            >
+              <option value="float16">FP16（CUDA 推荐）</option>
+              <option value="int8_float16">INT8+FP16（省显存）</option>
+              <option value="int8">INT8（低显存/CPU）</option>
+              <option value="float32">FP32（全精度）</option>
+            </select>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-muted">精度</span>
+            <span className={chip}>
+              {pipelineConfig.parseDevice === "cpu" ? "FP32 (CPU)" : "BF16 (CUDA)"}
+            </span>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5">
+          <span className="w-7 shrink-0 text-[10px] text-muted">设备</span>
+          <select
+            aria-label="推理设备"
+            value={pipelineConfig.parseDevice}
+            disabled={isPipelineRunning}
+            onChange={(e) =>
+              updatePipelineConfig({ parseDevice: e.target.value as ParseDeviceOption })
+            }
+            className={selectCls}
+          >
+            <option value="auto">自动探测（优先 CUDA）</option>
+            <option value="cuda">强制 CUDA GPU</option>
+            <option value="cpu">强制 CPU</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {backend === "whisperx_diarizen" ? (
+            <>
+              <span className={chip}>DiariZen</span>
+              <span className={chip}>Whisper</span>
+              <span className={chip}>{pipelineConfig.parseComputeType}</span>
+            </>
+          ) : backend === "moss" ? (
+            <>
+              <span className={chip}>MOSS</span>
+              <span className={chip}>≤90m</span>
+            </>
+          ) : (
+            <>
+              <span className={chip}>AUTO</span>
+              <span className={chip}>{pipelineConfig.parseComputeType}</span>
+            </>
+          )}
+          {scriptBackend && (
+            <span
+              className="rounded-[3px] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-muted"
+              title="当前已加载剧本所使用的解析引擎"
+            >
+              当前剧本: {scriptBackend === "whisperx_diarizen" ? "DiariZen" : "MOSS"}
+            </span>
+          )}
+        </div>
+        <details className="text-[10px] text-muted">
+          <summary className="cursor-pointer select-none hover:text-primary">高级 / 重聚类</summary>
+          <div className="mt-1.5 space-y-1.5 rounded-[3px] border border-white/[0.06] bg-[#141414] p-1.5">
+            <label className="flex cursor-pointer items-center gap-1 text-secondary">
+              <input
+                type="checkbox"
+                aria-label="仅识别不翻译"
+                disabled={isPipelineRunning}
+                checked={pipelineConfig.skipLlm}
+                onChange={(e) => updatePipelineConfig({ skipLlm: e.target.checked })}
+                className="h-3 w-3"
+              />
+              <span>跳过阶段翻译（仅识别切分）</span>
+            </label>
+            <div className="grid grid-cols-3 gap-1">
+              <label className="space-y-0.5">
+                <span className="block text-[9px] text-muted">AHC</span>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.05"
+                  max="1"
+                  value={ahcThreshold}
+                  onChange={(e) => setAhcThreshold(e.target.value)}
+                  className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="block text-[9px] text-muted">Fa</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="1"
+                  value={diarizenFa}
+                  onChange={(e) => setDiarizenFa(e.target.value)}
+                  className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="block text-[9px] text-muted">Fb</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  max="15"
+                  value={diarizenFb}
+                  onChange={(e) => setDiarizenFb(e.target.value)}
+                  className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              disabled={!canRecluster}
+              onClick={() => void handleRecluster()}
+              title="对已切分好的非完整 DiariZen 剧本按上方阈值重新聚类说话人"
+              className="h-6 w-full rounded-[3px] border border-white/[0.08] bg-[#242424] px-2 text-[10px] text-primary transition-colors hover:bg-[#303030] disabled:opacity-45"
+            >
+              {reclustering ? "聚类中..." : "按参数重聚类"}
+            </button>
+            {nodeNote && <p className="text-[10px] leading-snug text-secondary">{nodeNote}</p>}
+          </div>
+        </details>
       </div>
     );
   }
@@ -251,16 +455,71 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
       : isV5
         ? "v5dev"
         : (trainingSettings?.inference_version ?? "v2Pro");
+    const engineOptions = ttsSettings?.engines ?? [
+      { id: "gpt_sovits" as TtsEngineId, label: "GPT-SoVITS v2", available: true },
+      { id: "gpt_sovits_v5" as TtsEngineId, label: "GPT-SoVITS v5", available: true },
+      { id: "cosyvoice3" as TtsEngineId, label: "CosyVoice 3", available: true },
+    ];
+    const handleTtsEngineChange = async (nextEngine: TtsEngineId) => {
+      setSwitchingTts(true);
+      setNodeNote(null);
+      try {
+        await saveTtsEngine(nextEngine);
+        await queryClient.invalidateQueries({ queryKey: ["tts-settings"] });
+      } catch (err) {
+        setNodeNote(err instanceof Error ? err.message : "切换配音引擎失败");
+      } finally {
+        setSwitchingTts(false);
+      }
+    };
     return (
-      <div className="nodrag nopan flex items-center justify-between border-t border-white/[0.06] px-2.5 py-1.5 text-[10px]">
-        <span
-          className={pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"}
-        >
-          {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : engineLabel}
-        </span>
-        <span className={chip} title={`当前配音引擎：${engineLabel}`}>
-          {versionBadge}
-        </span>
+      <div className="nodrag nopan space-y-1.5 border-t border-white/[0.06] px-2.5 py-2 text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <span className="w-7 shrink-0 text-[10px] text-muted">引擎</span>
+          <select
+            aria-label="配音合成引擎"
+            value={ttsSettings?.engine ?? "gpt_sovits"}
+            disabled={disabled || switchingTts || !ttsSettings}
+            onChange={(e) => void handleTtsEngineChange(e.target.value as TtsEngineId)}
+            className={selectCls}
+          >
+            {engineOptions.map((option) => (
+              <option key={option.id} value={option.id} disabled={!option.available}>
+                {option.label}
+                {!option.available ? "（未就绪）" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center justify-between text-[10px]">
+          <label
+            className="flex cursor-pointer items-center gap-1 text-secondary"
+            title="合成后自动执行导演 Agent 质检与局部调优闭环"
+          >
+            <input
+              type="checkbox"
+              aria-label="自动导演质检"
+              disabled={isPipelineRunning}
+              checked={pipelineConfig.autoAgentQa}
+              onChange={(e) => updatePipelineConfig({ autoAgentQa: e.target.checked })}
+              className="h-3 w-3"
+            />
+            <span>自动质检</span>
+          </label>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={
+                pending > 0 ? "font-mono text-status-warning" : "font-mono text-status-ready"
+              }
+            >
+              {script ? (pending > 0 ? `待配 ${pending}` : "已就绪") : engineLabel}
+            </span>
+            <span className={chip} title={`当前配音引擎：${engineLabel}`}>
+              {versionBadge}
+            </span>
+          </div>
+        </div>
+        {nodeNote && <p className="text-[10px] leading-snug text-secondary">{nodeNote}</p>}
       </div>
     );
   }
@@ -268,11 +527,29 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   if (nodeId === "ffmpeg_mixer") {
     const bgm = script?.media.bgm_volume ?? 0.75;
     const stems = script?.media.cinematic_stems;
+    const hasReadyDub = Boolean(
+      script?.segments.some((seg) => !seg.keep_original && seg.status === "ready" && seg.tts_wav),
+    );
     const stemItems: Array<{ key: keyof StemVolumes; label: string }> = [
       { key: "singing", label: "歌" },
       { key: "music", label: "乐" },
       { key: "effects", label: "效" },
     ];
+    const handleMatchLoudness = async () => {
+      if (!script) return;
+      setMatchingLoudness(true);
+      setNodeNote(null);
+      try {
+        const updated = await matchDubbingLoudness(script.project_id);
+        setScript(updated);
+        bumpAudioVersion(updated.segments.map((seg) => seg.id));
+        setNodeNote("配音响度已对齐源对白");
+      } catch (err) {
+        setNodeNote(err instanceof Error ? err.message : "响度对齐失败");
+      } finally {
+        setMatchingLoudness(false);
+      }
+    };
     return (
       <div className="nodrag nopan space-y-1.5 border-t border-white/[0.06] px-2.5 py-2 text-[11px]">
         <div className="flex items-center gap-1.5">
@@ -311,7 +588,25 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           </select>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-secondary">
+        <div className="flex items-center gap-1.5">
+          <span className="w-7 shrink-0 text-[10px] text-muted">外挂</span>
+          <select
+            aria-label="同步导出外挂 ASS 字幕"
+            value={pipelineConfig.exportAssSidecar}
+            disabled={isPipelineRunning}
+            onChange={(e) =>
+              updatePipelineConfig({ exportAssSidecar: e.target.value as SubtitleBurnMode })
+            }
+            className={selectCls}
+          >
+            <option value="none">无外挂 ASS</option>
+            <option value="source">原文 ASS</option>
+            <option value="target">译文 ASS</option>
+            <option value="bilingual">双语 ASS</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-secondary">
           <label className="flex cursor-pointer items-center gap-1">
             <input
               type="checkbox"
@@ -335,7 +630,24 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             />
             <span>水印</span>
           </label>
-          {stems && (
+          <label
+            className="flex cursor-pointer items-center gap-1"
+            title="导出时对轻微超长侵入下一句的配音自动温和变速贴合（最高 1.35x）"
+          >
+            <input
+              type="checkbox"
+              aria-label="溢出自动变速贴合"
+              disabled={isPipelineRunning}
+              checked={pipelineConfig.autoFitOverflow}
+              onChange={(e) => updatePipelineConfig({ autoFitOverflow: e.target.checked })}
+              className="h-3 w-3"
+            />
+            <span>防超长</span>
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px]">
+          {stems ? (
             <details className="text-[10px] text-muted">
               <summary className="cursor-pointer select-none hover:text-primary">四轨</summary>
               <div className="mt-1.5 space-y-1">
@@ -363,8 +675,20 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                 })}
               </div>
             </details>
+          ) : (
+            <span />
           )}
+          <button
+            type="button"
+            disabled={!script || !hasReadyDub || disabled || matchingLoudness}
+            onClick={() => void handleMatchLoudness()}
+            title="将已就绪配音切片响度对齐到源对白轨道"
+            className="rounded-[3px] border border-white/[0.08] bg-[#242424] px-2 py-0.5 text-[10px] text-secondary transition-colors hover:bg-[#303030] hover:text-primary disabled:opacity-45"
+          >
+            {matchingLoudness ? "对齐中..." : "响度对齐"}
+          </button>
         </div>
+        {nodeNote && <p className="text-[10px] leading-snug text-secondary">{nodeNote}</p>}
       </div>
     );
   }
@@ -392,7 +716,7 @@ export const StageNode: React.FC<NodeProps<StageFlowNode>> = memo(({ id, data, s
         borderColor,
         boxShadow: selected ? "0 0 0 1px rgba(255, 255, 255, 0.28)" : undefined,
       }}
-      className="w-[244px] overflow-hidden rounded-[6px] border bg-[#181818] transition-colors"
+      className="w-[260px] overflow-hidden rounded-[6px] border bg-[#181818] transition-colors"
     >
       {/* 顶栏（#1E1E1E 中性暗灰 + 状态点 + VRAM 数值） */}
       <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#1E1E1E] px-2.5 py-1.5">

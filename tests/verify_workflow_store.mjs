@@ -187,6 +187,50 @@ await check('Canvas keyboard selection and deselection update the launch origin'
  assert.equal(f.workflow.getState().selectedNodeId,'llm_tagger');await f.workflow.getState().runPipeline({parseOnly:true});assert.deepEqual(f.calls.map(x=>x[0]),['save','translate']);
  f.workflow.getState().onNodesChange([{type:'select',id:'llm_tagger',selected:false}]);assert.equal(f.workflow.getState().selectedNodeId,null);
 });
+await check('Parse backend config updates node summary and forwards explicit backend to API',async()=>{
+ const parseOptions=[];
+ const synthOptions=[];
+ const renderOptions=[];
+ const f=fixture({
+  parseProjectMedia:async(id,options)=>{parseOptions.push({id,options});const s=clone(f.project.getState().script);s.segments[0].target_text='译文';return s;},
+  synthesizeSegments:async(id,ids,options)=>{synthOptions.push({id,ids,options});const s=clone(f.project.getState().script);s.segments[0].status='ready';s.segments[0].tts_wav='ready.wav';return{script:s,synthesized_ids:ids,overflow_segments:[],errors:[]};},
+  renderVideo:async(id,options)=>{renderOptions.push({id,options});return{output_video:'/workspace/mock/output.mp4',duration:5};},
+ });
+ f.workflow.getState().selectNode('banquet');
+ await f.workflow.getState().runPipeline({parseOnly:true});
+ assert.equal(parseOptions[0].options.parse_backend,undefined);
+ assert.equal(parseOptions[0].options.compute_type,'float16');
+ assert.equal(parseOptions[0].options.device,'auto');
+ assert.equal(parseOptions[0].options.skip_llm,false);
+ f.workflow.getState().updatePipelineConfig({
+  parseBackend:'whisperx_diarizen',
+  parseComputeType:'int8_float16',
+  parseDevice:'cpu',
+  skipLlm:true,
+  autoAgentQa:false,
+  autoFitOverflow:false,
+  exportAssSidecar:'bilingual',
+ });
+ const diarizenNode=f.workflow.getState().nodes.find(n=>n.id==='whisperx');
+ assert.equal(diarizenNode.data.title,'DiariZen + Whisper');
+ assert.equal(diarizenNode.data.summary,'DiariZen · int8_float16');
+ assert.equal(diarizenNode.data.vramGb,0);
+ await f.workflow.getState().runPipeline({parseOnly:false});
+ assert.equal(parseOptions[1].options.parse_backend,'whisperx_diarizen');
+ assert.equal(parseOptions[1].options.compute_type,'int8_float16');
+ assert.equal(parseOptions[1].options.device,'cpu');
+ assert.equal(parseOptions[1].options.skip_llm,true);
+ assert.equal(synthOptions[0].options.autoAgentQa,false);
+ assert.equal(renderOptions[0].options.auto_fit_overflow,false);
+ assert.equal(renderOptions[0].options.export_ass_sidecar,'bilingual');
+ f.workflow.getState().updatePipelineConfig({parseBackend:'moss',parseDevice:'cuda'});
+ const mossNode=f.workflow.getState().nodes.find(n=>n.id==='whisperx');
+ assert.equal(mossNode.data.title,'MOSS 识别');
+ await f.workflow.getState().runPipeline({parseOnly:true});
+ assert.equal(parseOptions[2].options.parse_backend,'moss');
+ assert.equal(parseOptions[2].options.compute_type,undefined);
+ assert.equal(parseOptions[2].options.device,'cuda');
+});
 console.log(JSON.stringify(results,null,2));
 
 if(results.some(x=>!x.passed))process.exitCode=1;

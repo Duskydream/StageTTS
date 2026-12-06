@@ -36,12 +36,72 @@ import { useProjectStore } from "./useProjectStore";
 
 export type StageFlowNode = Node<StageNodeData, "stageNode">;
 
+function describeParseBackendNode(config: PipelineConfig): {
+  title: string;
+  summary: string;
+  vramGb: number;
+  params: Record<string, string | number | boolean>;
+} {
+  const isCpu = config.parseDevice === "cpu";
+  if (config.parseBackend === "whisperx_diarizen") {
+    const vramByPrecision = {
+      float16: 3.5,
+      int8_float16: 2.8,
+      int8: 2.4,
+      float32: 5.5,
+    } as const;
+    return {
+      title: "DiariZen + Whisper",
+      summary: `DiariZen · ${config.parseComputeType}`,
+      vramGb: isCpu ? 0 : vramByPrecision[config.parseComputeType],
+      params: {
+        parse_backend: "whisperx_diarizen",
+        compute_type: config.parseComputeType,
+        device: config.parseDevice,
+        skip_llm: config.skipLlm,
+        diarizer: "DiariZen",
+        asr: "Faster-Whisper",
+      },
+    };
+  }
+  if (config.parseBackend === "moss") {
+    return {
+      title: "MOSS 识别",
+      summary: isCpu ? "CPU · FP32 · ≤90m" : "BF16 · ≤90m",
+      vramGb: isCpu ? 0 : 2.0,
+      params: {
+        parse_backend: "moss",
+        device: config.parseDevice,
+        skip_llm: config.skipLlm,
+        model: "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        precision: isCpu ? "float32" : "bfloat16",
+        max_audio_seconds: 5400,
+      },
+    };
+  }
+  return {
+    title: "语音识别与分离",
+    summary: isCpu
+      ? `自动 · CPU · ${config.parseComputeType}`
+      : `自动 · ${config.parseComputeType}`,
+    vramGb: isCpu ? 0 : 2.0,
+    params: {
+      parse_backend: "auto",
+      compute_type: config.parseComputeType,
+      device: config.parseDevice,
+      skip_llm: config.skipLlm,
+      fallback: "moss",
+    },
+  };
+}
+
 function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
+  const parseNode = describeParseBackendNode(config);
   return [
     {
       id: "media_input",
       type: "stageNode",
-      position: { x: 20, y: 120 },
+      position: { x: 20, y: 150 },
       data: {
         title: "媒体输入",
         category: "input",
@@ -76,27 +136,23 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
     {
       id: "whisperx",
       type: "stageNode",
-      position: { x: 580, y: 20 },
+      position: { x: 590, y: 20 },
       data: {
-        title: "MOSS 识别",
+        title: parseNode.title,
         category: "parse",
         env: "env_parse",
-        vramGb: 2.0,
+        vramGb: parseNode.vramGb,
         status: "idle",
         inputs: [{ id: "in-vocals", label: "对白", type: "AUDIO" }],
         outputs: [{ id: "out-turns", label: "句段", type: "SEGMENTS" }],
-        summary: "BF16 · ≤90m",
-        params: {
-          model: "OpenMOSS-Team/MOSS-Transcribe-Diarize",
-          precision: "bfloat16",
-          max_audio_seconds: 5400,
-        },
+        summary: parseNode.summary,
+        params: parseNode.params,
       },
     },
     {
       id: "llm_tagger",
       type: "stageNode",
-      position: { x: 860, y: 20 },
+      position: { x: 880, y: 20 },
       data: {
         title: "翻译与情绪",
         category: "parse",
@@ -116,7 +172,7 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
     {
       id: "script_hub",
       type: "stageNode",
-      position: { x: 580, y: 230 },
+      position: { x: 590, y: 280 },
       data: {
         title: "剧本枢纽",
         category: "hub",
@@ -138,7 +194,7 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
     {
       id: "agent_tts",
       type: "stageNode",
-      position: { x: 860, y: 230 },
+      position: { x: 880, y: 280 },
       data: {
         title: "语音合成",
         category: "synthesis",
@@ -148,13 +204,13 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
         inputs: [{ id: "in-script", label: "剧本", type: "SCRIPT" }],
         outputs: [{ id: "out-wavs", label: "配音", type: "AUDIO[]" }],
         summary: "GPT-SoVITS",
-        params: { overflow_ratio: 1.15, max_rounds: 2 },
+        params: { overflow_ratio: 1.15, max_rounds: 2, auto_agent_qa: config.autoAgentQa },
       },
     },
     {
       id: "ffmpeg_mixer",
       type: "stageNode",
-      position: { x: 1140, y: 110 },
+      position: { x: 1170, y: 150 },
       data: {
         title: "混音导出",
         category: "output",
@@ -167,7 +223,12 @@ function createInitialNodes(config: PipelineConfig): StageFlowNode[] {
         ],
         outputs: [{ id: "out-mp4", label: "成片", type: "MP4" }],
         summary: "",
-        params: { burn_watermark: config.burnWatermark },
+        params: {
+          burn_watermark: config.burnWatermark,
+          burn_subtitles: config.burnSubtitles,
+          export_ass_sidecar: config.exportAssSidecar,
+          auto_fit_overflow: config.autoFitOverflow,
+        },
       },
     },
   ];
@@ -260,8 +321,15 @@ function makeLog(
 
 const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   targetLang: "zh",
+  parseBackend: "auto",
+  parseComputeType: "float16",
+  parseDevice: "auto",
+  skipLlm: false,
   burnWatermark: false,
   burnSubtitles: "none",
+  exportAssSidecar: "none",
+  autoFitOverflow: true,
+  autoAgentQa: true,
   naturalPolish: true,
   webSearch: false,
 };
@@ -526,8 +594,19 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       if (state.isPipelineRunning) return state;
       const nextConfig = { ...state.pipelineConfig, ...patch };
       const nodes = state.nodes.map((node) => {
-        if (node.id === "whisperx")
-          return { ...node, data: { ...node.data, vramGb: 2.0, summary: "BF16 · ≤90m" } };
+        if (node.id === "whisperx") {
+          const parseNode = describeParseBackendNode(nextConfig);
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              title: parseNode.title,
+              vramGb: parseNode.vramGb,
+              summary: parseNode.summary,
+              params: parseNode.params,
+            },
+          };
+        }
         if (node.id === "llm_tagger") {
           return {
             ...node,
@@ -542,12 +621,27 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
             },
           };
         }
+        if (node.id === "agent_tts") {
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              params: { ...node.data.params, auto_agent_qa: nextConfig.autoAgentQa },
+            },
+          };
+        }
         if (node.id === "ffmpeg_mixer")
           return {
             ...node,
             data: {
               ...node.data,
-              params: { ...node.data.params, burn_watermark: nextConfig.burnWatermark },
+              params: {
+                ...node.data.params,
+                burn_watermark: nextConfig.burnWatermark,
+                burn_subtitles: nextConfig.burnSubtitles,
+                export_ass_sidecar: nextConfig.exportAssSidecar,
+                auto_fit_overflow: nextConfig.autoFitOverflow,
+              },
             },
           };
         return node;
@@ -874,6 +968,10 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
           activeScript = await parseProjectMedia(activeScript.project_id, {
             target_lang: cfg.targetLang,
             source_lang: activeScript.source_lang,
+            parse_backend: cfg.parseBackend === "auto" ? undefined : cfg.parseBackend,
+            compute_type: cfg.parseBackend === "moss" ? undefined : cfg.parseComputeType,
+            device: cfg.parseDevice,
+            skip_llm: cfg.skipLlm,
             natural_polish: cfg.naturalPolish,
             web_search: cfg.webSearch,
           });
@@ -988,7 +1086,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
             "info",
           );
           const synthRes = await synthesizeSegments(activeScript.project_id, pendingIds, {
-            autoAgentQa: true,
+            autoAgentQa: cfg.autoAgentQa,
           });
           activeScript = synthRes.script;
           if (isSameProject()) {
@@ -1034,6 +1132,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
       const renderRes = await renderVideo(activeScript.project_id, {
         burn_watermark: cfg.burnWatermark,
         burn_subtitles: cfg.burnSubtitles,
+        auto_fit_overflow: cfg.autoFitOverflow,
+        ...(cfg.exportAssSidecar !== "none" ? { export_ass_sidecar: cfg.exportAssSidecar } : {}),
       });
       activeScript = {
         ...activeScript,

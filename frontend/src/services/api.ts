@@ -383,6 +383,11 @@ export function parseProjectMedia(
   options: {
     target_lang: string;
     source_lang?: string | null;
+    parse_backend?: "moss" | "whisperx_diarizen" | null;
+    compute_type?: "float16" | "int8_float16" | "int8" | "float32" | null;
+    device?: "auto" | "cuda" | "cpu" | null;
+    skip_llm?: boolean;
+    whisper_model?: string | null;
     natural_polish?: boolean;
     web_search?: boolean;
   },
@@ -396,6 +401,11 @@ export function parseProjectMedia(
           options.source_lang && ["zh", "en", "ja", "ko", "yue"].includes(options.source_lang)
             ? (options.source_lang as "zh" | "en" | "ja" | "ko" | "yue")
             : undefined,
+        ...(options.parse_backend ? { parse_backend: options.parse_backend } : {}),
+        ...(options.compute_type ? { compute_type: options.compute_type } : {}),
+        ...(options.device ? { device: options.device } : {}),
+        ...(options.skip_llm !== undefined ? { skip_llm: options.skip_llm } : {}),
+        ...(options.whisper_model ? { whisper_model: options.whisper_model } : {}),
         natural_polish: options.natural_polish ?? true,
         web_search: options.web_search ?? false,
       },
@@ -648,6 +658,36 @@ export function deleteVoicePreset(presetId: string): Promise<VoicePresetDeleteRe
       params: { path: { preset_id: presetId } },
     }),
   );
+}
+
+export type CacheCleanupResponse = components["schemas"]["CacheCleanupResponse"];
+
+export function reclusterProject(
+  projectId: string,
+  options?: {
+    diarizen_ahc_threshold?: number | null;
+    diarizen_fa?: number | null;
+    diarizen_fb?: number | null;
+  },
+): Promise<ProjectScript> {
+  return unwrap(
+    apiClient.POST("/api/projects/{project_id}/recluster", {
+      params: { path: { project_id: projectId } },
+      body: options ?? null,
+    }),
+  );
+}
+
+export function matchDubbingLoudness(projectId: string): Promise<ProjectScript> {
+  return unwrap(
+    apiClient.POST("/api/projects/{project_id}/match-dubbing-loudness", {
+      params: { path: { project_id: projectId } },
+    }),
+  );
+}
+
+export function cleanupSystemCache(): Promise<CacheCleanupResponse> {
+  return unwrap(apiClient.POST("/api/system/cleanup-cache"));
 }
 
 export function analyzePerformance(

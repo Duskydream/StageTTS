@@ -921,6 +921,10 @@ def parse_project_media(project_id: str, req: ParseRequest) -> ProjectScript:
             natural_polish=req.natural_polish,
             web_search=req.web_search,
             parse_backend=req.parse_backend or (existing_script.parse_backend if existing_script else "moss"),
+            compute_type=req.compute_type,
+            device=req.device,
+            skip_llm=req.skip_llm,
+            whisper_model=req.whisper_model,
         )
         return load_project_script(safe_id)
 

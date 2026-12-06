@@ -883,7 +883,7 @@ def parse_args() -> argparse.Namespace:
                         help="人工声明源音频语种；留空由 ASR 检测")
     parser.add_argument("--asr-model", "--whisper-model", dest="whisper_model",
                         help="本地 Faster-Whisper 模型目录或已缓存模型名称")
-    parser.add_argument("--compute-type", default="float16", choices=("float16", "int8", "float32"))
+    parser.add_argument("--compute-type", default="float16", choices=("float16", "int8_float16", "int8", "float32"))
     parser.add_argument(
         "--mode",
         default="video_dubbing",

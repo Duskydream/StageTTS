@@ -58,10 +58,23 @@ export function pipelineNodeHint(nodeId: string | null): string {
   return "点击节点选择起点";
 }
 
+export type ParseBackendOption = "auto" | "moss" | "whisperx_diarizen";
+
+export type ParseComputeType = "float16" | "int8_float16" | "int8" | "float32";
+
+export type ParseDeviceOption = "auto" | "cuda" | "cpu";
+
 export interface PipelineConfig {
   targetLang: "zh" | "en" | "ja";
+  parseBackend: ParseBackendOption;
+  parseComputeType: ParseComputeType;
+  parseDevice: ParseDeviceOption;
+  skipLlm: boolean;
   burnWatermark: boolean;
   burnSubtitles: SubtitleBurnMode;
+  exportAssSidecar: SubtitleBurnMode;
+  autoFitOverflow: boolean;
+  autoAgentQa: boolean;
   naturalPolish: boolean;
   webSearch: boolean;
 }

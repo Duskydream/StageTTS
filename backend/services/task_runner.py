@@ -660,6 +660,10 @@ def run_parse_worker(
     natural_polish: bool = True,
     web_search: bool = False,
     parse_backend: str = "moss",
+    compute_type: str | None = None,
+    device: str | None = None,
+    skip_llm: bool = False,
+    whisper_model: str | None = None,
 ) -> Path:
     """启动所选解析 worker，各自使用独立模型环境。
 
@@ -703,7 +707,16 @@ def run_parse_worker(
 
     if source_lang:
         cmd.extend(["--source-lang", source_lang])
-    if not use_final:
+    if device in {"auto", "cuda", "cpu"}:
+        cmd.extend(["--device", device])
+    if skip_llm:
+        cmd.append("--skip-llm")
+    if use_final:
+        if compute_type in {"float16", "int8_float16", "int8", "float32"}:
+            cmd.extend(["--compute-type", compute_type])
+        if whisper_model and whisper_model.strip():
+            cmd.extend(["--asr-model", whisper_model.strip()])
+    else:
         if not natural_polish:
             cmd.append("--no-natural-polish")
         if web_search:

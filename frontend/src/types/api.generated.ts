@@ -2463,6 +2463,17 @@ export interface components {
             target_lang: string;
             /** Parse Backend */
             parse_backend?: ("moss" | "whisperx_diarizen") | null;
+            /** Compute Type */
+            compute_type?: ("float16" | "int8_float16" | "int8" | "float32") | null;
+            /** Device */
+            device?: ("auto" | "cuda" | "cpu") | null;
+            /**
+             * Skip Llm
+             * @default false
+             */
+            skip_llm?: boolean;
+            /** Whisper Model */
+            whisper_model?: string | null;
             /**
              * Natural Polish
              * @description 是否启用全片剧本分析与口语润色

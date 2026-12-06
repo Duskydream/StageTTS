@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   type LLMSettings,
+  cleanupSystemCache,
   fetchLLMSettings,
   saveLLMSettings,
   testLLMSettings,
@@ -25,6 +26,8 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<"primary" | "director" | null>(null);
+  const [cleaningCache, setCleaningCache] = useState(false);
+  const [cacheMessage, setCacheMessage] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
@@ -406,7 +409,31 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
       <div className="px-5 pb-5">
         <TrainingSettingsPanel />
 
-        <div className="mt-4 flex justify-end border-t border-white/10 pt-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+          <div className="flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              disabled={cleaningCache || saving}
+              onClick={async () => {
+                setCleaningCache(true);
+                setCacheMessage("");
+                try {
+                  const res = await cleanupSystemCache();
+                  setCacheMessage(
+                    `已清理 ${res.removed_dirs} 个目录、${res.removed_files} 个文件，释放 ${res.freed_mb.toFixed(1)} MB`,
+                  );
+                } catch {
+                  setCacheMessage("缓存清理失败，请确认无任务运行后重试");
+                } finally {
+                  setCleaningCache(false);
+                }
+              }}
+              className="h-8 rounded bg-white/5 px-3 text-secondary hover:bg-white/10 hover:text-primary disabled:opacity-50"
+            >
+              {cleaningCache ? "清理中…" : "清理系统缓存"}
+            </button>
+            {cacheMessage && <span className="text-muted">{cacheMessage}</span>}
+          </div>
           <button
             type="button"
             onClick={onClose}

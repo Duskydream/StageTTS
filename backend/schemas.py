@@ -864,6 +864,14 @@ class ParseRequest(BaseModel):
     )
     target_lang: str = Field(default="zh", description="目标翻译语种")
     parse_backend: Literal["moss", "whisperx_diarizen"] | None = None
+    compute_type: Optional[Literal["float16", "int8_float16", "int8", "float32"]] = Field(
+        default=None, description="Whisper 转写计算精度（仅 whisperx_diarizen 生效）",
+    )
+    device: Optional[Literal["auto", "cuda", "cpu"]] = Field(
+        default=None, description="推理计算设备（auto / cuda / cpu）",
+    )
+    skip_llm: bool = Field(default=False, description="仅执行音轨分离与识别切分，跳过阶段翻译")
+    whisper_model: Optional[str] = Field(default=None, description="可选覆盖本地 Faster-Whisper 模型目录或名称")
     natural_polish: bool = Field(default=True, description="是否启用全片剧本分析与口语润色")
     web_search: bool = Field(default=False, description="是否启用联网校对专有名词与译名")
 
