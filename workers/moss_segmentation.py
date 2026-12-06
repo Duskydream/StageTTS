@@ -17,6 +17,13 @@ MERGE_MAX_GAP_SECONDS = 0.65
 MERGE_MAX_TOTAL_SECONDS = 13.0
 TINY_DURATION_SECONDS = 1.25
 TINY_CHAR_THRESHOLD = 5
+SHORT_SEGMENT_SECONDS = 2.5
+MERGE_MIN_GAP_SECONDS = -0.15
+MID_SENTENCE_MERGE_MAX_GAP_SECONDS = 0.75
+MID_SENTENCE_MERGE_MAX_TOTAL_SECONDS = 14.0
+SHORT_CLAUSE_DURATION_SECONDS = 2.8
+SHORT_CLAUSE_MERGE_MAX_GAP_SECONDS = 0.35
+SHORT_CLAUSE_MERGE_MAX_TOTAL_SECONDS = 11.0
 # 拆分需要足够长的真实停顿（≥0.4s），短气口不拆。
 SPLIT_MIN_SILENCE_SECONDS = 0.4
 # Trailing dead silence inside a slot inflates translation budgets and forces
@@ -30,6 +37,7 @@ MAX_SPLIT_DEPTH = 4
 # 产品看板与离线评测共用同一把尺子，否则同一份切分会在两套报告里得出不同结论。
 SEGMENT_QUALITY_THRESHOLDS = {
     "tiny_seconds": TINY_DURATION_SECONDS,
+    "short_seconds": SHORT_SEGMENT_SECONDS,
     "overlong_seconds": MAX_MOSS_SEGMENT_SECONDS,
     "chained_tolerance_seconds": CHAINED_TIMESTAMP_TOLERANCE,
 }
@@ -37,6 +45,12 @@ SEGMENT_QUALITY_THRESHOLDS = {
 _STRONG_PUNCT_RE = re.compile(r"[。！？；.!?;]")
 _SOFT_PUNCT_RE = re.compile(r"[、，,:：]")
 _TERMINAL_PUNCT_RE = re.compile(r"""[.!?。！？…]["'”’）)\]]*$""")
+
+
+def is_mid_sentence_break(text: str) -> bool:
+    """Return True when non-empty text ends without terminal sentence punctuation."""
+    stripped = (text or "").strip()
+    return bool(stripped) and not _TERMINAL_PUNCT_RE.search(stripped)
 
 
 def _compact_len(text: str) -> int:
@@ -50,9 +64,7 @@ def _join_text(left: str, right: str) -> str:
         return right
     if not right:
         return left
-    if bool(re.search(r"[A-Za-z0-9]$", left)) and bool(re.match(r"[A-Za-z0-9]", right)):
-        return f"{left} {right}"
-    if left[-1] in ",;:" and bool(re.match(r"[A-Za-z0-9]", right)):
+    if ord(left[-1]) < 128 and left[-1] not in "([-/" and re.match(r"""[A-Za-z0-9"'(\[]""", right):
         return f"{left} {right}"
     return f"{left}{right}"
 
@@ -398,10 +410,16 @@ def _split_overlong_segment(
     return [seg]
 
 
-def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Merge ultra-short (<1.25s or <=5 chars) fragments into adjacent same-speaker segments."""
+def _merge_adjacent_by_rule(
+    segments: list[dict[str, Any]],
+    *,
+    max_gap: float,
+    max_total: float,
+    should_merge: Any,
+) -> list[dict[str, Any]]:
+    """Merge consecutive same-speaker segments satisfying a boundary predicate."""
     if len(segments) <= 1:
-        return segments
+        return [dict(seg) for seg in segments]
     merged: list[dict[str, Any]] = []
     for seg in segments:
         if not merged:
@@ -409,17 +427,60 @@ def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]
             continue
         prev = merged[-1]
         gap = round(float(seg["start"]) - float(prev["end"]), 3)
-        prev_dur = float(prev["end"]) - float(prev["start"])
-        cur_dur = float(seg["end"]) - float(seg["start"])
-        prev_text = str(prev.get("orig_text") or "").strip()
-        cur_text = str(seg.get("orig_text") or "").strip()
-        prev_chars = _compact_len(prev_text)
-        cur_chars = _compact_len(cur_text)
-
+        total_dur = float(seg["end"]) - float(prev["start"])
         same_speaker = (
             prev.get("speaker") == seg.get("speaker")
             and prev.get("speaker") not in {None, "", "UNKNOWN"}
         )
+        if not (same_speaker and MERGE_MIN_GAP_SECONDS <= gap <= max_gap and total_dur <= max_total):
+            merged.append(dict(seg))
+            continue
+        prev_text = str(prev.get("orig_text") or "").strip()
+        cur_text = str(seg.get("orig_text") or "").strip()
+        prev_dur = float(prev["end"]) - float(prev["start"])
+        cur_dur = float(seg["end"]) - float(seg["start"])
+        if not should_merge(prev_text, cur_text, prev_dur, cur_dur, gap):
+            merged.append(dict(seg))
+            continue
+        prev["end"] = round(max(float(prev["end"]), float(seg["end"])), 3)
+        prev["orig_text"] = _join_text(prev_text, cur_text)
+        merged[-1] = prev
+    return merged
+
+
+def _merge_mid_sentence_continuations(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge same-speaker mid-sentence splits regardless of fragment duration."""
+    return _merge_adjacent_by_rule(
+        segments,
+        max_gap=MID_SENTENCE_MERGE_MAX_GAP_SECONDS,
+        max_total=MID_SENTENCE_MERGE_MAX_TOTAL_SECONDS,
+        should_merge=lambda prev_text, _cur, _pd, _cd, _gap: is_mid_sentence_break(prev_text),
+    )
+
+
+def _merge_short_tight_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge tight consecutive same-speaker short clauses (<2.8s, gap<=0.35s) into natural phrases."""
+    return _merge_adjacent_by_rule(
+        segments,
+        max_gap=SHORT_CLAUSE_MERGE_MAX_GAP_SECONDS,
+        max_total=SHORT_CLAUSE_MERGE_MAX_TOTAL_SECONDS,
+        should_merge=lambda _pt, _ct, prev_dur, cur_dur, _gap: (
+            prev_dur < SHORT_CLAUSE_DURATION_SECONDS or cur_dur < SHORT_CLAUSE_DURATION_SECONDS
+        ),
+    )
+
+
+def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge ultra-short (<1.25s or <=5 chars) fragments into adjacent same-speaker segments."""
+    def _is_tiny_pair(
+        prev_text: str,
+        cur_text: str,
+        prev_dur: float,
+        cur_dur: float,
+        gap: float,
+    ) -> bool:
+        prev_chars = _compact_len(prev_text)
+        cur_chars = _compact_len(cur_text)
         one_is_tiny = (
             prev_dur < TINY_DURATION_SECONDS
             or prev_chars <= TINY_CHAR_THRESHOLD
@@ -428,22 +489,14 @@ def _merge_tiny_fragments(segments: list[dict[str, Any]]) -> list[dict[str, Any]
         )
         non_terminal = not _TERMINAL_PUNCT_RE.search(prev_text.rstrip())
         tiny_interjection = min(prev_chars, cur_chars) <= 4 and gap <= 0.55
+        return one_is_tiny and (non_terminal or tiny_interjection)
 
-        can_merge = (
-            same_speaker
-            and 0.0 <= gap <= MERGE_MAX_GAP_SECONDS
-            and (float(seg["end"]) - float(prev["start"])) <= MERGE_MAX_TOTAL_SECONDS
-            and one_is_tiny
-            and (non_terminal or tiny_interjection)
-        )
-        if not can_merge:
-            merged.append(dict(seg))
-            continue
-
-        prev["end"] = round(float(seg["end"]), 3)
-        prev["orig_text"] = _join_text(prev_text, cur_text)
-        merged[-1] = prev
-    return merged
+    return _merge_adjacent_by_rule(
+        segments,
+        max_gap=MERGE_MAX_GAP_SECONDS,
+        max_total=MERGE_MAX_TOTAL_SECONDS,
+        should_merge=_is_tiny_pair,
+    )
 
 
 def detect_chained_timestamps(segments: list[dict[str, Any]]) -> bool:
@@ -457,6 +510,13 @@ def detect_chained_timestamps(segments: list[dict[str, Any]]) -> bool:
         if abs(float(left["end"]) - float(right["start"])) <= CHAINED_TIMESTAMP_TOLERANCE
     )
     return chained >= CHAINED_TIMESTAMP_MIN_RATIO * (len(ordered) - 1)
+
+
+def _merge_fragmented_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Run all same-speaker merge passes: mid-sentence continuations, short tight phrases, and tiny fragments."""
+    return _merge_tiny_fragments(
+        _merge_short_tight_segments(_merge_mid_sentence_continuations(segments))
+    )
 
 
 def refine_moss_segments(
@@ -475,12 +535,14 @@ def refine_moss_segments(
     envelope, hop_sec, wav_dur = _read_mono_envelope(vocals_wav) if vocals_wav is not None else ([], 0.01, 0.0)
     thresh = _speech_threshold(envelope)
     if not envelope or thresh is None or wav_dur <= 0:
-        return [dict(seg, id=idx) for idx, seg in enumerate(ordered)]
+        merged_fallback = _merge_fragmented_segments(ordered)
+        return [dict(seg, id=idx) for idx, seg in enumerate(merged_fallback)]
 
     total_dur = max(wav_dur, duration or 0.0)
     snapped = _snap_segment_boundaries(ordered, envelope, hop_sec, total_dur, thresh)
+    merged = _merge_fragmented_segments(snapped)
     split_segments: list[dict[str, Any]] = []
-    for seg in snapped:
+    for seg in merged:
         split_segments.extend(_split_overlong_segment(seg, envelope, hop_sec, thresh))
     final = _merge_tiny_fragments(split_segments)
     result = [dict(seg, id=idx) for idx, seg in enumerate(final)]

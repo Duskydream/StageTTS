@@ -241,6 +241,106 @@ class ReRefineApiTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual((self.project / "script.json").read_text(encoding="utf-8"), before)
 
+    def test_re_refine_merges_joins_translations_invalidates_audio_and_links_evidence(self):
+        proj = self.root / "reref_merge"
+        (proj / "tts").mkdir(parents=True)
+        _write_blocks(proj / "vocals.wav", [(0.15, 3.9, 0.3), (4.0, 5.9, 0.3)], 6.5, rate=32000)
+        _write_blocks(proj / "tts" / "0.wav", [(0.1, 1.5, 0.3)], 1.6, rate=32000)
+        _write_blocks(proj / "tts" / "1.wav", [(0.1, 1.5, 0.3)], 1.6, rate=32000)
+        segs = [
+            Segment(
+                id=0, start=0.1, end=3.95, speaker="A",
+                orig_text="The limit is 400 milligrams, so don't drink",
+                target_text="上限是400毫克，所以别喝",
+                target_lang="zh", status="ready",
+                tts_wav="/workspace/reref_merge/tts/0.wav", actual_duration=1.6,
+                alignment_granularity="segment", timing_source="moss_joint_generated",
+            ),
+            Segment(
+                id=1, start=3.95, end=6.0, speaker="A",
+                orig_text="more than four cups of coffee.",
+                target_text="超过四杯咖啡。",
+                target_lang="zh", status="ready",
+                tts_wav="/workspace/reref_merge/tts/1.wav", actual_duration=1.6,
+                alignment_granularity="segment", timing_source="moss_joint_generated",
+            ),
+        ]
+        script = ProjectScript(
+            project_id="reref_merge", source_lang="en",
+            media=MediaInfo(duration=6.5, vocals_wav="/workspace/reref_merge/vocals.wav"),
+            characters={"A": CharacterConfig(display_name="A")},
+            segments=segs,
+        )
+        script.evidence = build_source_evidence(
+            [
+                dict(start=0.1, end=3.95, text=segs[0].orig_text, words=[]),
+                dict(start=3.95, end=6.0, text=segs[1].orig_text, words=[]),
+            ],
+            [dict(start=0.1, end=3.95, speaker="A"), dict(start=3.95, end=6.0, speaker="A")],
+            segs, source_id="sha256:merge",
+        )
+        expected_tokens = list(script.evidence.source_utterances[0].source_token_ids) + list(
+            script.evidence.source_utterances[1].source_token_ids
+        )
+        (proj / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
+
+        res = self.client.post("/api/projects/reref_merge/re-refine", json={})
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+        self.assertEqual(data["before_count"], 2)
+        self.assertEqual(data["after_count"], 1)
+        merged = data["script"]["segments"][0]
+        self.assertEqual(
+            merged["orig_text"],
+            "The limit is 400 milligrams, so don't drink more than four cups of coffee.",
+        )
+        self.assertEqual(merged["target_text"], "上限是400毫克，所以别喝超过四杯咖啡。")
+        self.assertEqual(merged["status"], "pending")
+        self.assertIsNone(merged["tts_wav"])
+        self.assertEqual(merged["source_token_ids"], expected_tokens)
+
+
+class MossMergeRulesTest(unittest.TestCase):
+    def test_mid_sentence_english_split_merges_regardless_of_duration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "v.wav"
+            _write_blocks(wav, [(0.1, 3.4, 0.3), (3.45, 5.9, 0.3)], 6.5)
+            raw = [
+                dict(start=0.05, end=3.45, orig_text="So don't drink", speaker="A", words=[]),
+                dict(start=3.45, end=6.0, orig_text="more than four cups of regular coffee.", speaker="A", words=[]),
+            ]
+            out = refine_moss_segments(raw, wav)
+            self.assertEqual(len(out), 1)
+            self.assertEqual(out[0]["orig_text"], "So don't drink more than four cups of regular coffee.")
+
+    def test_tight_short_complete_english_sentences_merge_with_spaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "v.wav"
+            _write_blocks(wav, [(0.1, 1.0, 0.3), (1.05, 2.0, 0.3), (2.05, 4.4, 0.3)], 5.0)
+            raw = [
+                dict(start=0.05, end=1.05, orig_text="Not worth it.", speaker="A", words=[]),
+                dict(start=1.05, end=2.05, orig_text="B B was good.", speaker="A", words=[]),
+                dict(start=2.05, end=4.45, orig_text="He was just gonna need some coffee.", speaker="A", words=[]),
+            ]
+            out = refine_moss_segments(raw, wav)
+            self.assertEqual(len(out), 1)
+            self.assertEqual(
+                out[0]["orig_text"],
+                "Not worth it. B B was good. He was just gonna need some coffee.",
+            )
+
+    def test_different_speaker_or_large_gap_does_not_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "v.wav"
+            _write_blocks(wav, [(0.1, 2.5, 0.3), (2.6, 4.8, 0.3), (5.8, 8.0, 0.3)], 8.5)
+            raw = [
+                dict(start=0.05, end=2.55, orig_text="First clause without period", speaker="A", words=[]),
+                dict(start=2.55, end=4.85, orig_text="answered by someone else", speaker="B", words=[]),
+                dict(start=5.75, end=8.05, orig_text="after a long pause.", speaker="B", words=[]),
+            ]
+            out = refine_moss_segments(raw, wav)
+            self.assertEqual(len(out), 3)
+
 
 class SpeakerVerifyTest(unittest.TestCase):
     def test_verify_with_injected_embeddings(self):

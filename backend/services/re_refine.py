@@ -13,7 +13,7 @@ from pathlib import Path
 from backend import config
 from backend.agent.tools import load_project_script, project_task_guard, save_project_script
 from backend.schemas import ProjectScript, Segment
-from workers.moss_segmentation import refine_moss_segments
+from workers.moss_segmentation import _join_text, refine_moss_segments
 
 # Boundary nudges below this keep the existing WAV (tail slack absorbs them).
 _AUDIO_INVALIDATE_DELTA_SECONDS = 0.5
@@ -33,6 +33,17 @@ class ReRefineResult:
 
 def _compact(text: str) -> str:
     return "".join((text or "").split())
+
+
+def _join_target_texts(texts: list[str]) -> str:
+    """Concatenate carried translations across merged segments with language-appropriate spacing."""
+    joined = ""
+    for item in texts:
+        piece = (item or "").strip()
+        if not piece:
+            continue
+        joined = _join_text(joined, piece) if joined else piece
+    return joined
 
 
 def _carry_translation(old: Segment, child_text: str, offset: int) -> tuple[str, bool]:
@@ -162,8 +173,8 @@ def re_refine_project(project_id: str, *, dry_run: bool = False) -> ReRefineResu
             for row in refined
         )
 
-        # Map each refined row back to a source segment for translation carry-over.
-        def find_owner(row: dict) -> tuple[Segment | None, int]:
+        # Map each refined row back to source segments for translation carry-over.
+        def find_owners(row: dict) -> tuple[list[Segment], int]:
             row_text = _compact(row["orig_text"])
             best: Segment | None = None
             best_offset = 0
@@ -174,21 +185,40 @@ def re_refine_project(project_id: str, *, dry_run: bool = False) -> ReRefineResu
                 idx = compact.find(row_text)
                 if idx >= 0 and (best is None or len(compact) < len(_compact(best.orig_text))):
                     best, best_offset = seg, idx
-            if best is None:  # merged tiny fragments span multiple olds: pick overlap
-                best = max(
-                    (seg for seg in old_segments if seg.speaker == row["speaker"]
-                     and seg.start < row["end"] and seg.end > row["start"]),
-                    key=lambda seg: min(seg.end, row["end"]) - max(seg.start, row["start"]),
-                    default=None,
-                )
-            return best, best_offset
+            if best is not None:
+                return [best], best_offset
+            # Many-to-one merge: collect all overlapping same-speaker segments in order.
+            contributors = [
+                seg for seg in old_segments
+                if seg.speaker == row["speaker"]
+                and seg.start < row["end"] - 0.05
+                and seg.end > row["start"] + 0.05
+            ]
+            contributors.sort(key=lambda seg: (seg.start, seg.id))
+            if contributors:
+                return contributors, 0
+            fallback = max(
+                (seg for seg in old_segments if seg.start < row["end"] and seg.end > row["start"]),
+                key=lambda seg: min(seg.end, row["end"]) - max(seg.start, row["start"]),
+                default=None,
+            )
+            return ([fallback], 0) if fallback is not None else ([], 0)
 
         max_id = max((seg.id for seg in old_segments), default=-1)
         new_segments: list[Segment] = []
         used_old: set[int] = set()
         for row in refined:
-            owner, offset = find_owner(row)
-            target, exact = _carry_translation(owner, row["orig_text"], offset) if owner else ("", False)
+            contributors, offset = find_owners(row)
+            if len(contributors) > 1:
+                owner = contributors[0]
+                target = _join_target_texts([c.target_text for c in contributors])
+                exact = False
+            elif len(contributors) == 1:
+                owner = contributors[0]
+                target, exact = _carry_translation(owner, row["orig_text"], offset)
+            else:
+                owner = None
+                target, exact = "", False
             reuse_id = owner is not None and owner.id not in used_old and exact
             if reuse_id:
                 seg_id = owner.id
@@ -275,10 +305,18 @@ def _relink_evidence(
             and tok.start < seg.end and tok.end > seg.start
         ]
         if not token_ids:
-            # Segment-level MOSS evidence: link utterances whose text matches.
+            # Segment-level MOSS evidence: link utterances whose text matches within window.
             compact = _compact(seg.orig_text)
             for utt in evidence.source_utterances:
-                if compact and (_compact(utt.text) == compact or compact in _compact(utt.text)):
+                in_window = (
+                    utt.start is None
+                    or utt.end is None
+                    or (utt.start < seg.end + 0.25 and utt.end > seg.start - 0.25)
+                )
+                utt_compact = _compact(utt.text)
+                if in_window and compact and utt_compact and (
+                    utt_compact == compact or compact in utt_compact or utt_compact in compact
+                ):
                     token_ids.extend(t for t in utt.source_token_ids if t not in token_ids)
         turn_ids = [t.id for t in turns if t.start < seg.end and t.end > seg.start]
         unit_id = f"translation_re_refine_{seg.id}"

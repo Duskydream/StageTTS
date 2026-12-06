@@ -26,19 +26,32 @@ def compute_project_metrics(project_id: str) -> ProjectMetricsResponse:
     from workers.moss_segmentation import (
         CHAINED_TIMESTAMP_TOLERANCE,
         MAX_MOSS_SEGMENT_SECONDS,
+        MID_SENTENCE_MERGE_MAX_GAP_SECONDS,
         SEGMENT_QUALITY_THRESHOLDS,
+        SHORT_SEGMENT_SECONDS,
         TINY_DURATION_SECONDS,
+        is_mid_sentence_break,
     )
 
     chained = sum(
         1 for left, right in zip(segments, segments[1:])
         if abs(left.end - right.start) <= CHAINED_TIMESTAMP_TOLERANCE
     )
+    mid_sentence_breaks = sum(
+        1
+        for left, right in zip(segments, segments[1:])
+        if left.speaker == right.speaker
+        and left.speaker not in {"", "UNKNOWN"}
+        and (right.start - left.end) <= MID_SENTENCE_MERGE_MAX_GAP_SECONDS
+        and is_mid_sentence_break(left.orig_text)
+    )
 
     segmentation = {
         "count": len(segments),
         "overlong_count": sum(1 for d in durations if d > MAX_MOSS_SEGMENT_SECONDS),
+        "short_count": sum(1 for d in durations if d < SHORT_SEGMENT_SECONDS),
         "tiny_count": sum(1 for d in durations if d < TINY_DURATION_SECONDS),
+        "mid_sentence_break_count": mid_sentence_breaks,
         "duration_seconds": _percentiles(durations),
         "chained_boundary_ratio": round(chained / max(1, len(segments) - 1), 3),
         "speakers": len(script.characters),
