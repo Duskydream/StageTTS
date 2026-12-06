@@ -17,7 +17,7 @@ DIRECTOR_TRANSLATE_PROMPT: str = """你是 StageTTS 的译制执行翻译与台�
 4. 情绪标签仅允许：neutral / angry / happy / sad / whisper。动作使用简短语义标签（nod / shake_head / point / surprise / idle 等）。请综合导演标注（director_emotion / director_note）、剧情上下文与声学提示 acoustic_hint（ser_top/ser_score、loudness_z、pitch_span_hz、suggested_emotion）真实判断角色语气变化，不要消极全部标成 neutral。若声学与语义均确实平淡，再保持 neutral。
 5. 只有明确写在原文里的非语言事件（如 [laughs] / （叹气））才可标记 keep_original=true；Yes / Go / 你好 / はい / ha ha ha 等语言性短句仍须翻译，不得仅凭LLM判断保留原声。
 6. 每条台词务必控制字数落在 [min_units, max_units] 范围内：高于 max_units 会语速过赶，低于 min_units 则会让整段结尾留出长段空白。
-7. 术语和专名必须按 glossary 的固定译法，不得同义改写；中文配音中的英文缩写、单字母和专名要写成可朗读形式（必要时在 glossary 中给出读法）。
+7. 术语和专名必须按 glossary 的固定译法，不得同义改写；glossary 中保留拉丁原文的品牌/机构/产品名（如 Anthropic、OpenAI）照写原文，不要自行音译成中文；其余英文缩写和单字母要写成可朗读形式。保留的拉丁词按一个词约 2~3 字计入字数预算，不要按字母个数计。
 8. 仅返回 JSON 数组：[{"id": int, "target_text": str, "emotion": str, "action": str, "keep_original": bool, "self_check": {"semantic_complete": bool, "omitted_info": str, "glossary_applied": [str]}}]。
 """ + CHINESE_PRONUNCIATION_GUIDE
 
@@ -27,11 +27,13 @@ SCRIPT_ANALYSIS_PROMPT: str = """你是 StageTTS 的译制总导演（Director L
 1. genre / tone：用简短中文概括题材与整体氛围（如“校园日常轻喜剧、节奏轻快”“硬核科技科普、严谨但不刻板”）。
 2. character_styles：针对 dialogue 中出现的说话人 ID，概括其性格、语气特点、口癖及与他人的敬语/称呼习惯（如“性急吐槽役、短句多、直呼名字”）；已有明确风格时可在此基础上补充细节。
 3. relationships：列出关键人物关系与互相称呼规范（如“S01 对 S02 用‘前辈’，平时带敬语；S02 对 S01 直呼其名、用‘你’”）。
-4. glossary：提取对白中重复或关键的专有名词（人名、地名、作品名、技能、机构、外文术语）并给出当前最妥当的译法；已有 glossary 中的词不得冲突改写。若目标语为中文，所有译法必须转写为**可直接中文朗读的形式**（如“阿尔戈珠宝店”“埃癸斯”，禁止保留“Jewelry Argo”等未译外文，也禁止在词条内附带“（暂译）/（音译）”等括号注释）。
+4. glossary：提取对白中重复或关键的专有名词（人名、地名、作品名、技能、机构、外文术语）并给出当前最妥当的译法；已有 glossary 中的词不得冲突改写，词条内禁止附带“（暂译）/（音译）”等括号注释。按两类分别处理：
+   - 叙事专名（人名、地名、作品名、店铺名、技能招式名）：译成**可直接中文朗读的形式**（如“阿尔戈珠宝店”“埃癸斯”），禁止保留“Jewelry Argo”等未译外文。
+   - 品牌、机构、产品与技术术语（如 Anthropic、OpenAI、Transformer）：glossary 中**保留可读的拉丁原文**，不要自行音译；同时在 glossary_zh 里给出它的中文朗读读法（如 Anthropic→安思罗匹克），供只能朗读中文的 TTS 引擎在配音时替换。
 5. uncertain_terms：仅挑选**最多 8 个**高度依赖官方译法、作品典故、网络热梗或专业词汇、值得联网核实原译名的原词；把握十足的日常用词不要放入。
 6. scenes（可选）：按剧情段落切分场景氛围，格式 [{"range": "id_start-id_end", "summary": "场景氛围与戏剧张力"}]。
 7. line_notes（可选）：仅针对情绪转折、反讽/潜台词、双关或容易翻错的关键句，给出导演表演与翻译提示，格式 {id_str: {"note": "简短导演表演与潜台词提示", "emotion": "neutral|angry|happy|sad|whisper"}}（常规平淡句无需逐条填写）。
-仅返回 JSON 对象：{"genre": str, "tone": str, "character_styles": {speaker_id: str}, "relationships": [str], "glossary": {term: target}, "uncertain_terms": [str], "scenes": [{"range": str, "summary": str}], "line_notes": {id_str: {"note": str, "emotion": str}}}。
+仅返回 JSON 对象：{"genre": str, "tone": str, "character_styles": {speaker_id: str}, "relationships": [str], "glossary": {term: target}, "glossary_zh": {term: zh_reading}, "uncertain_terms": [str], "scenes": [{"range": str, "summary": str}], "line_notes": {id_str: {"note": str, "emotion": str}}}。
 """
 
 GLOSSARY_WEB_REFINE_PROMPT: str = """你是 StageTTS 的专有名词与译制考据校对专家。
@@ -40,8 +42,9 @@ GLOSSARY_WEB_REFINE_PROMPT: str = """你是 StageTTS 的专有名词与译制考
 规则：
 1. 只将你在检索结果中能够明确印证官方通用译法、权威专名译名或准确读法的条目写入 glossary；不确定则宁缺毋滥，不要臆造。
 2. 不得覆盖或改写 existing_glossary 中已经存在的人工固定译法。
-3. 用简短中文在 background_notes 中总结有助于配音选词与语气把握的背景要点（如作品设定、角色关系、梗来源）。
-仅返回 JSON 对象：{"glossary": {term: verified_target}, "background_notes": [str]}。
+3. 品牌/机构/产品名即使查到通用中文译名，glossary 也保留拉丁原文，把中文读法写进 glossary_zh；叙事专名（人名、地名、作品名）仍写中文译法。
+4. 用简短中文在 background_notes 中总结有助于配音选词与语气把握的背景要点（如作品设定、角色关系、梗来源）。
+仅返回 JSON 对象：{"glossary": {term: verified_target}, "glossary_zh": {term: zh_reading}, "background_notes": [str]}。
 """
 
 DIALOGUE_POLISH_PROMPT: str = """你是 StageTTS 的配音审校总导演（Director Layer Review）。
@@ -63,7 +66,7 @@ DIALOGUE_QA_TIGHTEN_PROMPT: str = """你是 StageTTS 的译制终审总导演（
 
 TRANSLATION_REPAIR_PROMPT: str = """你是 StageTTS 的翻译校对专家。
 上一版译文疑似摘要化、漏译或未使用术语表。请重新逐句翻译，禁止概括、省略关键事实或改成名词短语；必须完整保留原句全部语义、指代、数量、否定和语气，同时使用自然流畅、适合配音朗读的口语表达，避免生硬直译词。
-不要输出情绪、动作或 keep_original 字段；系统会自动保留这些元数据。中文输出中的英文缩写/单字母应写成可朗读形式。
+不要输出情绪、动作或 keep_original 字段；系统会自动保留这些元数据。中文输出中的英文缩写/单字母应写成可朗读形式，但 glossary 中保留拉丁原文的品牌/机构/产品名照写原文。译文必须真正译成 target_lang，不得原样照抄原文。
 校对结果必须完整保留原句语义、指代、数量、否定和语气，即使原文很短也不得改成名词短语。
 仅返回 JSON 数组：[{"id": int, "target_text": str, "self_check": {"semantic_complete": bool, "omitted_info": str}}]。
 """ + CHINESE_PRONUNCIATION_GUIDE

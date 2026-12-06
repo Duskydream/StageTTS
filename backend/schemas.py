@@ -727,6 +727,10 @@ class ProjectScript(BaseModel):
     media: MediaInfo
     source_lang: str | None = None
     glossary: Dict[str, str] = Field(default_factory=dict, json_schema_extra={"default": {}})
+    glossary_zh: Dict[str, str] = Field(
+        default_factory=dict, json_schema_extra={"default": {}},
+        description="术语的中文朗读读法，仅在 GPT-SoVITS 中文配音时替换拉丁原文；CosyVoice3 保留原文",
+    )
     show_bible: Optional[Dict[str, Any]] = Field(
         default=None, description="导演分析生成的全片设定表（供后续改写与自动质检复用）",
     )
@@ -899,6 +903,10 @@ class TranslationRequest(BaseModel):
     )
     natural_polish: bool = Field(default=False, description="是否启用全片剧本分析与口语润色")
     web_search: bool = Field(default=False, description="是否启用联网校对专有名词与译名")
+    segment_ids: Optional[List[int]] = Field(
+        default=None, min_length=1,
+        description="只重译这些片段（仍用全片对白作上下文）；省略则重译全部片段",
+    )
 
 
 class TranslationResponse(BaseModel):

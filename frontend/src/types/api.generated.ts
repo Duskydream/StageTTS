@@ -2629,6 +2629,14 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Glossary Zh
+             * @description 术语的中文朗读读法，仅在 GPT-SoVITS 中文配音时替换拉丁原文；CosyVoice3 保留原文
+             * @default {}
+             */
+            glossary_zh: {
+                [key: string]: string;
+            };
+            /**
              * Show Bible
              * @description 导演分析生成的全片设定表（供后续改写与自动质检复用）
              */
@@ -4076,6 +4084,11 @@ export interface components {
              * @default false
              */
             web_search: boolean;
+            /**
+             * Segment Ids
+             * @description 只重译这些片段（仍用全片对白作上下文）；省略则重译全部片段
+             */
+            segment_ids?: number[] | null;
         };
         /** TranslationResponse */
         TranslationResponse: {

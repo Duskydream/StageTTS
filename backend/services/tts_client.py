@@ -559,12 +559,34 @@ def _wav_duration_bytes(wav_bytes: bytes) -> float:
         return 0.0
 
 
+_LATIN_RUN_RE = re.compile(r"[A-Za-z0-9]+")
+
+
+def _latin_run_units(run: str) -> int:
+    # 全大写短词逐字母念（GPU 三拍），其余按音节估算：Anthropic 不该占 9 个汉字的时长。
+    if run.isupper() and len(run) <= 5:
+        return len(run)
+    return max(1, round(len(run) / 3))
+
+
 def _spoken_unit_count(text: str, text_lang: str) -> int:
     """Count spoken CJK characters or whitespace-separated words without punctuation."""
     base_lang = normalize_tts_lang(text_lang).removeprefix("all_").split("-")[0]
     cjk = base_lang in {"zh", "ja", "yue", "ko"}
     cleaned = re.sub(r"[\s，。！？；…,.!?;\"'“”‘’（）()]+", "", text or "")
-    return len(cleaned) if cjk else (len(cleaned.split()) if cleaned else 0)
+    if not cjk:
+        return len(cleaned.split()) if cleaned else 0
+    latin_units = sum(_latin_run_units(run) for run in _LATIN_RUN_RE.findall(cleaned))
+    return len(_LATIN_RUN_RE.sub("", cleaned)) + latin_units
+
+
+def _spoken_glossary(script: ProjectScript, seg: Segment, engine: str) -> dict[str, str]:
+    """GPT-SoVITS 中文模式读不了拉丁字母，配音时才换成中文读法；CosyVoice3 多语混读，保留原文。"""
+    glossary = dict(script.glossary or {})
+    lang = normalize_tts_lang(seg.target_lang)
+    if config.is_gpt_sovits_engine(engine) and lang in {"zh", "yue", "all_zh", "all_yue"}:
+        glossary.update(script.glossary_zh or {})
+    return glossary
 
 
 def _expected_max_speech_seconds(text: str, text_lang: str) -> float:
@@ -999,6 +1021,7 @@ def synthesize_segments_grouped(
                             aux_paths = aux_cache[aux_key]
 
                         def _run_tts(target_seg: Segment, r_obj: EmotionRef, r_path: Path, dest: Path) -> None:
+                            line_glossary = _spoken_glossary(script, target_seg, engine)
                             if accepts_extended_args:
                                 _synthesize_single_line(
                                     session,
@@ -1006,7 +1029,7 @@ def synthesize_segments_grouped(
                                     r_obj,
                                     r_path,
                                     dest,
-                                    script.glossary,
+                                    line_glossary,
                                     api_url=api_url,
                                     engine=engine,
                                     aux_ref_paths=aux_paths,
@@ -1020,7 +1043,7 @@ def synthesize_segments_grouped(
                                     r_obj,
                                     r_path,
                                     dest,
-                                    script.glossary,
+                                    line_glossary,
                                 )
 
                         if not accepts_extended_args or fixed_reference:

@@ -23,6 +23,7 @@ from backend.services import web_search
 from backend.services.text_normalization import clean_dubbing_text
 
 EMOTIONS = {"neutral", "angry", "happy", "sad", "whisper"}
+_CJK_SCRIPT_RE = re.compile(r"[一-鿿぀-ヿ가-힯]")
 CONTEXT_INSTRUCTIONS = (
     "先通读完整对白理解剧情、角色关系和前后语气，再按原句 id 还原译文。"
     "参照相邻台词、角色语气、show_bible 与术语表；术语出现时使用固定译法。"
@@ -312,7 +313,7 @@ class DialogueContext:
             "constraints": {
                 "fidelity": "逐句完整翻译，不得摘要、概括、省略或改成名词短语",
                 "glossary": "术语按固定译法，不得同义改写",
-                "spoken_form": "中文输出中的英文缩写/单字母必须是可朗读形式",
+                "spoken_form": "中文输出中的英文缩写/单字母必须是可朗读形式；glossary 中保留拉丁原文的品牌/机构/产品名照写原文",
                 "budget": "min_units/max_units 是软预算，语义完整优先",
             },
             "batch_ids": [line.get("id") for line in lines],
@@ -456,6 +457,16 @@ def _fidelity_issues(
 def _is_suspicious(seg: Segment, text: str, glossary: dict[str, str] | None = None) -> bool:
     """Heuristic only: triggers one repair, never a hard rejection by itself."""
     return bool(_fidelity_issues(seg, text, glossary))
+
+
+def _untranslated_reason(seg: Segment, text: str) -> str:
+    """Catch a draft that echoes the source language instead of translating it."""
+    base_lang = seg.target_lang.removeprefix("all_").split("-")[0]
+    if base_lang not in {"zh", "ja", "ko", "yue"} or _CJK_SCRIPT_RE.search(text):
+        return ""
+    if len(re.findall(r"[A-Za-z]", text)) < 6:
+        return ""
+    return "译文仍是原文语言，未翻译"
 
 
 def _repair_entries(
@@ -615,6 +626,7 @@ def _analyze_script(
     if not segments:
         return {}
     user_glossary_keys = {k.strip() for k in script.glossary if isinstance(k, str) and k.strip()}
+    user_zh_reading_keys = {k.strip() for k in script.glossary_zh if isinstance(k, str) and k.strip()}
     dialogue_lines = []
     for seg in segments:
         character = script.characters.get(seg.speaker)
@@ -664,6 +676,11 @@ def _analyze_script(
         analysis.get("glossary"),
         protected_keys=user_glossary_keys,
         allow_overwrite_provisional=False,
+    )
+    zh_readings_added = _merge_glossary_entries(
+        script.glossary_zh,
+        analysis.get("glossary_zh"),
+        protected_keys=user_zh_reading_keys,
     )
 
     show_bible: dict = {}
@@ -722,7 +739,8 @@ def _analyze_script(
     if log:
         note_count = len(show_bible.get("line_notes") or {})
         extra = f"，导演批注 {note_count} 条" if note_count else ""
-        log(f"Pass 0 完成：自动补全 {styles_filled} 个角色风格，新增 {terms_added} 条术语{extra}")
+        readings = f"，中文读法 {zh_readings_added} 条" if zh_readings_added else ""
+        log(f"Pass 0 完成：自动补全 {styles_filled} 个角色风格，新增 {terms_added} 条术语{readings}{extra}")
 
     raw_uncertain = analysis.get("uncertain_terms")
     uncertain_terms = [
@@ -748,6 +766,7 @@ def _analyze_script(
                     "target_lang": target_lang,
                     "uncertain_terms": uncertain_terms,
                     "existing_glossary": script.glossary,
+                    "existing_glossary_zh": script.glossary_zh,
                     "web_results": hits,
                 }
                 refined = complete_json_object(client, GLOSSARY_WEB_REFINE_PROMPT, refine_payload, temperature=0.2)
@@ -755,6 +774,12 @@ def _analyze_script(
                     script.glossary,
                     refined.get("glossary"),
                     protected_keys=user_glossary_keys,
+                    allow_overwrite_provisional=True,
+                )
+                verified_added += _merge_glossary_entries(
+                    script.glossary_zh,
+                    refined.get("glossary_zh"),
+                    protected_keys=user_zh_reading_keys,
                     allow_overwrite_provisional=True,
                 )
                 notes = refined.get("background_notes")
@@ -913,11 +938,12 @@ def translate_script(
     enable_polish: bool = False,
     enable_web_search: bool = False,
     director_client: OpenAI | None = None,
+    only_ids: set[int] | None = None,
 ) -> list[int]:
     if script.parse_backend == "whisperx_diarizen":
         from backend.services.final_translation import translate_script as translate_final
 
-        return translate_final(script, client, log, errors)
+        return translate_final(script, client, log, errors, only_ids=only_ids)
 
     active_director = director_client or client
     if log and director_client is not None and director_client is not client:
@@ -952,20 +978,24 @@ def translate_script(
 
     context = DialogueContext(script, acoustic_hints=acoustic_hints, show_bible=show_bible)
     segments = [seg for seg in context.ordered if seg.orig_text.strip()]
+    # 单句重译照样把全片对白交给模型当上下文，只是批次里只放待重译的那几条。
+    pending = segments if only_ids is None else [seg for seg in segments if seg.id in only_ids]
+    if not pending:
+        return []
 
     chunk_size = max(1, config.TRANSLATION_CHUNK_SIZE)
-    batch_count = (len(segments) + chunk_size - 1) // chunk_size
+    batch_count = (len(pending) + chunk_size - 1) // chunk_size
     if log:
         log(f"使用完整 {len(segments)} 条对白作为上下文，按 {chunk_size} 条分批翻译（共 {batch_count} 批）")
 
     translated: list[int] = []
     completed_ids: set[int] = set()
     previous_ids: set[int] = set()
-    all_ids = {seg.id for seg in segments}
+    all_ids = {seg.id for seg in pending}
     future_ids = set(all_ids)
 
-    for offset in range(0, len(segments), chunk_size):
-        batch = segments[offset:offset + chunk_size]
+    for offset in range(0, len(pending), chunk_size):
+        batch = pending[offset:offset + chunk_size]
         batch_ids = {seg.id for seg in batch}
         future_ids -= batch_ids
         batch_payload = context.whole_dialogue_payload(batch, full_segments=segments)
@@ -1014,7 +1044,9 @@ def translate_script(
                 # The draft's own self-check passed: its emotion/action metadata is
                 # trustworthy even if a fidelity heuristic routes the text to repair.
                 initial_text_ok.add(seg_id)
-            if not complete or omitted or _is_suspicious(seg, text, script.glossary):
+            if not complete or omitted or _is_suspicious(seg, text, script.glossary) or (
+                entry.get("keep_original") is not True and _untranslated_reason(seg, text)
+            ):
                 suspicious.append((seg, entry))
                 continue
             if _apply_translation(seg, text, entry):
@@ -1031,6 +1063,9 @@ def translate_script(
                 repair_entry = repaired.get(seg.id)
                 text = repair_entry.get("target_text") if repair_entry else None
                 issues = _fidelity_issues(seg, text or "", script.glossary, include_length=False)
+                untranslated = _untranslated_reason(seg, text or "")
+                if untranslated:
+                    issues.append(untranslated)
                 reasons = "、".join(issues) if text else "未返回修复结果"
                 hard_issues = [issue for issue in issues if not issue.startswith("译文过短")]
                 self_ok, self_note = _self_check_flags(repair_entry or {}, require=bool(repair_entry))

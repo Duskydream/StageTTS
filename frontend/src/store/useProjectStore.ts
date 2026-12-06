@@ -201,6 +201,7 @@ interface ProjectState {
   ) => void;
   updateTranslationSettings: (sourceLang: string | null, glossary: Record<string, string>) => void;
   retranslate: () => Promise<string>;
+  retranslateSegment: (segmentId: number) => Promise<string>;
   loadProjectScript: (projectId: string) => Promise<void>;
   saveProjectScript: () => Promise<void>;
   synthesizeRange: (range?: DubbingRange | null) => Promise<{
@@ -677,6 +678,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           auto_ducking: true,
         },
         glossary: {},
+        glossary_zh: {},
         characters: {
           SPEAKER_00: {
             display_name: "主讲人",
@@ -1765,6 +1767,38 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (get().script !== script) return "重译已在后端完成，当前编辑保留在本地";
       const errNote = result.errors?.length ? `（部分批次失败：${result.errors[0]}）` : "";
       const message = `已翻译 ${result.translated_ids.length} 条，保留 ${result.skipped_count} 条${errNote}`;
+      set({
+        script: result.script,
+        isDirty: false,
+        pastScripts: [],
+        futureScripts: [],
+        lastUndoMergeKey: null,
+        lastSyncMessage: message,
+      });
+      return message;
+    } catch (err) {
+      return err instanceof Error ? err.message : "重译失败";
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  retranslateSegment: async (segmentId) => {
+    const { script, isDirty, backendStatus, isLoading, isSynthesizing, isExporting } = get();
+    if (!script || backendStatus !== "online") return "请连接后端后重译";
+    if (isLoading || isSynthesizing || isExporting) return "请等待当前操作完成";
+    const target = script.segments.find((seg) => seg.id === segmentId);
+    if (!target) return "片段不存在";
+    if (!target.orig_text.trim()) return "该片段没有原文，无法重译";
+    set({ isLoading: true, error: null });
+    try {
+      if (isDirty) await apiSaveProjectScript(script);
+      const result = await translateProject(script.project_id, { segment_ids: [segmentId] });
+      if (get().script !== script) return "重译已在后端完成，当前编辑保留在本地";
+      if (!result.translated_ids.includes(segmentId)) {
+        return result.errors?.[0] ?? `片段 #${segmentId} 未返回合法译文，已保留原台词`;
+      }
+      const message = `片段 #${segmentId} 已重新翻译${result.errors?.length ? `（${result.errors[0]}）` : ""}`;
       set({
         script: result.script,
         isDirty: false,

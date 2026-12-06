@@ -2,6 +2,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GitMerge,
+  Languages,
   Mic,
   Pause,
   Play,
@@ -62,6 +63,7 @@ export const Inspector: React.FC = () => {
   const deleteSegment = useProjectStore((s) => s.deleteSegment);
   const saveProjectScript = useProjectStore((s) => s.saveProjectScript);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
+  const retranslateSegment = useProjectStore((s) => s.retranslateSegment);
   const isPlaying = useProjectStore((s) => s.isPlaying);
   const setIsPlaying = useProjectStore((s) => s.setIsPlaying);
   const mediaVersion = useProjectStore((s) => s.mediaVersion);
@@ -389,6 +391,12 @@ export const Inspector: React.FC = () => {
     showNote(res.message, 3500);
   };
 
+  const handleSingleRetranslate = async () => {
+    showNote(`正在重译片段 #${segment.id}…`, 60000);
+    const message = await retranslateSegment(segment.id);
+    showNote(message, 3500);
+  };
+
   const commitStartDraft = () => {
     const trimmed = startDraft.trim();
     const val = Number(trimmed);
@@ -550,7 +558,19 @@ export const Inspector: React.FC = () => {
         {/* 主控区 1：配音台词 */}
         <div className="space-y-1.5 border-t border-dashed border-white/[0.08] pt-2.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-secondary">配音台词</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-secondary">配音台词</span>
+              <button
+                type="button"
+                title="只重译这一句，仍参考全片上下文与术语表"
+                disabled={editsDisabled || !segment.orig_text.trim()}
+                onClick={() => void handleSingleRetranslate()}
+                className="flex items-center gap-1 rounded-[3px] px-1 py-0.5 text-[10px] text-muted transition-colors hover:bg-white/[0.06] hover:text-primary disabled:opacity-40"
+              >
+                <Languages className="h-3 w-3" />
+                重译
+              </button>
+            </div>
             <span
               className={`font-mono tabular-nums ${
                 usedUnits > recommendedUnits ? "text-status-warning" : "text-muted"

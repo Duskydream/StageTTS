@@ -360,6 +360,7 @@ export function translateProject(
     target_lang?: string | null;
     natural_polish?: boolean;
     web_search?: boolean;
+    segment_ids?: number[];
   },
 ): Promise<TranslationResponse> {
   return unwrap(
@@ -370,6 +371,7 @@ export function translateProject(
             target_lang: options.target_lang,
             natural_polish: options.natural_polish ?? false,
             web_search: options.web_search ?? false,
+            segment_ids: options.segment_ids,
           }
         : undefined,
     }),

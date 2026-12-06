@@ -675,6 +675,15 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
         eligible = {seg.id for seg in script.segments if seg.orig_text.strip()}
         if not eligible:
             raise ValueError("片段原文 orig_text 为空。请先补全原文台词，再从翻译步骤开始。")
+        requested = set(req.segment_ids) if req is not None and req.segment_ids else None
+        scoped = requested is not None
+        if scoped:
+            unknown = requested - {seg.id for seg in script.segments}
+            if unknown:
+                raise KeyError("片段不存在：" + ", ".join(f"#{item}" for item in sorted(unknown)))
+            eligible &= requested
+            if not eligible:
+                raise ValueError("所选片段原文 orig_text 为空，无法重译。")
 
         # Translate an isolated candidate. A language override must not relabel
         # failed rows or leave old TTS audio attached to the wrong language.
@@ -689,7 +698,8 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
         web_search = bool(req.web_search) if req is not None else False
         from backend.services.activity_log import begin_stage, end_stage, log_activity
 
-        begin_stage(safe_id, "translate", f"开始翻译 {len(eligible)} 条台词（润色={'开' if natural_polish else '关'}，联网={'开' if web_search else '关'}）")
+        scope_note = ("片段 " + ", ".join(f"#{item}" for item in sorted(eligible))) if scoped else f"{len(eligible)} 条台词"
+        begin_stage(safe_id, "translate", f"开始翻译 {scope_note}（润色={'开' if natural_polish else '关'}，联网={'开' if web_search else '关'}）")
         try:
             translator_client = create_openai_client()
             director_client = (translator_client if candidate.parse_backend == "whisperx_diarizen"
@@ -699,10 +709,11 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
                 translator_client,
                 errors=batch_errors,
                 log=lambda msg: log_activity(safe_id, "translate", msg),
-                enable_analysis=natural_polish or web_search,
+                enable_analysis=(natural_polish or web_search) and not scoped,
                 enable_polish=natural_polish,
-                enable_web_search=web_search,
+                enable_web_search=web_search and not scoped,
                 director_client=director_client,
+                only_ids=requested,
             )
             successful = set(translated) & eligible
             if not successful:
@@ -717,6 +728,10 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
                 if isinstance(term, str) and isinstance(mapped, str) and term.strip() and mapped.strip():
                     if term not in script.glossary:
                         script.glossary[term] = mapped
+            for term, reading in candidate.glossary_zh.items():
+                if isinstance(term, str) and isinstance(reading, str) and term.strip() and reading.strip():
+                    if term not in script.glossary_zh:
+                        script.glossary_zh[term] = reading
             if candidate.show_bible:
                 script.show_bible = candidate.show_bible
 
@@ -751,7 +766,7 @@ def retranslate_project(project_id: str, req: TranslationRequest | None = None) 
         return TranslationResponse(
             script=script,
             translated_ids=sorted(successful),
-            skipped_count=len(script.segments) - len(successful),
+            skipped_count=(len(eligible) if scoped else len(script.segments)) - len(successful),
             errors=batch_errors,
         )
 

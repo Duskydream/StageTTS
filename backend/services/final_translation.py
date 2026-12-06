@@ -336,25 +336,28 @@ def translate_script(
     client: OpenAI,
     log: Callable[[str], None] | None = None,
     errors: list[str] | None = None,
+    *,
+    only_ids: set[int] | None = None,
 ) -> list[int]:
     context = DialogueContext(script)
     segments = [seg for seg in context.ordered if seg.orig_text.strip()]
-    if not segments:
+    pending = segments if only_ids is None else [seg for seg in segments if seg.id in only_ids]
+    if not pending:
         return []
 
     chunk_size = max(1, config.TRANSLATION_CHUNK_SIZE)
-    batch_count = (len(segments) + chunk_size - 1) // chunk_size
+    batch_count = (len(pending) + chunk_size - 1) // chunk_size
     if log:
         log(f"使用完整 {len(segments)} 条对白作为上下文，按 {chunk_size} 条分批翻译（共 {batch_count} 批）")
 
     translated: list[int] = []
     completed_ids: set[int] = set()
     previous_ids: set[int] = set()
-    all_ids = {seg.id for seg in segments}
+    all_ids = {seg.id for seg in pending}
     future_ids = set(all_ids)
 
-    for offset in range(0, len(segments), chunk_size):
-        batch = segments[offset:offset + chunk_size]
+    for offset in range(0, len(pending), chunk_size):
+        batch = pending[offset:offset + chunk_size]
         batch_ids = {seg.id for seg in batch}
         future_ids -= batch_ids
         batch_payload = context.whole_dialogue_payload(batch, full_segments=segments)
