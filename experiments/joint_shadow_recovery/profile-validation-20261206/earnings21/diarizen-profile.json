@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "method": "leave_one_out",
+  "dataset": "earnings21",
+  "parameters": [
+    0.1,
+    true,
+    0.6,
+    0.07,
+    0.8
+  ],
+  "frozen_choice_sha256": "7c47902b26e3f7d10cfd1adce82f7eb0b0f81344607e39f8a9e413f062dacb12",
+  "asset_sha256": {
+    "config.toml": "6eb3dab9c3892efc4a271ef5f88b5453e6e96789961084a15e88ca352de98503",
+    "pytorch_model.bin": "689a10f0cbde6345b4bf9b1670cf3196488634b34e5b07bea0fe40d508e1196b",
+    "plda/plda.npz": "9b77bcd840692710dd3496f62ecfeed8d8e5f002fd991b785079b244eab7d255",
+    "plda/xvec_transform.npz": "325f1ce8e48f7e55e9c8aa47e05d2766b7c48c4b25b8de8dd751e7a4cc5fbe8f",
+    "embedding": "366edf44f4c80889a3eb7a9d7bdf02c4aede3127f7dd15e274dcdb826b143c56"
+  }
+}

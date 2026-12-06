@@ -1,6 +1,8 @@
 # DiariZen Large v2 说话人分离
 
-独立的 WhisperX 解析路线使用 Banquet 四轨分离 → WhisperX 转写和对齐 → SaT 和 WhisperX VAD 复查切点 → DiariZen 声纹聚类 → 人工审校 / 翻译 / GPT-SoVITS。训练语料入口使用 Emilia-Pipe 的 Silero VAD 提供片段，再交给独立 DiariZen 聚类。
+Final 解析使用 Banquet 对白轨 → 完整 DiariZen WavLM＋Conformer／WeSpeaker／PLDA／VBx → 原声裁切与防截尾 → Faster-Whisper 整段转写 → 人工审校／翻译／GPT-SoVITS。正式解析和分步切分共享这条路径。已有项目和 API 继续用 `whisperx_diarizen` 作为兼容标识。
+
+研究语料的 Emilia-Pipe 入口继续用 Silero VAD 生成片段，再交给片段聚类 worker。
 
 ## 固定模型与独立环境
 
@@ -25,20 +27,31 @@ ENV_FINAL_PARSE_PYTHON=/absolute/path/env_final_parse/bin/python
 ENV_DIARIZATION_PYTHON=/absolute/path/.venv-diarizen/bin/python
 DIARIZEN_MODEL_PATH=/absolute/path/.cache/diarizen/diarizen-large-v2
 DIARIZEN_EMBEDDING_PATH=/absolute/path/.cache/diarizen/wespeaker-resnet34.bin
-DIARIZEN_BATCH_SIZE=1
+WHISPER_MODEL_PATH=/absolute/path/faster-whisper-large-v3
 ```
 
-Windows 解释器路径使用 `Scripts/python.exe`。修改后重启后端。解析的 `--device auto` 选择 CUDA 或 CPU；独立 worker 使用同一设备配置。缺少本地文件、框架不匹配或推理失败会终止新解析，原有剧本与音轨保留。`--skip-diarization` 显式跳过说话人分离并保留 UNKNOWN。
+Windows 解释器路径使用 `Scripts/python.exe`。修改后重启后端。解析的 `--device auto` 选择 CUDA 或 CPU；独立 worker 使用同一设备配置。缺少本地文件、框架不匹配或推理失败会终止新解析，原有剧本与音轨保留。`--skip-diarization` 保留旧 WhisperX 纯转写用途，角色设为 UNKNOWN。
+
+Final 解析环境需能导入 `faster_whisper` 和 `soundfile`。转写使用本地模型文件，默认用已缓存的 `large-v3`，也可通过 `WHISPER_MODEL_PATH` 或 CLI `--asr-model` 指定。完整 DiariZen 读取本地 `config.toml` 中的默认推理配置。此版本公开模型为 AHC 0.60、Fa 0.07、Fb 0.80。项目显式聚类值优先。
 
 ## 身份与时间证据
 
-- DiariZen 按最终原声试听范围逐条提取 WeSpeaker 声纹（段首去空白，段尾静音最多 2 秒），再把有效声纹按原时间顺序交给一次 VBx 聚类。调用方必须提供片段，工作进程只加载声纹模型、VBx 和 PLDA 参数。默认参数为 AHC 距离阈值 `0.35`、`Fa=0.15`、`Fb=0.37`。
-- 直接保留 DiariZen 的说话人分组，不再做额外音色聚类。
-- `speaker_analysis.json` 保留原始活动时间段、来源音频哈希和原始到录音内角色编号的映射；编号带来源哈希，跨录音同号不自动认定为同角色。
-- 转写区间必须由一个说话人至少覆盖 80%，同时不能存在其他说话人的重叠活动。重叠、多说话人或覆盖不足保留 UNKNOWN。
-- WhisperX 提供词级时间。补切后落在新片段外的词时间会置空并标为待审。
-- 文字与词级对齐完整匹配、时间有序且不重叠时，输出片段首尾贴合首词和末词的真实时间，避免 ASR 窗口首尾的空白或其他人物活动影响归属。原始 ASR 窗口仍保留在来源证据中。跨说话人边界的词、真实重叠或缺失对齐继续待审，不按多数覆盖强行归类。
-- 本次代码检查验证接口与证据逻辑；动漫识别、分离与配音质量需用实际素材验收。
+- `speaker_analysis.json` 记录未裁剪活动、限制在原音轨内的活动、角色映射、模型参数与资产摘要。
+- DiariZen 决定活动边界和全片角色。Faster-Whisper 在固定片段内转写，禁用转写 VAD 和词级时间。整段边界和叠话仍需人工审校。
+- 原声试听和训练裁切从活动起点取音频。非叠话片段末端最多保留 2 秒且不超过与下一活动之间的静音中点。末条最多保留 250 毫秒。裁切余量不修改原始活动时间。
+- 新 Final 项目的角色试听归档直接使用全片角色编号。改变完整推理参数后，重新运行切分以同步时间和角色。训练使用已确认的干净裁切，叠话和低响度片段保持禁训。
+
+## 最差留一录音均值配置
+
+可以用 `STAGETTS_DIARIZEN_PROFILE` 加载离线冻结的 JSON。完整 worker 验证模型、PLDA 和 WeSpeaker 的摘要，再应用推理步长、中值滤波和聚类值。项目显式聚类值仍优先。运行详情记录在 `speaker_analysis.json`。
+
+```sh
+export STAGETTS_DIARIZEN_PROFILE=/absolute/path/diarizen-profile.json
+```
+
+现有 [VoxConverse dev](../experiments/joint_shadow_recovery/profile-validation-20261206/voxconverse-dev/diarizen-profile.json) 和 [Earnings-21](../experiments/joint_shadow_recovery/profile-validation-20261206/earnings21/diarizen-profile.json) 配置均选回官方参数。配置文件供复放，单片解析直接应用冻结值。
+
+## Emilia 研究训练入口
 
 训练工具链在 Emilia 配置之外增加以下配置。
 
@@ -54,7 +67,7 @@ Windows 解释器路径使用 `Scripts/python.exe`。修改后重启后端。解
 
 Emilia 保留其 UVR、Silero VAD、Whisper 与 DNSMOS；包装器只替换旧的说话人模型及令牌门槛，训练切段只使用无重叠的说话人区间。旧版基线工人移到 `experiments/`，供离线对照使用。
 
-## 离线自动选参
+## 旧片段聚类的离线自动选参
 
 用现有剧本和生成它的原声对白音轨运行。命令使用本地 DiariZen 环境和已就绪的模型，写入新报告目录。
 
@@ -73,7 +86,7 @@ Emilia 保留其 UVR、Silero VAD、Whisper 与 DNSMOS；包装器只替换旧�
 
 `report.md` 汇总人数、弱标签错拆与错并、覆盖和试听分歧时间戳。`report.json` 同时保留逐段分配与选参依据。弱标签分数衡量模型间一致性，真实 DER 需要人工参考轨。选参命令仅用于离线比较，剧本、角色绑定和默认解析入口保持原样。
 
-## 音频来源与细切
+## 旧 WhisperX 基线与对照实验
 
 ### 聚类前的叠话检查
 
@@ -85,7 +98,7 @@ Emilia 保留其 UVR、Silero VAD、Whisper 与 DNSMOS；包装器只替换旧�
 
 识别和分段以音频为依据。解析后按音频台词时间匹配可选的日文和中文字幕。手动上传的 SRT/VTT 优先于对应语言的内嵌文本字幕。未匹配到原声台词的字幕不进入翻译或配音。LLM 保存校对后的原文和最终译文，WhisperX 听写保存在原有字段。
 
-WhisperX 3.4.5 首轮固定用 `vad_onset = 0.65`、`vad_offset = 0.65`，连续语音窗口约 8 秒，250 毫秒以上停顿保留为首轮片段边界。SaT 评分超过 0.25 的内部句界在前后各 1 秒内复查。复查使用同一份 WhisperX VAD 帧分数和 `0.80 / 0.80` 阈值，检测到至少 200 毫秒的停顿时切在停顿正中。SaT 不可用时会记录日志并保留首轮结果。
+WhisperX 3.4.5 首轮固定用 `vad_onset = 0.65`、`vad_offset = 0.65`，连续语音窗口约 8 秒，250 毫秒以上停顿保留为首轮片段边界。SaT 评分超过 0.25 的内部句界在前后各 1 秒内复查。复查使用同一份 WhisperX VAD 帧分数和 `0.85 / 0.85` 阈值，检测到至少 200 毫秒的停顿时切在停顿正中。SaT 不可用时会记录日志并保留首轮结果。
 
 原声试听从 WhisperX VAD 检测到的语音起点开始，去掉段首留白。段尾先取相邻语音之间的停顿中点，再将保留的静音限制在最多 2 秒。最后一条有可用余量时保留最多 250 毫秒的源音频。每条 `speech_cue` 保存实际起音、有效语音 RMS dBFS 和配音最晚结束时间。配音可以借用最多 1 秒的后续停顿，翻译、合成检查和导出使用同一窗口。
 

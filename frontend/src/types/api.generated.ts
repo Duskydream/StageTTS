@@ -3046,7 +3046,7 @@ export interface components {
              * @default unknown
              * @enum {string}
              */
-            timing_source: "unknown" | "moss_joint_generated" | "forced_alignment" | "manual";
+            timing_source: "unknown" | "moss_joint_generated" | "forced_alignment" | "manual" | "diarizen_full";
             /**
              * Segment Timing Needs Review
              * @default true

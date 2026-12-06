@@ -72,7 +72,9 @@ class ClusterParameters(BaseModel):
 
 @router.post("/{project_id}/recluster/start", status_code=202)
 def recluster(project_id: str, parameters: ClusterParameters):
-    _, folder = dubbing_workflow._project(project_id)
+    script, folder = dubbing_workflow._project(project_id)
+    if script.uses_full_diarizen:
+        raise HTTPException(409, "完整 DiariZen 的参数会改变活动轨，请重新运行对白切分")
 
     def action(log):
         current = load_project_script(project_id)

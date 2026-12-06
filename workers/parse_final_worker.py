@@ -1,4 +1,4 @@
-"""独立感知解析 Worker（运行在 env_parse：Banquet + WhisperX 转写；DiariZen 独立运行）。
+"""独立感知解析 Worker（运行在 Final 解析环境：Banquet + 完整 DiariZen + Faster-Whisper）。
 
 由 backend/services/task_runner.py 通过 subprocess.run 启动，进程退出时由 OS 100% 释放显存。
 严禁在 env_backend 中直接导入本文件或依赖。
@@ -6,8 +6,8 @@
 四阶段流水线：
   Stage 0: FFmpeg 抽取标准 WAV 并探测媒体精确时长
   Stage 1: Banquet 分离对白、歌声、伴奏和音效
-  Stage 2: WhisperX 转写与词级对齐
-  Stage 3: SaT 提议补切，WhisperX 确认停顿，DiariZen 聚类标注人物
+  Stage 2: 完整 DiariZen 活动检测和说话人聚类
+  Stage 3: 防截尾裁切和 Faster-Whisper 整段转写
   Stage 4: LLM 导演口语化翻译、情绪/动作/原声叹词标注，校验并落盘 script.json
 """
 
@@ -618,6 +618,69 @@ def _stage_diarize(
     return normalized
 
 
+def _full_speaker_settings(device: str, parameters: ModelParameters) -> dict:
+    return {
+        **_speaker_settings(device),
+        "clustering_parameters": {
+            name: value for name, value in {
+                "ahc_threshold": parameters.diarizen_ahc_threshold,
+                "Fa": parameters.diarizen_fa,
+                "Fb": parameters.diarizen_fb,
+            }.items() if value is not None
+        },
+    }
+
+
+def _stage_full_dialogue(
+    audio_path: Path, device: str, parameters: ModelParameters, *,
+    source_lang: str | None = None, whisper_model: str | None = None, compute_type: str = "float16",
+):
+    """Use full DiariZen boundaries and labels, then transcribe the same clips."""
+    import soundfile as sf
+
+    from workers.diarizen_full_worker import sha
+    from workers.full_dialogue import clip_ranges, read_audio, transcribe_clips
+    from workers.speaker_pipeline import run_full_speaker_job
+
+    audio = read_audio(audio_path)
+    with tempfile.TemporaryDirectory(prefix="stagetts_full_audio_") as directory:
+        analysis_audio = Path(directory) / "dialogue.wav"
+        sf.write(analysis_audio, audio, 16000, subtype="FLOAT")
+        _log("Stage2", "完整 DiariZen WavLM＋Conformer 活动检测、WeSpeaker、PLDA、VBx")
+        result = run_full_speaker_job(analysis_audio, _full_speaker_settings(device, parameters))
+
+    rows = clip_ranges(result["diarization_spans"], len(audio) / 16000)
+    if not rows:
+        raise ValueError("完整 DiariZen 未检测到对白活动")
+    asr_model = whisper_model or os.getenv("WHISPER_MODEL_PATH") or "large-v3"
+    _log("Stage3", f"Faster-Whisper 转写 {len(rows)} 个 DiariZen 片段")
+    try:
+        language = transcribe_clips(
+            audio, rows, model_name=asr_model, device=device,
+            compute_type=compute_type if device == "cuda" else "int8", language=source_lang,
+        )
+    finally:
+        _release_cuda_memory()
+
+    result.update(parent_audio_path=str(audio_path), parent_audio_sha256=sha(audio_path),
+                  channel_policy="ffmpeg_mono_16khz")
+    report = audio_path.parent / "speaker_analysis.json"
+    report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    context = {
+        "raw_segments": [{"start": row["start"], "end": row["end"], "text": row["orig_text"], "words": []}
+                         for row in rows],
+        "diarization_spans": result["diarization_spans"],
+        "diarization_revision": result.get("model_revision"),
+        "device": device,
+        "speaker_analysis_path": str(report),
+        "speaker_scope": f"sha256:{result['source_audio_sha256']}:whole_recording",
+        "full_diarizen": True,
+        "asr_model": asr_model,
+        "parameters": result.get("parameters"),
+    }
+    return audio, rows, language, context
+
+
 def _project_media_url(path: Path, project_dir: Path, project_id: str) -> str:
     return f"/workspace/{project_id}/{path.relative_to(project_dir).as_posix()}"
 
@@ -717,21 +780,32 @@ def _build_and_save_script(
                 return importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError:
                 return None
+        full = evidence_context.get("full_diarizen", False)
+        asr_package = "faster-whisper" if full else "whisperx"
+        asr_details = {
+            "window_source": "diarizen_full", "timestamp_granularity": "segment",
+        } if full else {
+            "asr_max_speech_seconds": 8.0, "asr_min_silence_seconds": 0.25,
+            "timestamp_granularity": "word_or_unknown",
+        }
         provenance = [
-            EvidenceProvenance(stage="asr", model=getattr(args, "whisper_model", "large-v3"),
-                               model_version=package_version("whisperx"), source_id=source_id,
+            EvidenceProvenance(stage="asr",
+                               model=evidence_context.get("asr_model") or getattr(args, "whisper_model", None) or "large-v3",
+                               model_version=package_version(asr_package), source_id=source_id,
                                parameters={"audio_source": "dialogue", "language": detected_lang,
                                            "text_source": "audio_asr_only", "subtitle_input": False,
-                                           "asr_max_speech_seconds": 8.0, "asr_min_silence_seconds": 0.25,
-                                           "timestamp_granularity": "word_or_unknown"}),
+                                           **asr_details}),
             EvidenceProvenance(stage="diarization", model="BUT-FIT/diarizen-wavlm-large-s80-md-v2",
                                model_version=evidence_context.get("diarization_revision"), source_id=source_id,
                                parameters={"audio_source": "dialogue", "device": evidence_context.get("device"),
                                            "fallback_reason": evidence_context.get("fallback_reason"),
                                            "speaker_scope": evidence_context.get("speaker_scope"),
                                            "speaker_analysis_path": evidence_context.get("speaker_analysis_path"),
-                                           "timestamp_correction_policy": "fixed_dialogue_clip_ranges",
-                                           "activity_kind": "dialogue_unit_cluster"}),
+                                           "timestamp_correction_policy": ("derived_clip_padding_raw_activity_unchanged"
+                                                                           if full else "fixed_dialogue_clip_ranges"),
+                                           "activity_kind": "official_frame_activity" if full else "dialogue_unit_cluster",
+                                           "configuration": json.dumps(evidence_context["parameters"], sort_keys=True)
+                                           if full and evidence_context.get("parameters") else None}),
         ]
         evidence = build_source_evidence(
             evidence_context.get("raw_segments") or [], evidence_context.get("diarization_spans") or [],
@@ -806,7 +880,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", required=True, type=Path, help="项目输出目录 workspace/{project_id}")
     parser.add_argument("--target-lang", default="zh", help="目标配音语种（默认 zh）")
     parser.add_argument("--source-lang", choices=["zh", "en", "ja", "ko", "yue"], default=None,
-                        help="人工声明源音频语种；留空由 WhisperX 检测")
+                        help="人工声明源音频语种；留空由 ASR 检测")
+    parser.add_argument("--asr-model", "--whisper-model", dest="whisper_model",
+                        help="本地 Faster-Whisper 模型目录或已缓存模型名称")
+    parser.add_argument("--compute-type", default="float16", choices=("float16", "int8", "float32"))
     parser.add_argument(
         "--mode",
         default="video_dubbing",
@@ -819,7 +896,7 @@ def parse_args() -> argparse.Namespace:
         choices=["auto", "cuda", "cpu"],
         help="计算设备（默认 auto 自动探测 CUDA 并支持 OOM 降级）",
     )
-    parser.add_argument("--skip-diarization", action="store_true", help="跳过 DiariZen 说话人分离")
+    parser.add_argument("--skip-diarization", action="store_true", help="以旧 WhisperX 切分执行纯转写，角色标为待确认")
     parser.add_argument("--skip-llm", action="store_true", help="跳过 LLM 翻译与情绪标注")
     return parser.parse_args()
 
@@ -875,7 +952,9 @@ def run_pipeline(args: argparse.Namespace) -> Path:
     saved_parameters = json.loads(saved_script.read_text(encoding="utf-8")).get("model_parameters") if saved_script.is_file() else None
     parameters = ModelParameters.model_validate(saved_parameters or {})
     device = _resolve_device(args.device)
-    _log("Init", f"project={args.project_id}, device={device}, WhisperX + DiariZen")
+    skip_diarization = getattr(args, "skip_diarization", False)
+    route = "WhisperX (ASR only)" if skip_diarization else "full DiariZen + Faster-Whisper"
+    _log("Init", f"project={args.project_id}, device={device}, {route}")
 
     # Publish new audio separately so a failed reparse preserves the previous script's tracks.
     cinematic_dir = Path(tempfile.mkdtemp(prefix="cinematic-", dir=args.output_dir))
@@ -884,9 +963,9 @@ def run_pipeline(args: argparse.Namespace) -> Path:
         with tempfile.TemporaryDirectory(prefix="stagetts_work_") as work_tmp:
             extracted_wav = Path(work_tmp) / "extracted_audio.wav"
             duration = _extract_wav_and_probe(args.input, extracted_wav)
-            if not getattr(args, "skip_diarization", False):
-                from workers.speaker_pipeline import run_speaker_job
-                run_speaker_job(None, _speaker_settings(device), preflight=True)
+            if not skip_diarization:
+                from workers.speaker_pipeline import run_full_speaker_job
+                run_full_speaker_job(None, _full_speaker_settings(device, parameters), preflight=True)
             hop_options = ({"hop_seconds": parameters.banquet_hop_seconds} if parameters.banquet_hop_seconds is not None else {})
             _stage_banquet(extracted_wav, cinematic_dir, device, **hop_options)
             vocals_wav, bgm_wav, cinematic_stems = _finish_four_stems(cinematic_dir, args.project_id)
@@ -903,25 +982,22 @@ def run_pipeline(args: argparse.Namespace) -> Path:
                 separation_saved = True
                 _log("Stage1", "四轨已保存到项目，可单独试听或继续语音切分")
 
-        audio, aligned_result, detected_lang, prepared = split_and_scan(
-            vocals_wav, device, parameters, source_lang=getattr(args, "source_lang", None),
-            compute_type=getattr(args, "compute_type", "float16"),
-            whisper_model=getattr(args, "whisper_model", "large-v3"))
-        _log("Stage3", f"切分完成，共 {len(prepared)} 段，开始人物聚类")
-        evidence_context: Dict[str, Any] = {}
-        raw_segments = _stage_diarize(
-            audio=vocals_wav,
-            aligned_result=aligned_result,
-            device=device,
-            skip_diarization=args.skip_diarization,
-            evidence_context=evidence_context,
-            prepared_segments=prepared,
-            clustering_parameters={key: value for key, value in {
-                "ahc_threshold": parameters.diarizen_ahc_threshold,
-                "Fa": parameters.diarizen_fa,
-                "Fb": parameters.diarizen_fb,
-            }.items() if value is not None},
-        )
+        if skip_diarization:
+            audio, aligned_result, detected_lang, prepared = split_and_scan(
+                vocals_wav, device, parameters, source_lang=getattr(args, "source_lang", None),
+                compute_type=getattr(args, "compute_type", "float16"),
+                whisper_model=getattr(args, "whisper_model", None) or "large-v3",
+            )
+            evidence_context: Dict[str, Any] = {}
+            raw_segments = _stage_diarize(
+                vocals_wav, aligned_result, device, True, evidence_context, prepared_segments=prepared,
+            )
+        else:
+            audio, raw_segments, detected_lang, evidence_context = _stage_full_dialogue(
+                vocals_wav, device, parameters, source_lang=getattr(args, "source_lang", None),
+                compute_type=getattr(args, "compute_type", "float16"),
+                whisper_model=getattr(args, "whisper_model", None),
+            )
         review_count = sum(seg["alignment_needs_review"] or seg["speaker_needs_review"] for seg in raw_segments)
         if review_count:
             _log("Stage3", f"{review_count} 条片段的原文范围或说话人待人工校对")

@@ -487,6 +487,8 @@ def put_project_script(project_id: str, payload: ProjectScript) -> ProjectScript
         except FileNotFoundError:
             previous = None
         if previous is not None:
+            from backend.services.training_review import confirm_full_clip
+
             originals = {segment.id: segment for segment in previous.segments}
             for segment in payload.segments:
                 before = originals.get(segment.id)
@@ -544,6 +546,7 @@ def put_project_script(project_id: str, payload: ProjectScript) -> ProjectScript
                     segment.actual_duration = before.actual_duration
                     segment.applied_speed_factor = before.applied_speed_factor
                     segment.tts_source_rms_dbfs = before.tts_source_rms_dbfs
+                confirm_full_clip(segment)
         save_project_script(payload)
     return payload
 

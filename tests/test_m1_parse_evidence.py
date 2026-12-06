@@ -85,37 +85,39 @@ class ParseEvidenceTest(unittest.TestCase):
             self.assertEqual(script.segments[0].speaker, "UNKNOWN")
             self.assertEqual(script.segments[0].speaker_fallback_reason, "diarization_skipped")
 
-    def test_production_pipeline_passes_prepared_segments_and_snapshot_context(self):
+    def test_production_pipeline_passes_saved_parameters_to_full_diarizen(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.wav"
             source.touch()
             output = root / "output"
-            args = Namespace(project_id="mock-pipeline", input=source, output_dir=output,
-                             device="cpu", skip_diarization=False)
             output.mkdir()
-            (output / "script.json").write_text(json.dumps({"project_id": "mock-pipeline", "media": {"duration": 1},
-                                                               "model_parameters": {
+            script = ProjectScript(project_id="mock-pipeline", media={"duration": 1}, model_parameters={
                 "banquet_hop_seconds": 0.5, "asr_vad_threshold": 0.62,
                 "asr_recheck_vad_threshold": 0.84, "diarizen_fb": 0.41,
-            }}))
-            with patch("workers.speaker_pipeline.run_speaker_job", return_value={}), \
+            })
+            (output / "script.json").write_text(script.model_dump_json())
+            args = Namespace(project_id=script.project_id, input=source, output_dir=output,
+                             device="cpu", source_lang="ja", skip_diarization=False)
+            context = {"full_diarizen": True}
+            with patch("workers.speaker_pipeline.run_full_speaker_job") as preflight, \
                  patch.object(parse_worker, "_resolve_device", return_value="cpu"), \
                  patch.object(parse_worker, "_extract_wav_and_probe", return_value=1), \
                  patch.object(parse_worker, "_stage_banquet") as banquet, \
                  patch.object(parse_worker, "_finish_four_stems", side_effect=lambda folder, pid: (folder / "dialogue.wav", folder / "bgm.wav", None)), \
-                 patch.object(parse_worker, "_stage_whisperx_asr_align", return_value=(None, {"segments": []}, "ja")) as asr, \
-                 patch.object(parse_worker, "_stage_diarize", return_value=[]) as diarize, \
+                 patch.object(parse_worker, "_stage_full_dialogue", return_value=(None, [], "ja", context)) as full, \
+                 patch.object(parse_worker, "_stage_whisperx_asr_align") as legacy, \
                  patch.object(parse_worker, "_build_and_save_script", return_value=output / "script.json") as save, \
                  patch.object(parse_worker, "_cleanup_stale_cinematic_dirs"):
                 parse_worker.run_pipeline(args)
-            self.assertEqual(diarize.call_args.kwargs["prepared_segments"], [])
             self.assertEqual(banquet.call_args.kwargs["hop_seconds"], 0.5)
-            self.assertEqual(asr.call_args.kwargs["vad_threshold"], 0.62)
-            self.assertEqual(asr.call_args.kwargs["recheck_threshold"], 0.84)
-            self.assertEqual(diarize.call_args.kwargs["clustering_parameters"], {"Fb": 0.41})
+            self.assertEqual(full.call_args.args[2].diarizen_fb, 0.41)
+            self.assertEqual(full.call_args.kwargs["source_lang"], "ja")
+            self.assertEqual(preflight.call_args.args[1]["clustering_parameters"], {"Fb": 0.41})
+            self.assertTrue(preflight.call_args.kwargs["preflight"])
+            legacy.assert_not_called()
             self.assertEqual(save.call_args.kwargs["detected_lang"], "ja")
-            self.assertIs(diarize.call_args.kwargs["evidence_context"], save.call_args.kwargs["evidence_context"])
+            self.assertIs(context, save.call_args.kwargs["evidence_context"])
 
     def test_same_source_reparse_preserves_only_unambiguous_human_assignments(self):
         with tempfile.TemporaryDirectory() as directory:

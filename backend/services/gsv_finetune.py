@@ -24,6 +24,7 @@ from backend import config
 from backend.agent.tools import load_project_script, project_task_guard, save_project_script
 from backend.schemas import ProjectScript, Segment, VoicePresetCreateRequest
 from backend.services.cache_cleanup import cleanup_finetune_artifacts
+from backend.services.dialogue_cues import full_diarizen_clip_range
 from backend.services.speech_loudness import training_loudness_reason
 from backend.services.emotion_routing import _non_overlapping_ids, build_character_emotion_refs
 from backend.services.references import _trimmed_transcript, _verified_word_offsets
@@ -276,8 +277,14 @@ def _final_training_slices(script: ProjectScript, speaker: str) -> list[Training
             and cue is not None and not line.training_excluded and line.overlap_status == "clear"
             and training_loudness_reason(cue.rms_dbfs) is None
         ):
+            if line.timing_source == "diarizen_full":
+                if line.segment_timing_needs_review or line.speaker_needs_review:
+                    continue
+                start, end = full_diarizen_clip_range(line)
+            else:
+                start, end = cue.speech_start, cue.speech_end
             slices.append(TrainingSlice(
-                f"seg_{line.id:04d}", cue.speech_start, cue.speech_end, text, line.speaker_needs_review,
+                f"seg_{line.id:04d}", start, end, text, line.speaker_needs_review,
             ))
     return slices
 

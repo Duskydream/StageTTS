@@ -41,13 +41,9 @@ def split(project_id, script, source, output, device, parameters):
     if not script.media.vocals_wav or not script.media.cinematic_stems:
         raise ValueError("请先完成四轨分离")
     voice = config.resolve_media_path(script.media.vocals_wav)
-    audio, aligned, language, units = parser.split_and_scan(
+    audio, rows, language, context = parser._stage_full_dialogue(
         voice, device, parameters, source_lang=script.source_lang,
     )
-    if not units:
-        raise ValueError("对白轨没有识别到台词")
-    context = {}
-    rows = parser._stage_diarize(voice, aligned, device, True, context, prepared_segments=units)
     arguments = Namespace(
         project_id=project_id, input=source, output_dir=output, source_lang=script.source_lang,
         target_lang=script.segments[0].target_lang if script.segments else "zh",
@@ -67,7 +63,7 @@ def main():
     source = Path(source_path)
     script = load_project_script(project_id)
     if script.parse_backend != "whisperx_diarizen":
-        raise ValueError("独立音频阶段仅适用于 WhisperX + SaT + DiariZen 路线")
+        raise ValueError("独立音频阶段仅适用于 Final 解析路线")
     params = script.model_parameters or ModelParameters()
     device = parser._resolve_device("auto")
     try:

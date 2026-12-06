@@ -40,14 +40,14 @@ workspace/{project_id}/script.json（Pydantic v2 ↔ TypeScript 1:1 契约）
 
 ### 两种独立的解析方式
 
-- **MOSS** 使用上文的联合识别与切分后处理。旧项目沿用已保存的解析方式。未配置独立 WhisperX 环境时，新项目继续使用 MOSS。
-- **WhisperX + SaT + DiariZen** 使用 WhisperX 词级对齐和 VAD、SaT 句界复查、独立 Community-1 叠话检测和 DiariZen 聚类。配置独立的 `ENV_FINAL_PARSE_PYTHON` 后，新视频项目默认使用这条路线。也可以在 `POST /api/projects/{project_id}/parse` 中通过 `parse_backend` 显式选择 `whisperx_diarizen` 或 `moss`。配置见 [DiariZen 设置](docs/diarizen_setup.md)。
+- **MOSS** 使用上文的联合识别与切分后处理。旧项目沿用已保存的解析方式。未配置独立 Final 环境时，新项目继续使用 MOSS。
+- **完整 DiariZen + Faster-Whisper** 在对白轨上检测活动和叠话、做全片说话人分组，再按活动片段转写。配置独立的 `ENV_FINAL_PARSE_PYTHON` 后，新视频项目默认使用这条路线。也可以在 `POST /api/projects/{project_id}/parse` 中通过 `parse_backend` 显式选择 `whisperx_diarizen` 或 `moss`。配置见 [DiariZen 设置](docs/diarizen_setup.md)。
 
 两种方式共用 Banquet 四轨分离和配音入口。Banquet 在约 5 分钟处寻找静音或低能量点，分块分离并拼回完整时间轴。
 
 ### 核心工程边界
 - **8GB 显存串行接力**：`task_runner.py` 调度全局 GPU 互斥锁，解析前自动释放已驻留的 TTS 服务，合成/微调阶段按需拉起对应推理进程。
-- **MOSS 主解析契约**：`MOSS-Transcribe-Diarize` 固定至已审核 revision `10304d926740cf5a5cee05a268086e3265197910`，运行于独立 `env_parse` 子进程，输出句段时间与窗口内匿名说话人；提供句段级时间。选择独立的 WhisperX 路线后，可产生词级对齐。
+- **MOSS 主解析契约**：`MOSS-Transcribe-Diarize` 固定至已审核 revision `10304d926740cf5a5cee05a268086e3265197910`，运行于独立 `env_parse` 子进程，输出句段时间与窗口内匿名说话人；提供句段级时间。Final 路线同样保存句段级时间及其来源。
 - **数据诚实性**：解析失败或跳过的说话人保留 `UNKNOWN` 及来源证据，待人工或精修面板确认；旧版无 `evidence` 的 `script.json` 保持向后兼容，不倒造源声证据。
 
 ---

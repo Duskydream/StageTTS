@@ -46,7 +46,7 @@ def _project(project_id):
         raise HTTPException(404)
     result = load_project_script(project_id)
     if result.parse_backend != "whisperx_diarizen":
-        raise HTTPException(409, "请选择 WhisperX + SaT + DiariZen 解析路线")
+        raise HTTPException(409, "请选择 Final DiariZen 解析路线")
     return result, config.WORKSPACE_DIR / project_id
 
 
@@ -129,10 +129,12 @@ def run_stage(project_id: str, stage: str):
         if stage == "cluster":
             if not current.media.vocals_wav:
                 raise ValueError("项目缺少对白轨")
-            audio = config.resolve_media_path(current.media.vocals_wav)
-            recluster_existing_dialogue(current, audio)
+            if not current.uses_full_diarizen:
+                audio = config.resolve_media_path(current.media.vocals_wav)
+                recluster_existing_dialogue(current, audio)
             with log.open("a", encoding="utf-8") as output:
-                print(f"聚类完成，共 {len(current.segments)} 条台词", file=output)
+                action_label = "归档全片角色" if current.uses_full_diarizen else "聚类完成"
+                print(f"{action_label}，共 {len(current.segments)} 条台词", file=output)
             publish_manifest(current)
             save_project_script(current)
             return

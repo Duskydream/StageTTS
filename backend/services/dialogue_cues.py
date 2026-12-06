@@ -154,6 +154,13 @@ def attach_speech_cues(segments: list[Segment], raw_segments: list[dict], audio,
         row.speech_cue = SpeechCue(speech_start=start, speech_end=end, latest_end=latest, rms_dbfs=rms)
 
 
+def full_diarizen_clip_range(segment: Segment) -> tuple[float, float]:
+    """Return the reviewed source crop, including its bounded acoustic tail."""
+    start = segment.source_audio_start if segment.source_audio_start is not None else segment.start
+    end = segment.source_audio_end if segment.source_audio_end is not None else segment.end
+    return start, end
+
+
 def exclude_quiet_training_clips(segments: list[Segment]) -> None:
     for row in segments:
         reason = training_loudness_reason(row.speech_cue.rms_dbfs if row.speech_cue else None)

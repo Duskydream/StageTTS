@@ -619,7 +619,7 @@ class Segment(BaseModel):
     boundary_provenance: List[BoundaryEvidence] = Field(default_factory=list)
     boundary_review_reasons: List[str] = Field(default_factory=list)
     alignment_granularity: Literal["unknown", "segment", "word"] = "unknown"
-    timing_source: Literal["unknown", "moss_joint_generated", "forced_alignment", "manual"] = "unknown"
+    timing_source: Literal["unknown", "moss_joint_generated", "forced_alignment", "manual", "diarizen_full"] = "unknown"
     segment_timing_needs_review: bool = True
     alignment_needs_review: bool = True
     speaker_needs_review: bool = True
@@ -704,7 +704,7 @@ class ModelParameters(BaseModel):
     asr_recheck_vad_threshold: float | None = Field(default=None, gt=0, lt=1)
     diarizen_ahc_threshold: float | None = Field(default=None, gt=0, le=1)
     diarizen_fa: float | None = Field(default=None, gt=0, le=1)
-    diarizen_fb: float | None = Field(default=None, gt=0, le=1)
+    diarizen_fb: float | None = Field(default=None, gt=0, le=15)
     tts_temperature: float | None = Field(default=None, gt=0, le=2)
     tts_top_k: int | None = Field(default=None, ge=1, le=100, strict=True)
     tts_top_p: float | None = Field(default=None, gt=0, le=1)
@@ -712,7 +712,7 @@ class ModelParameters(BaseModel):
 
     @model_validator(mode="after")
     def validate_vad_order(self) -> "ModelParameters":
-        if (self.asr_recheck_vad_threshold or 0.8) < (self.asr_vad_threshold or 0.65):
+        if (self.asr_recheck_vad_threshold or 0.85) < (self.asr_vad_threshold or 0.65):
             raise ValueError("复查 VAD 阈值须大于或等于初切 VAD 阈值")
         return self
 
@@ -743,6 +743,13 @@ class ProjectScript(BaseModel):
         default=None,
         description="2.5D 可自定义虚拟舞台场景与编排配置",
     )
+
+    @property
+    def uses_full_diarizen(self) -> bool:
+        return self.evidence is not None and any(
+            item.stage == "diarization" and item.parameters.get("activity_kind") == "official_frame_activity"
+            for item in self.evidence.provenance
+        )
 
     @model_validator(mode="after")
     def _validate_unique_segment_ids(self) -> "ProjectScript":

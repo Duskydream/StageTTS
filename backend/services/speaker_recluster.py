@@ -13,7 +13,9 @@ from workers.speaker_pipeline import run_speaker_job
 
 def recluster_existing_dialogue(script: ProjectScript, audio: Path) -> int:
     if script.parse_backend != "whisperx_diarizen":
-        raise ValueError("请先用 WhisperX + SaT + DiariZen 解析项目")
+        raise ValueError("请先用 Final 解析路线解析项目")
+    if script.uses_full_diarizen:
+        raise ValueError("完整 DiariZen 的参数会改变活动轨，请重新运行对白切分")
     if not script.segments:
         raise ValueError("项目没有可重新聚类的台词")
     if not audio.is_file():

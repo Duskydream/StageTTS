@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -70,14 +71,23 @@ def assign_transcript(segments: list[dict], spans: list[dict]) -> list[dict]:
     return result
 
 
-def run_speaker_job(audio_path: Path | None, settings: dict, *, preflight: bool = False) -> dict:
+def run_full_speaker_job(audio_path: Path | None, settings: dict, *, preflight: bool = False) -> dict:
+    profile = os.environ.get("STAGETTS_DIARIZEN_PROFILE")
+    if profile and "selection_profile" not in settings:
+        settings = {**settings, "selection_profile": str(Path(profile).expanduser().resolve())}
+    return run_speaker_job(audio_path, settings, preflight=preflight, _worker="diarizen_full_worker.py")
+
+
+def run_speaker_job(
+    audio_path: Path | None, settings: dict, *, preflight: bool = False, _worker: str = "diarizen_worker.py",
+) -> dict:
     """Keep the forked DiariZen dependencies out of WhisperX/backend environments."""
     interpreter = settings.get("python")
     if not interpreter:
         raise ValueError("ENV_DIARIZATION_PYTHON / diarization_python is required")
     request = {**settings, "protocol_version": "1.0", "preflight": preflight,
                "audio_path": str(audio_path.resolve()) if audio_path else None}
-    worker = Path(__file__).with_name("diarizen_worker.py").resolve()
+    worker = Path(__file__).with_name(_worker).resolve()
     with tempfile.TemporaryDirectory(prefix="stagetts_diarizen_") as temporary:
         path = Path(temporary)
         input_file, output_file = path / "request.json", path / "result.json"
