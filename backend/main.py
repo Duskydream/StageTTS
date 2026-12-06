@@ -925,6 +925,10 @@ def parse_project_media(project_id: str, req: ParseRequest) -> ProjectScript:
             device=req.device,
             skip_llm=req.skip_llm,
             whisper_model=req.whisper_model,
+            diarizen_ahc_threshold=req.diarizen_ahc_threshold,
+            diarizen_fa=req.diarizen_fa,
+            diarizen_fb=req.diarizen_fb,
+            reuse_stems=req.reuse_stems,
         )
         return load_project_script(safe_id)
 

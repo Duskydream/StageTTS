@@ -702,6 +702,7 @@ def _build_and_save_script(
     cinematic_stems: Optional[CinematicStems] = None,
     evidence_context: Optional[Dict[str, Any]] = None,
     audio_samples: Any = None,
+    model_parameters_override: Optional[ModelParameters] = None,
 ) -> Path:
     """组装并通过 Pydantic v2 强校验后落盘 workspace/{project_id}/script.json。"""
     project_id = args.project_id
@@ -722,15 +723,50 @@ def _build_and_save_script(
             source_video_url = f"/workspace/{project_id}/{copied_input.name}"
 
     discovered_speakers = list(dict.fromkeys(seg["speaker"] for seg in raw_segments))
-    characters = dict(existing.characters) if existing else {}
+    discovered_set = set(discovered_speakers)
+
+    def _is_default_character(cfg: CharacterConfig) -> bool:
+        if (
+            cfg.gpt_weights
+            or cfg.sovits_weights
+            or cfg.gpt_v5_weights
+            or cfg.sovits_v5_weights
+            or cfg.emotion_refs
+            or (cfg.speaking_style or "").strip()
+        ):
+            return False
+        name = (cfg.display_name or "").strip()
+        return (
+            name in SPEAKER_LABELS
+            or name == "待确认说话人"
+            or (name.startswith("角色 ") and name[3:].isdigit())
+        )
+
+    characters = (
+        {
+            spk: cfg
+            for spk, cfg in existing.characters.items()
+            if spk in discovered_set or not _is_default_character(cfg)
+        }
+        if existing
+        else {}
+    )
+    used_labels = {cfg.display_name for cfg in characters.values()}
     for idx, spk in enumerate(discovered_speakers):
         if spk in characters:
             if spk == "UNKNOWN":
                 characters[spk] = characters[spk].model_copy(update={"display_name": "待确认说话人"})
             continue
-        label = "待确认说话人" if spk == "UNKNOWN" else (
-            SPEAKER_LABELS[idx] if idx < len(SPEAKER_LABELS) else f"角色 {idx + 1}"
-        )
+        if spk == "UNKNOWN":
+            label = "待确认说话人"
+        else:
+            label = next((cand for cand in SPEAKER_LABELS if cand not in used_labels), None)
+            if label is None:
+                n = len(SPEAKER_LABELS) + 1
+                while f"角色 {n}" in used_labels:
+                    n += 1
+                label = f"角色 {n}"
+        used_labels.add(label)
         color = SPEAKER_PALETTE[idx % len(SPEAKER_PALETTE)]
         avatar_slot = "host_a" if idx % 2 == 0 else "host_b"
         characters[spk] = CharacterConfig(
@@ -844,7 +880,7 @@ def _build_and_save_script(
         glossary=existing.glossary if existing else {},
         parse_backend="whisperx_diarizen",
         show_bible=existing.show_bible if existing else None,
-        model_parameters=existing.model_parameters if existing else None,
+        model_parameters=model_parameters_override if model_parameters_override is not None else (existing.model_parameters if existing else None),
         media=MediaInfo(
             source_video=source_video_url,
             vocals_wav=_project_media_url(vocals_wav, args.output_dir, project_id),
@@ -898,6 +934,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--skip-diarization", action="store_true", help="以旧 WhisperX 切分执行纯转写，角色标为待确认")
     parser.add_argument("--skip-llm", action="store_true", help="跳过 LLM 翻译与情绪标注")
+    parser.add_argument("--diarizen-ahc-threshold", type=float, default=None, help="覆盖 DiariZen AHC 聚类距离阈值 (0~1)")
+    parser.add_argument("--diarizen-fa", type=float, default=None, help="覆盖 DiariZen VBx Fa 参数 (0~1)")
+    parser.add_argument("--diarizen-fb", type=float, default=None, help="覆盖 DiariZen VBx Fb 参数 (0~15)")
+    parser.add_argument("--reuse-stems", action="store_true", help="复用项目已有对白与伴奏分轨，跳过 Banquet 重复分离")
     return parser.parse_args()
 
 
@@ -942,6 +982,39 @@ def split_and_scan(vocals_wav: Path, device: str, parameters: ModelParameters, *
     return audio, aligned_result, detected_lang, prepared
 
 
+def _try_reuse_existing_stems(
+    saved_script: Path,
+    args: argparse.Namespace,
+) -> Optional[Tuple[Path, Optional[Path], Optional[CinematicStems], float, Path]]:
+    """Reuse already separated dialogue/bgm stems inside output_dir when valid."""
+    if not saved_script.is_file():
+        return None
+    try:
+        current = ProjectScript.model_validate_json(saved_script.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not current.media.vocals_wav:
+        return None
+    try:
+        vocals_wav = config.resolve_media_path(current.media.vocals_wav).resolve()
+    except Exception:
+        return None
+    if not vocals_wav.is_file() or vocals_wav.stat().st_size <= 44 or not vocals_wav.is_relative_to(args.output_dir):
+        return None
+
+    bgm_wav: Optional[Path] = None
+    if current.media.bgm_wav:
+        try:
+            candidate_bgm = config.resolve_media_path(current.media.bgm_wav).resolve()
+            if candidate_bgm.is_file() and candidate_bgm.stat().st_size > 44 and candidate_bgm.is_relative_to(args.output_dir):
+                bgm_wav = candidate_bgm
+        except Exception:
+            bgm_wav = None
+
+    duration = current.media.duration if (current.media.duration or 0) > 0 else (_probe_duration(args.input) or _probe_duration(vocals_wav))
+    return vocals_wav, bgm_wav, current.media.cinematic_stems, duration, vocals_wav.parent
+
+
 def run_pipeline(args: argparse.Namespace) -> Path:
     if not args.input.is_file():
         raise FileNotFoundError(f"输入媒体文件不存在: {args.input}")
@@ -950,37 +1023,60 @@ def run_pipeline(args: argparse.Namespace) -> Path:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     saved_script = args.output_dir / "script.json"
     saved_parameters = json.loads(saved_script.read_text(encoding="utf-8")).get("model_parameters") if saved_script.is_file() else None
-    parameters = ModelParameters.model_validate(saved_parameters or {})
+    merged_parameters = dict(saved_parameters or {})
+    has_cluster_override = False
+    for arg_name, field_name in (
+        ("diarizen_ahc_threshold", "diarizen_ahc_threshold"),
+        ("diarizen_fa", "diarizen_fa"),
+        ("diarizen_fb", "diarizen_fb"),
+    ):
+        val = getattr(args, arg_name, None)
+        if val is not None:
+            merged_parameters[field_name] = val
+            has_cluster_override = True
+    parameters = ModelParameters.model_validate(merged_parameters)
     device = _resolve_device(args.device)
     skip_diarization = getattr(args, "skip_diarization", False)
     route = "WhisperX (ASR only)" if skip_diarization else "full DiariZen + Faster-Whisper"
     _log("Init", f"project={args.project_id}, device={device}, {route}")
 
-    # Publish new audio separately so a failed reparse preserves the previous script's tracks.
-    cinematic_dir = Path(tempfile.mkdtemp(prefix="cinematic-", dir=args.output_dir))
-    separation_saved = False
+    reused = _try_reuse_existing_stems(saved_script, args) if getattr(args, "reuse_stems", False) else None
+    if reused is not None:
+        vocals_wav, bgm_wav, cinematic_stems, duration, cinematic_dir = reused
+        separation_saved = True
+        if not skip_diarization:
+            from workers.speaker_pipeline import run_full_speaker_job
+            run_full_speaker_job(None, _full_speaker_settings(device, parameters), preflight=True)
+        _log("Stage1", f"复用已有四轨（跳过 Banquet 分离）：{vocals_wav.name}")
+    else:
+        if getattr(args, "reuse_stems", False):
+            _log("Stage1", "未找到可复用的完整四轨，回退执行 Banquet 音轨分离")
+        # Publish new audio separately so a failed reparse preserves the previous script's tracks.
+        cinematic_dir = Path(tempfile.mkdtemp(prefix="cinematic-", dir=args.output_dir))
+        separation_saved = False
     try:
-        with tempfile.TemporaryDirectory(prefix="stagetts_work_") as work_tmp:
-            extracted_wav = Path(work_tmp) / "extracted_audio.wav"
-            duration = _extract_wav_and_probe(args.input, extracted_wav)
-            if not skip_diarization:
-                from workers.speaker_pipeline import run_full_speaker_job
-                run_full_speaker_job(None, _full_speaker_settings(device, parameters), preflight=True)
-            hop_options = ({"hop_seconds": parameters.banquet_hop_seconds} if parameters.banquet_hop_seconds is not None else {})
-            _stage_banquet(extracted_wav, cinematic_dir, device, **hop_options)
-            vocals_wav, bgm_wav, cinematic_stems = _finish_four_stems(cinematic_dir, args.project_id)
+        if reused is None:
+            with tempfile.TemporaryDirectory(prefix="stagetts_work_") as work_tmp:
+                extracted_wav = Path(work_tmp) / "extracted_audio.wav"
+                duration = _extract_wav_and_probe(args.input, extracted_wav)
+                if not skip_diarization:
+                    from workers.speaker_pipeline import run_full_speaker_job
+                    run_full_speaker_job(None, _full_speaker_settings(device, parameters), preflight=True)
+                hop_options = ({"hop_seconds": parameters.banquet_hop_seconds} if parameters.banquet_hop_seconds is not None else {})
+                _stage_banquet(extracted_wav, cinematic_dir, device, **hop_options)
+                vocals_wav, bgm_wav, cinematic_stems = _finish_four_stems(cinematic_dir, args.project_id)
 
-        if saved_script.is_file():
-            current = ProjectScript.model_validate_json(saved_script.read_text(encoding="utf-8"))
-            # Commit a first separation without replacing media used by an existing edit.
-            if not (current.media.cinematic_stems or current.segments or current.media.output_video):
-                current.media.duration = duration
-                current.media.vocals_wav = _project_media_url(vocals_wav, args.output_dir, args.project_id)
-                current.media.bgm_wav = _project_media_url(bgm_wav, args.output_dir, args.project_id)
-                current.media.cinematic_stems = cinematic_stems
-                _write_project_script(saved_script, current)
-                separation_saved = True
-                _log("Stage1", "四轨已保存到项目，可单独试听或继续语音切分")
+            if saved_script.is_file():
+                current = ProjectScript.model_validate_json(saved_script.read_text(encoding="utf-8"))
+                # Commit a first separation without replacing media used by an existing edit.
+                if not (current.media.cinematic_stems or current.segments or current.media.output_video):
+                    current.media.duration = duration
+                    current.media.vocals_wav = _project_media_url(vocals_wav, args.output_dir, args.project_id)
+                    current.media.bgm_wav = _project_media_url(bgm_wav, args.output_dir, args.project_id)
+                    current.media.cinematic_stems = cinematic_stems
+                    _write_project_script(saved_script, current)
+                    separation_saved = True
+                    _log("Stage1", "四轨已保存到项目，可单独试听或继续语音切分")
 
         if skip_diarization:
             audio, aligned_result, detected_lang, prepared = split_and_scan(
@@ -1011,6 +1107,7 @@ def run_pipeline(args: argparse.Namespace) -> Path:
             cinematic_stems=cinematic_stems,
             evidence_context=evidence_context,
             audio_samples=audio,
+            model_parameters_override=parameters if has_cluster_override else None,
         )
     except BaseException:
         if not separation_saved:

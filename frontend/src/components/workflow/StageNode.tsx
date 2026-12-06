@@ -15,6 +15,7 @@ import { useProjectStore } from "../../store/useProjectStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import type { StemVolumes, SubtitleBurnMode } from "../../types/script";
 import type {
+  DiarizenClusterPreset,
   NodeRunStatus,
   ParseBackendOption,
   ParseComputeType,
@@ -63,9 +64,6 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const [switchingTts, setSwitchingTts] = useState(false);
   const [matchingLoudness, setMatchingLoudness] = useState(false);
   const [nodeNote, setNodeNote] = useState<string | null>(null);
-  const [ahcThreshold, setAhcThreshold] = useState("0.60");
-  const [diarizenFa, setDiarizenFa] = useState("0.07");
-  const [diarizenFb, setDiarizenFb] = useState("0.80");
 
   const isTtsNode = nodeId === "agent_tts";
   const { data: ttsSettings } = useQuery({
@@ -164,17 +162,38 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   if (nodeId === "whisperx") {
     const backend = pipelineConfig.parseBackend;
     const scriptBackend = script?.parse_backend;
+    const presetValues: Record<
+      Exclude<DiarizenClusterPreset, "custom">,
+      { ahc: number; fa: number; fb: number }
+    > = {
+      default: { ahc: 0.6, fa: 0.07, fb: 0.8 },
+      anime_multi: { ahc: 0.48, fa: 0.1, fb: 0.55 },
+      fine: { ahc: 0.45, fa: 0.12, fb: 0.45 },
+    };
     const canRecluster = Boolean(
       script?.media.vocals_wav &&
         script.parse_backend === "whisperx_diarizen" &&
         !disabled &&
         !reclustering,
     );
+    const handlePresetChange = (nextPreset: DiarizenClusterPreset) => {
+      if (nextPreset === "custom") {
+        updatePipelineConfig({ diarizenPreset: "custom" });
+        return;
+      }
+      const p = presetValues[nextPreset];
+      updatePipelineConfig({
+        diarizenPreset: nextPreset,
+        diarizenAhc: p.ahc,
+        diarizenFa: p.fa,
+        diarizenFb: p.fb,
+      });
+    };
     const handleRecluster = async () => {
       if (!script) return;
-      const ahc = Number(ahcThreshold);
-      const fa = Number(diarizenFa);
-      const fb = Number(diarizenFb);
+      const ahc = pipelineConfig.diarizenAhc;
+      const fa = pipelineConfig.diarizenFa;
+      const fb = pipelineConfig.diarizenFb;
       if (!(ahc > 0 && ahc <= 1) || !(fa > 0 && fa <= 1) || !(fb > 0 && fb <= 15)) {
         setNodeNote("聚类参数超出范围（AHC/Fa 0~1，Fb 0~15）");
         return;
@@ -214,25 +233,42 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           </select>
         </div>
         {backend !== "moss" ? (
-          <div className="flex items-center gap-1.5">
-            <span className="w-7 shrink-0 text-[10px] text-muted">精度</span>
-            <select
-              aria-label="识别计算精度"
-              value={pipelineConfig.parseComputeType}
-              disabled={isPipelineRunning}
-              onChange={(e) =>
-                updatePipelineConfig({
-                  parseComputeType: e.target.value as ParseComputeType,
-                })
-              }
-              className={selectCls}
-            >
-              <option value="float16">FP16（CUDA 推荐）</option>
-              <option value="int8_float16">INT8+FP16（省显存）</option>
-              <option value="int8">INT8（低显存/CPU）</option>
-              <option value="float32">FP32（全精度）</option>
-            </select>
-          </div>
+          <>
+            <div className="flex items-center gap-1.5">
+              <span className="w-7 shrink-0 text-[10px] text-muted">精度</span>
+              <select
+                aria-label="识别计算精度"
+                value={pipelineConfig.parseComputeType}
+                disabled={isPipelineRunning}
+                onChange={(e) =>
+                  updatePipelineConfig({
+                    parseComputeType: e.target.value as ParseComputeType,
+                  })
+                }
+                className={selectCls}
+              >
+                <option value="float16">FP16（CUDA 推荐）</option>
+                <option value="int8_float16">INT8+FP16（省显存）</option>
+                <option value="int8">INT8（低显存/CPU）</option>
+                <option value="float32">FP32（全精度）</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-7 shrink-0 text-[10px] text-muted">聚类</span>
+              <select
+                aria-label="说话人聚类预设"
+                value={pipelineConfig.diarizenPreset}
+                disabled={isPipelineRunning}
+                onChange={(e) => handlePresetChange(e.target.value as DiarizenClusterPreset)}
+                className={selectCls}
+              >
+                <option value="default">标准（真人/访谈 0.60）</option>
+                <option value="anime_multi">动漫/多女声（0.48）</option>
+                <option value="fine">细粒度拆人（0.45）</option>
+                <option value="custom">自定义（见高级）</option>
+              </select>
+            </div>
+          </>
         ) : (
           <div className="flex items-center justify-between text-[10px]">
             <span className="text-muted">精度</span>
@@ -257,11 +293,27 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             <option value="cpu">强制 CPU</option>
           </select>
         </div>
+        {backend !== "moss" && (
+          <label
+            className="flex cursor-pointer items-center gap-1.5 pt-0.5 text-[10px] text-secondary"
+            title="项目已有 Banquet 四轨时直接复用对白/伴奏音轨，跳过约 5 分钟重复分离，快速重聚类与转写"
+          >
+            <input
+              type="checkbox"
+              aria-label="复用已有四轨跳过Banquet"
+              disabled={isPipelineRunning}
+              checked={pipelineConfig.reuseStems}
+              onChange={(e) => updatePipelineConfig({ reuseStems: e.target.checked })}
+              className="h-3 w-3"
+            />
+            <span>复用已有四轨（跳过 Banquet）</span>
+          </label>
+        )}
         <div className="flex flex-wrap items-center gap-1">
           {backend === "whisperx_diarizen" ? (
             <>
               <span className={chip}>DiariZen</span>
-              <span className={chip}>Whisper</span>
+              <span className={chip}>AHC {pipelineConfig.diarizenAhc.toFixed(2)}</span>
               <span className={chip}>{pipelineConfig.parseComputeType}</span>
             </>
           ) : backend === "moss" ? (
@@ -272,7 +324,7 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
           ) : (
             <>
               <span className={chip}>AUTO</span>
-              <span className={chip}>{pipelineConfig.parseComputeType}</span>
+              <span className={chip}>AHC {pipelineConfig.diarizenAhc.toFixed(2)}</span>
             </>
           )}
           {scriptBackend && (
@@ -306,8 +358,14 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                   step="0.05"
                   min="0.05"
                   max="1"
-                  value={ahcThreshold}
-                  onChange={(e) => setAhcThreshold(e.target.value)}
+                  disabled={isPipelineRunning}
+                  value={pipelineConfig.diarizenAhc}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      updatePipelineConfig({ diarizenPreset: "custom", diarizenAhc: val });
+                    }
+                  }}
                   className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
                 />
               </label>
@@ -318,8 +376,14 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                   step="0.01"
                   min="0.01"
                   max="1"
-                  value={diarizenFa}
-                  onChange={(e) => setDiarizenFa(e.target.value)}
+                  disabled={isPipelineRunning}
+                  value={pipelineConfig.diarizenFa}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      updatePipelineConfig({ diarizenPreset: "custom", diarizenFa: val });
+                    }
+                  }}
                   className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
                 />
               </label>
@@ -330,8 +394,14 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
                   step="0.1"
                   min="0.1"
                   max="15"
-                  value={diarizenFb}
-                  onChange={(e) => setDiarizenFb(e.target.value)}
+                  disabled={isPipelineRunning}
+                  value={pipelineConfig.diarizenFb}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      updatePipelineConfig({ diarizenPreset: "custom", diarizenFb: val });
+                    }
+                  }}
                   className="h-5 w-full rounded-[2px] border border-white/[0.08] bg-[#1C1C1C] px-1 font-mono text-[10px] text-primary outline-none"
                 />
               </label>
@@ -340,10 +410,10 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
               type="button"
               disabled={!canRecluster}
               onClick={() => void handleRecluster()}
-              title="对已切分好的非完整 DiariZen 剧本按上方阈值重新聚类说话人"
+              title="对已切分好的非完整 DiariZen 剧本按上方阈值重新聚类说话人；完整 DiariZen 请勾选「复用已有四轨」后重跑解析"
               className="h-6 w-full rounded-[3px] border border-white/[0.08] bg-[#242424] px-2 text-[10px] text-primary transition-colors hover:bg-[#303030] disabled:opacity-45"
             >
-              {reclustering ? "聚类中..." : "按参数重聚类"}
+              {reclustering ? "聚类中..." : "按参数重聚类（旧版切分）"}
             </button>
             {nodeNote && <p className="text-[10px] leading-snug text-secondary">{nodeNote}</p>}
           </div>

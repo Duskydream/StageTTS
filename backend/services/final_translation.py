@@ -166,13 +166,246 @@ def _self_check_flags(entry: dict, *, require: bool = False) -> tuple[bool, str]
 
 
 def _term_in_text(text: str, term: str) -> bool:
-    """Latin terms need word boundaries; CJK terms are checked as substrings."""
+    """Apply alphanumeric boundaries only on alphanumeric edges; CJK edges match directly."""
     if not term:
         return False
-    if re.search(r"[A-Za-z0-9]", term):
-        pattern = rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])"
-        return re.search(pattern, text, re.IGNORECASE) is not None
+    pat = _term_pattern(term)
+    if pat is not None:
+        return pat.search(text) is not None
     return term in text
+
+
+_CJK_DIGITS = ("零", "一", "二", "三", "四", "五", "六", "七", "八", "九")
+_EN_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen",
+)
+_EN_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+
+
+def _digits_to_cjk_variants(digits: str) -> set[str]:
+    """Generate digit-by-digit CJK readings (handles years/codes and 0->零/〇)."""
+    variants = [""]
+    for ch in digits:
+        d = int(ch)
+        choices = ("零", "〇") if d == 0 else (_CJK_DIGITS[d],)
+        variants = [prefix + c for prefix in variants for c in choices]
+        if len(variants) > 32:
+            break
+    return set(variants)
+
+
+def _section_to_cjk(section: int) -> set[str]:
+    """Convert 1..9999 into natural Mandarin readings (including 一十/十 and 二/两)."""
+    if section == 0:
+        return {"零"}
+    results = [""]
+    units = ("千", "百", "十", "")
+    vals = (section // 1000, (section // 100) % 10, (section // 10) % 10, section % 10)
+    need_zero = False
+    for idx, digit in enumerate(vals):
+        if digit == 0:
+            if any(vals[:idx]):
+                need_zero = True
+            continue
+        unit = units[idx]
+        if idx == 2 and digit == 1 and section < 20:
+            digit_choices = ("", "一")
+        elif digit == 2 and unit in {"千", "百"}:
+            digit_choices = ("二", "两", "兩")
+        elif section == 2:
+            digit_choices = ("二", "两", "兩")
+        else:
+            digit_choices = (_CJK_DIGITS[digit],)
+        prefix_zero = "零" if need_zero else ""
+        results = [r + prefix_zero + dc + unit for r in results for dc in digit_choices]
+        need_zero = False
+    return {r for r in results if r}
+
+
+def _int_to_cjk_variants(n: int) -> set[str]:
+    if n == 0:
+        return {"零", "〇"}
+    if n >= 10**12:
+        return set()
+    groups = ((10**8, ("亿", "億")), (10**4, ("万", "萬")), (1, ("",)))
+    variants: set[str] = {""}
+    rem = n
+    has_higher = False
+    for divisor, unit_choices in groups:
+        part, rem = divmod(rem, divisor)
+        if part == 0:
+            continue
+        sec_forms = _section_to_cjk(part)
+        if part == 2 and unit_choices[0]:
+            sec_forms |= {"二", "两", "兩"}
+        zero_bridge = ("零", "") if has_higher and part < 1000 else ("",)
+        variants = {
+            prev + zb + sec + u
+            for prev in variants
+            for zb in zero_bridge
+            for sec in sec_forms
+            for u in unit_choices
+        }
+        has_higher = True
+        if len(variants) > 64:
+            break
+    return variants
+
+
+def _int_to_en_variants(n: int) -> set[str]:
+    if 0 <= n < 20:
+        return {_EN_ONES[n]}
+    if n < 100:
+        tens, ones = divmod(n, 10)
+        base = _EN_TENS[tens]
+        return {base} if ones == 0 else {f"{base} {_EN_ONES[ones]}", f"{base}-{_EN_ONES[ones]}"}
+    if n < 1000 and n % 100 == 0:
+        return {f"{_EN_ONES[n // 100]} hundred"}
+    if n < 20000 and n % 1000 == 0:
+        return {f"{_EN_ONES[n // 1000]} thousand"}
+    return set()
+
+
+def number_preserved(number: str, candidate: str) -> bool:
+    """Return True if an Arabic numeral appears verbatim or via natural CJK/English number words."""
+    if number in candidate:
+        return True
+    plain = number.replace(",", "")
+    if plain != number and plain in candidate:
+        return True
+
+    if "." in plain and plain.count(".") == 1:
+        int_part, frac_part = plain.split(".")
+        if int_part.isdigit() and frac_part.isdigit():
+            int_forms = _int_to_cjk_variants(int(int_part))
+            frac_forms = _digits_to_cjk_variants(frac_part)
+            for dot in ("点", "點"):
+                if any(f"{iv}{dot}{fv}" in candidate for iv in int_forms for fv in frac_forms):
+                    return True
+        return False
+
+    if not plain.isdigit():
+        return False
+
+    value = int(plain)
+    if len(plain) >= 2 and plain.startswith("0"):
+        cjk_forms = _digits_to_cjk_variants(plain)
+    else:
+        cjk_forms = _int_to_cjk_variants(value) | _digits_to_cjk_variants(plain)
+    if any(form and form in candidate for form in cjk_forms):
+        return True
+
+    lowered = candidate.casefold()
+    return any(
+        re.search(rf"\b{re.escape(word)}\b", lowered)
+        for word in _int_to_en_variants(value)
+    )
+
+
+_CJK_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
+
+
+def _term_pattern(term: str) -> re.Pattern[str] | None:
+    if not term:
+        return None
+    if re.search(r"[A-Za-z0-9]", term):
+        prefix = r"(?<![A-Za-z0-9])" if re.match(r"^[A-Za-z0-9]", term) else ""
+        suffix = r"(?![A-Za-z0-9])" if re.search(r"[A-Za-z0-9]$", term) else ""
+        return re.compile(f"{prefix}{re.escape(term)}{suffix}", re.IGNORECASE)
+    return None
+
+
+def _term_spans(text: str, term: str) -> list[tuple[int, int]]:
+    pat = _term_pattern(term)
+    if pat is not None:
+        return [(m.start(), m.end()) for m in pat.finditer(text)]
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while term:
+        idx = text.find(term, start)
+        if idx < 0:
+            break
+        spans.append((idx, idx + len(term)))
+        start = idx + len(term)
+    return spans
+
+
+def _glossary_target_preserved(candidate: str, target: str) -> bool:
+    if _term_in_text(candidate, target):
+        return True
+    if len(target) >= 3 and target.endswith("的"):
+        return _term_in_text(candidate, target[:-1])
+    return False
+
+
+def check_fidelity_issues(
+    source: str,
+    candidate: str,
+    glossary: dict[str, str] | None = None,
+    *,
+    include_length: bool = True,
+) -> list[str]:
+    """Flag fidelity problems with English->CJK ratio, longest-match glossary, numerals, and compound acronyms."""
+    source = source.strip()
+    candidate = candidate.strip()
+    issues: list[str] = []
+    if include_length and len(source) >= 12:
+        latin_to_cjk = (
+            len(re.findall(r"[A-Za-z]", source)) >= len(source) * 0.4
+            and _CJK_CHAR_RE.search(candidate) is not None
+        )
+        ratio = 0.15 if latin_to_cjk else 0.25
+        if len(candidate) <= max(2, int(len(source) * ratio)):
+            issues.append("译文过短，疑似摘要或名词短语")
+
+    glossary = glossary or {}
+    pairs = sorted(
+        [
+            (term.strip(), target.strip())
+            for term, target in glossary.items()
+            if isinstance(term, str) and isinstance(target, str) and term.strip() and target.strip()
+        ],
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+    covered_spans: list[tuple[int, int]] = []
+    matched_glossary: list[tuple[str, str]] = []
+    for term, target in pairs:
+        spans = _term_spans(source, term)
+        uncovered = [
+            span
+            for span in spans
+            if not any(cs <= span[0] and span[1] <= ce for cs, ce in covered_spans)
+        ]
+        if not uncovered:
+            continue
+        covered_spans.extend(uncovered)
+        matched_glossary.append((term, target))
+        if not _glossary_target_preserved(candidate, target):
+            issues.append(f"术语“{term}”未使用固定译法“{target}”")
+
+    for number in re.findall(r"\d+(?:[.,]\d+)*", source):
+        if not number_preserved(number, candidate):
+            issues.append(f"数字“{number}”未保留")
+
+    for acronym in re.findall(r"\b[A-Z]{2,}(?:[-/][A-Z]{2,})*\b", source):
+        if _term_in_text(candidate, acronym):
+            continue
+        exact = next(
+            (target for term, target in pairs if term.casefold() == acronym.casefold()),
+            "",
+        )
+        if exact and _glossary_target_preserved(candidate, exact):
+            continue
+        if any(
+            _term_in_text(term, acronym) and _glossary_target_preserved(candidate, target)
+            for term, target in matched_glossary
+        ):
+            continue
+        issues.append(f"缩写“{acronym}”未保留或未按术语表改写")
+    return issues
 
 
 def _fidelity_issues(
@@ -185,32 +418,7 @@ def _fidelity_issues(
 ) -> list[str]:
     """Flag fidelity problems; length is a soft heuristic and can be disabled after repair."""
     source = (corrected_source or seg.orig_text).strip()
-    candidate = text.strip()
-    issues: list[str] = []
-    if include_length and len(source) >= 12 and len(candidate) <= max(2, int(len(source) * 0.25)):
-        issues.append("译文过短，疑似摘要或名词短语")
-
-    glossary = glossary or {}
-    for term, target in glossary.items():
-        if not isinstance(term, str) or not isinstance(target, str) or not term.strip() or not target.strip():
-            continue
-        if _term_in_text(source, term) and not _term_in_text(candidate, target):
-            issues.append(f"术语“{term}”未使用固定译法“{target}”")
-
-    for number in re.findall(r"\d+(?:[.,]\d+)*", source):
-        if number not in candidate:
-            issues.append(f"数字“{number}”未保留")
-
-    for acronym in re.findall(r"\b[A-Z]{2,}(?:[-/][A-Z]{2,})*\b", source):
-        if _term_in_text(candidate, acronym):
-            continue
-        mapped = next((target for term, target in glossary.items()
-                       if isinstance(term, str) and isinstance(target, str)
-                       and term.strip().casefold() == acronym.casefold()), "")
-        if mapped and _term_in_text(candidate, mapped):
-            continue
-        issues.append(f"缩写“{acronym}”未保留或未按术语表改写")
-    return issues
+    return check_fidelity_issues(source, text, glossary, include_length=include_length)
 
 
 def _is_suspicious(seg: Segment, text: str, glossary: dict[str, str] | None = None) -> bool:

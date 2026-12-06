@@ -81,11 +81,38 @@ def clip_ranges(spans, duration):
     return rows
 
 
+def _ensure_windows_cuda_dlls() -> None:
+    """Register PyTorch's bundled CUDA/cuDNN DLLs so CTranslate2 finds cublas64_12/cudnn64_9 on Windows."""
+    import os
+    from pathlib import Path
+
+    if os.name != "nt":
+        return
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        return
+    torch_lib = Path(torch.__file__).resolve().parent / "lib"
+    if not torch_lib.is_dir():
+        return
+    if hasattr(os, "add_dll_directory"):
+        try:
+            os.add_dll_directory(str(torch_lib))
+        except OSError:
+            pass
+    current_path = os.environ.get("PATH", "")
+    lib_str = str(torch_lib)
+    if lib_str.lower() not in current_path.lower():
+        os.environ["PATH"] = f"{lib_str}{os.pathsep}{current_path}" if current_path else lib_str
+
+
 def transcribe_clips(
     audio, rows, *, model_name="large-v3", device="cpu", compute_type="int8", language=None, factory=None
 ):
     """Whisper text only. No WhisperX/SaT/VAD, resegmentation or invented words."""
     if factory is None:
+        if str(device).startswith("cuda"):
+            _ensure_windows_cuda_dlls()
         from faster_whisper import WhisperModel
 
         factory = WhisperModel

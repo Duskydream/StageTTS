@@ -425,33 +425,9 @@ def _fidelity_issues(
     include_length: bool = True,
 ) -> list[str]:
     """Flag fidelity problems; length is a soft heuristic and can be disabled after repair."""
-    source = seg.orig_text.strip()
-    candidate = text.strip()
-    issues: list[str] = []
-    if include_length and len(source) >= 12 and len(candidate) <= max(2, int(len(source) * 0.25)):
-        issues.append("译文过短，疑似摘要或名词短语")
+    from backend.services.final_translation import check_fidelity_issues
 
-    glossary = glossary or {}
-    for term, target in glossary.items():
-        if not isinstance(term, str) or not isinstance(target, str) or not term.strip() or not target.strip():
-            continue
-        if _term_in_text(source, term) and not _term_in_text(candidate, target):
-            issues.append(f"术语“{term}”未使用固定译法“{target}”")
-
-    for number in re.findall(r"\d+(?:[.,]\d+)*", source):
-        if number not in candidate:
-            issues.append(f"数字“{number}”未保留")
-
-    for acronym in re.findall(r"\b[A-Z]{2,}(?:[-/][A-Z]{2,})*\b", source):
-        if _term_in_text(candidate, acronym):
-            continue
-        mapped = next((target for term, target in glossary.items()
-                       if isinstance(term, str) and isinstance(target, str)
-                       and term.strip().casefold() == acronym.casefold()), "")
-        if mapped and _term_in_text(candidate, mapped):
-            continue
-        issues.append(f"缩写“{acronym}”未保留或未按术语表改写")
-    return issues
+    return check_fidelity_issues(seg.orig_text.strip(), text, glossary, include_length=include_length)
 
 
 def _is_suspicious(seg: Segment, text: str, glossary: dict[str, str] | None = None) -> bool:
@@ -1066,13 +1042,13 @@ def translate_script(
                 untranslated = _untranslated_reason(seg, text or "")
                 if untranslated:
                     issues.append(untranslated)
-                reasons = "、".join(issues) if text else "未返回修复结果"
                 hard_issues = [issue for issue in issues if not issue.startswith("译文过短")]
                 self_ok, self_note = _self_check_flags(repair_entry or {}, require=bool(repair_entry))
                 if self_note:
                     hard_issues.append(f"self_check 标注遗漏：{self_note}")
                 if not self_ok:
                     hard_issues.append("self_check.semantic_complete 非 true")
+                reasons = "、".join(dict.fromkeys([*issues, *hard_issues])) if text else "未返回修复结果"
                 if not text or hard_issues:
                     _batch_error(errors, f"片段 #{seg.id} 修复后仍存在明确漏译或未通过自检（{reasons}），保留上一版")
                     continue

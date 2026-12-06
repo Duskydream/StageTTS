@@ -2474,6 +2474,17 @@ export interface components {
             skip_llm?: boolean;
             /** Whisper Model */
             whisper_model?: string | null;
+            /** Diarizen Ahc Threshold */
+            diarizen_ahc_threshold?: number | null;
+            /** Diarizen Fa */
+            diarizen_fa?: number | null;
+            /** Diarizen Fb */
+            diarizen_fb?: number | null;
+            /**
+             * Reuse Stems
+             * @default false
+             */
+            reuse_stems?: boolean;
             /**
              * Natural Polish
              * @description 是否启用全片剧本分析与口语润色

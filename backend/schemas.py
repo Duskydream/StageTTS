@@ -872,6 +872,10 @@ class ParseRequest(BaseModel):
     )
     skip_llm: bool = Field(default=False, description="仅执行音轨分离与识别切分，跳过阶段翻译")
     whisper_model: Optional[str] = Field(default=None, description="可选覆盖本地 Faster-Whisper 模型目录或名称")
+    diarizen_ahc_threshold: Optional[float] = Field(default=None, gt=0, le=1, description="DiariZen AHC 聚类距离阈值（越小越细）")
+    diarizen_fa: Optional[float] = Field(default=None, gt=0, le=1, description="DiariZen VBx 说话人先验开关 Fa")
+    diarizen_fb: Optional[float] = Field(default=None, gt=0, le=15, description="DiariZen VBx 聚类约束权重 Fb（越小越细）")
+    reuse_stems: bool = Field(default=False, description="复用项目已有对白/伴奏四轨，跳过 Banquet 重复分离")
     natural_polish: bool = Field(default=True, description="是否启用全片剧本分析与口语润色")
     web_search: bool = Field(default=False, description="是否启用联网校对专有名词与译名")
 

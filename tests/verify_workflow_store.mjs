@@ -206,6 +206,11 @@ await check('Parse backend config updates node summary and forwards explicit bac
   parseBackend:'whisperx_diarizen',
   parseComputeType:'int8_float16',
   parseDevice:'cpu',
+  diarizenPreset:'fine',
+  diarizenAhc:0.45,
+  diarizenFa:0.12,
+  diarizenFb:0.45,
+  reuseStems:true,
   skipLlm:true,
   autoAgentQa:false,
   autoFitOverflow:false,
@@ -219,6 +224,10 @@ await check('Parse backend config updates node summary and forwards explicit bac
  assert.equal(parseOptions[1].options.parse_backend,'whisperx_diarizen');
  assert.equal(parseOptions[1].options.compute_type,'int8_float16');
  assert.equal(parseOptions[1].options.device,'cpu');
+ assert.equal(parseOptions[1].options.diarizen_ahc_threshold,0.45);
+ assert.equal(parseOptions[1].options.diarizen_fa,0.12);
+ assert.equal(parseOptions[1].options.diarizen_fb,0.45);
+ assert.equal(parseOptions[1].options.reuse_stems,true);
  assert.equal(parseOptions[1].options.skip_llm,true);
  assert.equal(synthOptions[0].options.autoAgentQa,false);
  assert.equal(renderOptions[0].options.auto_fit_overflow,false);

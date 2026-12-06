@@ -388,6 +388,10 @@ export function parseProjectMedia(
     device?: "auto" | "cuda" | "cpu" | null;
     skip_llm?: boolean;
     whisper_model?: string | null;
+    diarizen_ahc_threshold?: number | null;
+    diarizen_fa?: number | null;
+    diarizen_fb?: number | null;
+    reuse_stems?: boolean;
     natural_polish?: boolean;
     web_search?: boolean;
   },
@@ -406,6 +410,16 @@ export function parseProjectMedia(
         ...(options.device ? { device: options.device } : {}),
         ...(options.skip_llm !== undefined ? { skip_llm: options.skip_llm } : {}),
         ...(options.whisper_model ? { whisper_model: options.whisper_model } : {}),
+        ...(options.diarizen_ahc_threshold !== undefined && options.diarizen_ahc_threshold !== null
+          ? { diarizen_ahc_threshold: options.diarizen_ahc_threshold }
+          : {}),
+        ...(options.diarizen_fa !== undefined && options.diarizen_fa !== null
+          ? { diarizen_fa: options.diarizen_fa }
+          : {}),
+        ...(options.diarizen_fb !== undefined && options.diarizen_fb !== null
+          ? { diarizen_fb: options.diarizen_fb }
+          : {}),
+        ...(options.reuse_stems !== undefined ? { reuse_stems: options.reuse_stems } : {}),
         natural_polish: options.natural_polish ?? true,
         web_search: options.web_search ?? false,
       },

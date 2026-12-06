@@ -73,6 +73,11 @@ def run_request(request, *, loader=None):
         import toml
 
         config = toml.load(model / "config.toml")
+        batch_size = request.get("batch_size")
+        if batch_size is not None:
+            if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+                raise ValueError("batch_size must be a positive integer")
+            config.setdefault("inference", {}).setdefault("args", {})["batch_size"] = batch_size
         overrides = request.get("clustering_parameters", {})
         if not isinstance(overrides, dict) or not overrides.keys() <= {"ahc_threshold", "Fa", "Fb"}:
             raise ValueError("Invalid clustering overrides")
@@ -120,7 +125,9 @@ def run_request(request, *, loader=None):
             except OSError:
                 shutil.copy2(embedding, canonical)
             parsed = (
-                {k: copy.deepcopy(config[k]) for k in ("inference", "clustering")} if overrides or profile else None
+                {k: copy.deepcopy(config[k]) for k in ("inference", "clustering")}
+                if (overrides or profile or batch_size is not None)
+                else None
             )
             pipeline = loader(diarizen_hub=model, embedding_model=str(canonical), config_parse=parsed)
             pipeline.to(torch.device(request.get("device", "cpu")))

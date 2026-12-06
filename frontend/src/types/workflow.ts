@@ -64,11 +64,18 @@ export type ParseComputeType = "float16" | "int8_float16" | "int8" | "float32";
 
 export type ParseDeviceOption = "auto" | "cuda" | "cpu";
 
+export type DiarizenClusterPreset = "default" | "anime_multi" | "fine" | "custom";
+
 export interface PipelineConfig {
   targetLang: "zh" | "en" | "ja";
   parseBackend: ParseBackendOption;
   parseComputeType: ParseComputeType;
   parseDevice: ParseDeviceOption;
+  diarizenPreset: DiarizenClusterPreset;
+  diarizenAhc: number;
+  diarizenFa: number;
+  diarizenFb: number;
+  reuseStems: boolean;
   skipLlm: boolean;
   burnWatermark: boolean;
   burnSubtitles: SubtitleBurnMode;

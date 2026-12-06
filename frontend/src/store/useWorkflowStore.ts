@@ -58,6 +58,9 @@ function describeParseBackendNode(config: PipelineConfig): {
         parse_backend: "whisperx_diarizen",
         compute_type: config.parseComputeType,
         device: config.parseDevice,
+        diarizen_preset: config.diarizenPreset,
+        ahc_threshold: config.diarizenAhc,
+        reuse_stems: config.reuseStems,
         skip_llm: config.skipLlm,
         diarizer: "DiariZen",
         asr: "Faster-Whisper",
@@ -89,6 +92,9 @@ function describeParseBackendNode(config: PipelineConfig): {
       parse_backend: "auto",
       compute_type: config.parseComputeType,
       device: config.parseDevice,
+      diarizen_preset: config.diarizenPreset,
+      ahc_threshold: config.diarizenAhc,
+      reuse_stems: config.reuseStems,
       skip_llm: config.skipLlm,
       fallback: "moss",
     },
@@ -324,6 +330,11 @@ const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   parseBackend: "auto",
   parseComputeType: "float16",
   parseDevice: "auto",
+  diarizenPreset: "default",
+  diarizenAhc: 0.6,
+  diarizenFa: 0.07,
+  diarizenFb: 0.8,
+  reuseStems: false,
   skipLlm: false,
   burnWatermark: false,
   burnSubtitles: "none",
@@ -965,13 +976,23 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
         );
 
         try {
+          const useFinalOptions = cfg.parseBackend !== "moss";
+          const useCustomCluster = useFinalOptions && cfg.diarizenPreset !== "default";
           activeScript = await parseProjectMedia(activeScript.project_id, {
             target_lang: cfg.targetLang,
             source_lang: activeScript.source_lang,
             parse_backend: cfg.parseBackend === "auto" ? undefined : cfg.parseBackend,
-            compute_type: cfg.parseBackend === "moss" ? undefined : cfg.parseComputeType,
+            compute_type: useFinalOptions ? cfg.parseComputeType : undefined,
             device: cfg.parseDevice,
             skip_llm: cfg.skipLlm,
+            ...(useCustomCluster
+              ? {
+                  diarizen_ahc_threshold: cfg.diarizenAhc,
+                  diarizen_fa: cfg.diarizenFa,
+                  diarizen_fb: cfg.diarizenFb,
+                }
+              : {}),
+            ...(useFinalOptions ? { reuse_stems: cfg.reuseStems } : {}),
             natural_polish: cfg.naturalPolish,
             web_search: cfg.webSearch,
           });

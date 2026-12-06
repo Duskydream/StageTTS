@@ -109,12 +109,6 @@ def _terminate_process_tree(proc: subprocess.Popen[Any], grace_sec: float = 5.0)
     real_pid = pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
 
     if os.name == "nt":
-        proc.terminate()
-        try:
-            proc.wait(timeout=grace_sec)
-            return
-        except subprocess.TimeoutExpired:
-            pass
         if real_pid is not None:
             try:
                 subprocess.run(
@@ -123,6 +117,13 @@ def _terminate_process_tree(proc: subprocess.Popen[Any], grace_sec: float = 5.0)
                     timeout=5,
                 )
             except (OSError, subprocess.TimeoutExpired):
+                pass
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=grace_sec)
+                return
+            except subprocess.TimeoutExpired:
                 pass
         if proc.poll() is None:
             proc.kill()
@@ -664,6 +665,10 @@ def run_parse_worker(
     device: str | None = None,
     skip_llm: bool = False,
     whisper_model: str | None = None,
+    diarizen_ahc_threshold: float | None = None,
+    diarizen_fa: float | None = None,
+    diarizen_fb: float | None = None,
+    reuse_stems: bool = False,
 ) -> Path:
     """启动所选解析 worker，各自使用独立模型环境。
 
@@ -716,6 +721,14 @@ def run_parse_worker(
             cmd.extend(["--compute-type", compute_type])
         if whisper_model and whisper_model.strip():
             cmd.extend(["--asr-model", whisper_model.strip()])
+        if diarizen_ahc_threshold is not None:
+            cmd.extend(["--diarizen-ahc-threshold", str(diarizen_ahc_threshold)])
+        if diarizen_fa is not None:
+            cmd.extend(["--diarizen-fa", str(diarizen_fa)])
+        if diarizen_fb is not None:
+            cmd.extend(["--diarizen-fb", str(diarizen_fb)])
+        if reuse_stems:
+            cmd.append("--reuse-stems")
     else:
         if not natural_polish:
             cmd.append("--no-natural-polish")
