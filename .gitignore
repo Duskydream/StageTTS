@@ -118,5 +118,8 @@ backend/llm_settings.local.json
 # Local fine-tuning recipe
 backend/training_settings.local.json
 
+# Temporary Omni benchmark smoke inputs/outputs (keep tracked JSON experiment logs)
+experiments/results/qwen38_omni_*/
+
 # Local TTS engine selection
 backend/tts_settings.local.json

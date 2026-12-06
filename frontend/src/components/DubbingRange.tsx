@@ -93,8 +93,8 @@ export const DubbingRange: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#1F1F1F] px-3 py-1.5 text-[11px]">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-x-auto border-t border-white/[0.06] bg-[#1F1F1F] px-3 text-[11px]">
+      <div className="flex shrink-0 items-center gap-1.5">
         <div
           role="tablist"
           aria-label="时间轴选区类型"
@@ -232,7 +232,7 @@ export const DubbingRange: React.FC = () => {
       </div>
 
       {activeRange && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             disabled={disabled}

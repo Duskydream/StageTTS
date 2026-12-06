@@ -1,7 +1,29 @@
 # StageTTS — 多角色视频配音与虚拟演播平台
 
 > 《人工智能专业导论》课程落地应用项目。  
-> StageTTS 将“音轨分离、说话人联合识别、声学切分、双层导演制口语翻译、多角色语音合成、自主 Agent 质检与混音字幕导出”串联为一条本地可控的生产级流水线，全链路以 `workspace/{project_id}/script.json` 作为唯一真相源（Single Source of Truth）。
+> StageTTS 将“音轨分离、说话人联合识别、声学切分、双层导演制口语翻译、多角色语音合成、自主 Agent 质检、混音字幕导出与虚拟演播室”串联为一条本地可控的生产级流水线，全链路以 `workspace/{project_id}/script.json` 作为唯一真相源（Single Source of Truth）。
+
+---
+
+## 0. 快速开始（Quick Start）
+
+1. **配置环境变量**：复制示例配置并按本机环境修改路径与模型 API：
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+2. **安装后端依赖 & 运行环境自检**：
+   ```bash
+   pip install -r backend/requirements.txt
+   python scripts/doctor.py
+   ```
+3. **启动后端**（默认 `http://127.0.0.1:8000`）：
+   ```bash
+   uvicorn backend.main:app --host 127.0.0.1 --port 8000
+   ```
+4. **安装并启动前端**（默认 `http://127.0.0.1:5173`）：
+   ```bash
+   cd frontend && pnpm install && pnpm dev
+   ```
 
 ---
 
@@ -62,8 +84,8 @@ workspace/{project_id}/script.json（Pydantic v2 ↔ TypeScript 1:1 契约）
 | **TTS 引擎与角色微调** | 已完成 | **GPT-SoVITS**（支持多模型版本微调训练、`tts_v2.yaml` 8GB 轻量推理与音色预设库）与 **CosyVoice 3**（低显存 fp16 零样本）可切换，也可选 [GPT-SoVITS V5](docs/gpt_sovits_v5.md)；导出微调模型时通过 `cache_cleanup.py` 自动清理中间切片、日志与历史检查点。 |
 | **时长质检与句尾安全宽限** | 已完成 | `synthesis.py` 对偏离时间槽的配音触发双向改写与 `0.88–1.15x` 温和调速；结合 `compute_tail_slack_map`（最多 `0.45s` 句尾静音安全宽限，严格不侵入下一句与全片边界），减少无意义的强行加速。 |
 | **自主质检 Agent 闭环** | 已完成 | `agent/tools.py` 与 `agent/orchestrator.py` 提供 `inspect_project_quality`、`split_segment`、`merge_segments`、`batch_update_segments` 等原子工具及 `POST /api/projects/{project_id}/agent/auto-qa` 接口，可在工作流末尾自动发现并修复超密/超短/斜杠/碰撞/WAV 异常。 |
-| **专业剪辑与虚拟演播工作台** | 已完成 | ComfyUI 风格 DAG 流程（支持「自动 Agent 质检」开关）、Premiere 风格 3 轨时间轴（拖拽平移/拉伸、**「配音选区」(`DubbingRange`)** 区间合成与跳转）、角色面板参考音管理、Live2D 实时口型/动作联动及 FFmpeg ASS 字幕烧录。 |
-| **自动化验证体系** | 已完成 | 覆盖媒体管线、双模型设置、翻译校准、MOSS 切分、缓存治理、Agent 质检、重切/声纹校验/静音压缩与评测系统的后端单测及前端工作流契约测试；`experiments/eval_pipeline.py` 提供切分/时长/音频健康/声纹相似度客观评测与多项目对比。 |
+| **专业剪辑与虚拟演播工作台** | 已完成 | ComfyUI 风格 DAG 流程（支持「自动 Agent 质检」开关）、Premiere 风格 3 轨 NLE 时间轴（多选批量操作、**「配音/导出选区」**、**单句重译**、**项目重命名与路径迁移**）、角色面板参考音管理、**完整虚拟舞台编辑器与舞台视频导出**（`StageEngine`、Live2D/2D 立绘/字幕 HUD/Gizmo/模板与 `stage_exporter.py`）、以及自适应分辨率 FFmpeg ASS 字幕烧录。 |
+| **自动化验证与横向评测** | 已完成 | 覆盖媒体管线、双模型设置、翻译校准、MOSS/DiariZen 切分、舞台引擎与 Agent 质检的后端单测及前端工作流契约测试；`experiments/eval_pipeline.py` 与 `experiments/voxconverse.py` 提供客观质量/Diarization 评测，`experiments/harness/` 支持接 Omni 模型 API 做同台对比 baseline。 |
 | **质量升级与评测** | 已完成 | 旧项目一键「重新切分」（尾部静音裁剪、链式时间戳检测、递归长段拆分）；合成成品内部长静音确定性压缩；时长质检对齐有效语音窗；捆绑 ERes2NetV2 声纹校验（串角/参考纯度/过度拆分）；参考音响度归一；CosyVoice3 instruct2 情绪指令与说话人缓存；`GET /metrics` 质量看板。 |
 | **运行日志可恢复** | 已完成 | 后端按项目维护统一活动时间线（解析/翻译/合成/微调/质检/重切/导出全阶段），`GET /activity` + SSE `/activity/stream` 增量续传；关闭前端、刷新或退出项目后重新打开自动恢复「跑到哪了」，剪辑视图右侧新增「日志」页签。 |
 
@@ -98,21 +120,25 @@ StageTTS/
 │   ├── schemas.py                      # script.json 与 API Pydantic 模型
 │   ├── tts_v2.yaml                     # 8GB 显卡轻量 GPT-SoVITS 配置
 │   ├── agent/                          # 导演/翻译/质检 Prompt、编排器与原子工具
-│   └── services/                       # 翻译、TTS 路由、微调、缓存清理、混音、字幕、GPU 调度
+│   └── services/                       # 翻译、TTS 路由、微调、缓存清理、混音、字幕、舞台素材/导演/导出、GPU 调度
 ├── workers/
 │   ├── parse_worker.py                 # Banquet + MOSS 主解析流水线
+│   ├── parse_final_worker.py           # 完整 DiariZen + Faster-Whisper 音频优先解析流水线
+│   ├── diarizen_worker.py              # 离线 DiariZen 说话人聚类
 │   ├── moss_segmentation.py            # 静音谷点拆分与碎片合并策略
 │   ├── banquet_worker.py               # 四轨分离 worker
 │   ├── emotion_worker.py               # 独立声学情绪与 F0 分析 worker
 │   └── cosyvoice3_server.py            # CosyVoice 3 低显存推理服务
 ├── frontend/
 │   └── src/
-│       ├── components/                 # TimelinePR、DubbingRange、WorkflowCanvas、Inspector、SettingsPage 等
+│       ├── components/                 # TimelinePR、DubbingRange、WorkflowCanvas、Inspector、StageEditor 等
+│       ├── stage/                      # Pixi Live2D/2D 舞台渲染引擎、节点与前端导出
 │       ├── store/                      # useProjectStore、useWorkflowStore 状态管理
 │       ├── services/api.ts             # 后端 API 封装
 │       └── types/                      # 前后端对齐 TypeScript 类型
+├── scripts/                            # 环境自检 (doctor.py) 与模型/聚类准备脚本
 ├── tests/                              # 后端 pytest 与前端工作流契约测试
-└── experiments/                        # Diarization、批合成与声纹评测脚本
+└── experiments/                        # Diarization、VoxConverse 与 Omni 对比 Harness 评测脚本
 ```
 
 ---
