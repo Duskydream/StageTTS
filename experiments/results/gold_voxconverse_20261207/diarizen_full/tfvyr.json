@@ -1,0 +1,1 @@
+{"id": "tfvyr", "backend": "diarizen_full", "duration": 27.977, "elapsed_seconds": 1.3007, "rtf": 0.0465, "predicted_speakers": 1, "peak_allocated_mib": 642.2, "diarization_spans": [{"start": 0.0125, "end": 27.9525, "speaker": "DZ_2fef889610db_1"}], "raw_diarization_spans": [{"start": 0.0125, "end": 27.9525, "speaker": "1"}]}

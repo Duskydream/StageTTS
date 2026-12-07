@@ -1,9 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StageTTS — 多角色配音与虚拟演播平台</title>
+    <script>
+      try {
+        var stored = localStorage.getItem("stagetts:theme");
+        if (stored === "light" || stored === "dark") {
+          document.documentElement.dataset.theme = stored;
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body class="bg-workspace text-primary antialiased">
     <div id="root"></div>

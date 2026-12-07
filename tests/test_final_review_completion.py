@@ -41,8 +41,38 @@ def test_final_route_reuses_a_single_reference_across_emotions(tmp_path):
     with patch.object(tts_client.config, "resolve_media_path", side_effect=Path), \
          patch.object(tts_client, "automatic_reference") as auto:
         results = [tts_client._resolve_ref_for_segment(script, role, row) for row in rows]
-    assert [path for _, path in results] == [reference_path, reference_path]
+    assert [path for _, path in results] == [other_path, reference_path]
     auto.assert_not_called()
+
+
+def test_final_gpt_empty_override_preserves_emotion_sampling(tmp_path):
+    from unittest.mock import Mock
+
+    line = make_line(0, "A", emotion="sad", target_text="我一直在忍着不哭。")
+    ref_path = tmp_path / "sad.wav"
+    write_tone(ref_path)
+    ref = EmotionRef(wav=str(ref_path), text="泣くのを我慢していました。", lang="ja")
+
+    client = Mock()
+    client.post.return_value.status_code = 200
+    client.post.return_value.content = ref_path.read_bytes()
+
+    tts_client._synthesize_single_line(
+        client, line, ref, ref_path, tmp_path / "out_default.wav",
+        api_url="http://engine.test", engine="gpt_sovits_v5", final_sampling={},
+    )
+    req_default = client.post.call_args.kwargs["json"]
+    assert req_default["temperature"] == 0.94
+    assert req_default["top_p"] == 0.94
+    assert req_default["top_k"] == 18
+
+    tts_client._synthesize_single_line(
+        client, line, ref, ref_path, tmp_path / "out_override.wav",
+        api_url="http://engine.test", engine="gpt_sovits_v5", final_sampling={"temperature": 0.72},
+    )
+    req_override = client.post.call_args.kwargs["json"]
+    assert req_override["temperature"] == 0.72
+    assert req_override["top_p"] == 0.94
 
 
 def test_final_route_persists_the_auto_reference_as_neutral(tmp_path):

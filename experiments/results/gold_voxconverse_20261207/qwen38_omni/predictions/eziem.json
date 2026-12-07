@@ -1,0 +1,189 @@
+{
+  "status": "ok",
+  "id": "eziem",
+  "duration": 178.464,
+  "gold_speakers": 8,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\eziem.rttm",
+  "elapsed_seconds": 54.814,
+  "cost_usd": 0.002308,
+  "usage": {
+    "input_tokens": 2256,
+    "output_tokens": 4190
+  },
+  "segments": [
+    {
+      "start": 0.48,
+      "end": 4.88,
+      "speaker": "SPEAKER_00",
+      "text": "You will remain just be clear in a yes or no answer you're telling us tonight you will remain neutral."
+    },
+    {
+      "start": 4.96,
+      "end": 5.04,
+      "speaker": "SPEAKER_01",
+      "text": "Yes."
+    },
+    {
+      "start": 5.04,
+      "end": 7.92,
+      "speaker": "SPEAKER_00",
+      "text": "On the issue of whether or not we should remain within the EU."
+    },
+    {
+      "start": 7.92,
+      "end": 9.04,
+      "speaker": "SPEAKER_01",
+      "text": "First heard here on Question Time."
+    },
+    {
+      "start": 9.04,
+      "end": 11.84,
+      "speaker": "SPEAKER_00",
+      "text": "First heard here on Question Time. Mr Corbyn, thank you very much indeed."
+    },
+    {
+      "start": 19.84,
+      "end": 22.4,
+      "speaker": "SPEAKER_02",
+      "text": "The question was when will you release the Russian report?"
+    },
+    {
+      "start": 22.72,
+      "end": 23.68,
+      "speaker": "SPEAKER_03",
+      "text": "I let me tell you."
+    },
+    {
+      "start": 23.68,
+      "end": 27.68,
+      "speaker": "SPEAKER_02",
+      "text": "So this is the report into whether or not there was Russian interference or any kind of evidence."
+    },
+    {
+      "start": 27.68,
+      "end": 30.4,
+      "speaker": "SPEAKER_03",
+      "text": "There is absolutely no evidence that I know."
+    },
+    {
+      "start": 30.4,
+      "end": 31.68,
+      "speaker": "SPEAKER_02",
+      "text": "If that's the case then why not release it?"
+    },
+    {
+      "start": 31.68,
+      "end": 37.92,
+      "speaker": "SPEAKER_03",
+      "text": "To show any interference in the in any British electoral event."
+    },
+    {
+      "start": 37.92,
+      "end": 38.08,
+      "speaker": "SPEAKER_02",
+      "text": "Then why not?"
+    },
+    {
+      "start": 38.08,
+      "end": 43.04,
+      "speaker": "SPEAKER_03",
+      "text": "This is real I'm sorry to say and with great respect so this is complete Bermuda Triangle stuff."
+    },
+    {
+      "start": 43.04,
+      "end": 55.12,
+      "speaker": "SPEAKER_04",
+      "text": "I think the way that you speak about Muslim women in particular and the way that you've spoken about race in the past is completely characteristic of the way your government has dealt with all the issues it's come across since 2010."
+    },
+    {
+      "start": 55.52,
+      "end": 64.32,
+      "speaker": "SPEAKER_04",
+      "text": "It's been characterised by complete carelessness, by callousness, the way you treat people through the DWP, the way you've treated the victims of Grenfell, the hostile environment."
+    },
+    {
+      "start": 64.64,
+      "end": 70.08,
+      "speaker": "SPEAKER_04",
+      "text": "It's completely well you say you visited hospitals and you've spoken to public service workers."
+    },
+    {
+      "start": 70.88,
+      "end": 73.68,
+      "speaker": "SPEAKER_04",
+      "text": "But I think you yourself know you haven't been welcome when you've been to speak to them."
+    },
+    {
+      "start": 74.08,
+      "end": 81.68,
+      "speaker": "SPEAKER_04",
+      "text": "I think it's completely insulting for you to stand there and talk about all the investment you're going to bring when it's your austerity policies that have brought."
+    },
+    {
+      "start": 85.0,
+      "end": 91.0,
+      "speaker": "SPEAKER_03",
+      "text": "We're having an inquiry into all Islamophobia and all types of prejudice in the Conservative Party. Of course we will do that."
+    },
+    {
+      "start": 91.0,
+      "end": 99.0,
+      "speaker": "SPEAKER_04",
+      "text": "Labour has become the second political party after the BNP to be investigated by the Equality and Human Rights Commission. How do you feel to be in that kind of company?"
+    },
+    {
+      "start": 99.0,
+      "end": 106.0,
+      "speaker": "SPEAKER_03",
+      "text": "It's a process that is being looked at and I'm very happy about that. We've laid ourselves completely open to it."
+    },
+    {
+      "start": 106.0,
+      "end": 107.0,
+      "speaker": "SPEAKER_04",
+      "text": "Jo Swinson."
+    },
+    {
+      "start": 113.0,
+      "end": 116.0,
+      "speaker": "SPEAKER_04",
+      "text": "What do you say to your former Lib Dem voter here?"
+    },
+    {
+      "start": 116.0,
+      "end": 129.0,
+      "speaker": "SPK_W06",
+      "text": "You know, revoke, you're not saying we'll go back to the people, you are unilaterally saying revoke it. That is undemocratic from somebody who wishes the last three and a half years had never happened."
+    },
+    {
+      "start": 129.0,
+      "end": 133.0,
+      "speaker": "SPEAKER_05",
+      "text": "We have been leading the fight for a people's vote for three and a half years."
+    },
+    {
+      "start": 133.0,
+      "end": 136.0,
+      "speaker": "SPK_W06",
+      "text": "Yeah, but you're not now. You're not anymore. You're voting for revoking Article 50."
+    },
+    {
+      "start": 136.0,
+      "end": 152.0,
+      "speaker": "SPEAKER_05",
+      "text": "Seventeen times in Parliament we put down amendments to try to secure a people's vote. If Jeremy Corbyn and the Labour Party had backed that with sincerity, then we might be having a people's vote right now instead of a general election."
+    },
+    {
+      "start": 152.0,
+      "end": 170.0,
+      "speaker": "SPEAKER_05",
+      "text": "I don't envisage being in a coalition government with Labour. I think it would be a less formal arrangement than that if we're in that situation. If Jeremy Corbyn wants the support of the SNP, I don't think it should surprise people to hear me say that I would ask him to respect the right of the people of Scotland to choose their"
+    },
+    {
+      "start": 160.0,
+      "end": 174.88,
+      "speaker": "SPEAKER_05",
+      "text": "situation. If Jeremy Corbyn wants the support of the SNP, I don't think it should surprise people to hear me say that I would ask him to respect the right of the people of Scotland to choose their own future. And I don't think he'll turn his back on ending austerity in order to block that right."
+    }
+  ]
+}

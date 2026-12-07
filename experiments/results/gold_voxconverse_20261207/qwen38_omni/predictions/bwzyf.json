@@ -1,0 +1,57 @@
+{
+  "status": "ok",
+  "id": "bwzyf",
+  "duration": 80.17,
+  "gold_speakers": 4,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bwzyf.rttm",
+  "elapsed_seconds": 8.733,
+  "cost_usd": 0.000411,
+  "usage": {
+    "input_tokens": 803,
+    "output_tokens": 618
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.68,
+      "speaker": "SPEAKER_00",
+      "text": "Funding for New Mexico In Focus provided by the McCune Charitable Foundation. And viewers like you."
+    },
+    {
+      "start": 8.44,
+      "end": 14.28,
+      "speaker": "SPEAKER_01",
+      "text": "This week on New Mexico In Focus, the plan to give Albuquerque voters campaign spending vouchers."
+    },
+    {
+      "start": 15.44,
+      "end": 20.68,
+      "speaker": "SPEAKER_02",
+      "text": "This will not assist that heroic individual figure that they portray."
+    },
+    {
+      "start": 20.84,
+      "end": 24.84,
+      "speaker": "SPEAKER_03",
+      "text": "It sort of levels the playing field between these corporate, these corporately funded candidates."
+    },
+    {
+      "start": 25.84,
+      "end": 31.64,
+      "speaker": "SPEAKER_01",
+      "text": "And the final high school assessment test for New Mexico students will also be a college entrance exam."
+    },
+    {
+      "start": 33.76,
+      "end": 35.44,
+      "speaker": "SPEAKER_01",
+      "text": "New Mexico In Focus starts now."
+    },
+    {
+      "start": 39.44,
+      "end": 80.17,
+      "speaker": "SPEAKER_01",
+      "text": "Thanks for joining us this week. I'm your host, Gene Grant. Considering the national trends, we shouldn't be surprised that UNM faculty recently voted for unionization. Now most unionized workers in New Mexico are primarily public employees. How does the UNM vote impact the landscape? The Line digs in. A number of Democrats are not seeking reelection in our state house, and the progressive wing of the state senate is seemingly losing patience with the more conservative end of the party. We'll work through the stakes. Now, when President Trump visited New Mexico in September, he made a point of trying to woo Hispanic voters. We'll hear from the national president of the Mexican American Legal Defense and Education Fund. But first, The Line and the new standard for assessing New Mexico students."
+    }
+  ]
+}

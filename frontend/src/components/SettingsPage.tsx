@@ -8,6 +8,7 @@ import {
   saveLLMSettings,
   testLLMSettings,
 } from "../services/api";
+import { useThemeStore } from "../store/useThemeStore";
 import { TrainingSettingsPanel } from "./TrainingSettings";
 
 export function SettingsPage({ onClose }: { onClose: () => void }) {
@@ -31,6 +32,8 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
+  const theme = useThemeStore((s) => s.theme);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -407,6 +410,44 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
       </form>
 
       <div className="px-5 pb-5">
+        <div className="mb-4 rounded-md border border-white/10 bg-[#1a1a1a] px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-medium text-primary">外观</h2>
+              <p className="mt-0.5 text-[11px] text-muted">
+                浅色为 Notion 风格；虚拟舞台画布与视频预览保持深色画面。
+              </p>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="界面主题"
+              className="flex shrink-0 items-center gap-1 rounded-[4px] bg-[#161616] p-0.5"
+            >
+              {(
+                [
+                  ["dark", "深色"],
+                  ["light", "浅色"],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === mode}
+                  onClick={() => setTheme(mode)}
+                  className={`h-7 rounded-[3px] px-3 text-[12px] transition-colors ${
+                    theme === mode
+                      ? "bg-[#2C2C2C] font-medium text-primary"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <TrainingSettingsPanel />
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">

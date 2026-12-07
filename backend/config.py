@@ -330,6 +330,10 @@ def resolve_media_path(url_or_path: str) -> Path:
         return _resolve_under_root(WORKSPACE_DIR, normalized[len("/workspace/"):])
     if normalized.startswith("workspace/"):
         return _resolve_under_root(WORKSPACE_DIR, normalized[len("workspace/"):])
+    if normalized.startswith("/assets/models/"):
+        return _resolve_under_root(ASSETS_DIR / "models", normalized[len("/assets/models/"):])
+    if normalized.startswith("assets/models/"):
+        return _resolve_under_root(ASSETS_DIR / "models", normalized[len("assets/models/"):])
     if normalized.startswith("/assets/"):
         return _resolve_under_root(ASSETS_DIR, normalized[len("/assets/"):])
     if normalized.startswith("assets/"):

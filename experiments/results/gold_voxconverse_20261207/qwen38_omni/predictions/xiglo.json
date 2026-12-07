@@ -1,0 +1,45 @@
+{
+  "status": "ok",
+  "id": "xiglo",
+  "duration": 111.0,
+  "gold_speakers": 3,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xiglo.rttm",
+  "elapsed_seconds": 13.409,
+  "cost_usd": 0.000636,
+  "usage": {
+    "input_tokens": 1388,
+    "output_tokens": 910
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 12.68,
+      "speaker": "SPEAKER_00",
+      "text": "Tom Foreman is with us. He's been doing some reality checks. Tom, this one is on the email allegations against Hillary Clinton. Michael Mukasey, the former Attorney General during the Bush administration, leveled some serious charges."
+    },
+    {
+      "start": 12.72,
+      "end": 31.28,
+      "speaker": "SPEAKER_00",
+      "text": "Yeah, absolutely. Many Republicans were obviously disappointed when the sitting U.S. Attorney General decided not to press charges against Hillary Clinton over this whole email controversy. No one more disappointed than the man who used to hold that job. After all, he said, look at what she did. Listen."
+    },
+    {
+      "start": 34.12,
+      "end": 53.48,
+      "speaker": "SPEAKER_01",
+      "text": "She sent and received secret and top secret and beyond top secret information and emails on an unsecure private email system instead of on the secure government system. And she did it without authorization."
+    },
+    {
+      "start": 55.88,
+      "end": 90.0,
+      "speaker": "SPEAKER_00",
+      "text": "Mukasey actually laid out three central claims here: that it was not authorized, she said it was; he said it was used out of the country, opening new avenues to potential security breaches by being in places you shouldn't be with this; and it involved classified information, even though she said for a long time, no, no, no, we never sent anything that was classified at the time. Mukasey said this was all true, and guess who else said it was all true? The FBI said it was all true. It wasn't authorized, it was used out of the country, and it did involve"
+    },
+    {
+      "start": 80.0,
+      "end": 110.96,
+      "speaker": "SPEAKER_00",
+      "text": "Mukasey said this was all true, and guess who else said it was all true? The FBI said it was all true. It wasn't authorized, it was used out of the country, and it did involve classified information. The FBI and the U.S. Attorney General's office said not enough to press charges, but absolutely all of this happened. So the verdict on all of this, absolutely what Mukasey said about her is true. And there's a whole lot more if you go to our website. You can find it at cnn.com/realitycheck."
+    }
+  ]
+}

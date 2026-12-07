@@ -22,6 +22,7 @@ import {
   getCacheBustedUrl,
   useProjectStore,
 } from "../store/useProjectStore";
+import { useThemeStore } from "../store/useThemeStore";
 import { useWorkflowStore } from "../store/useWorkflowStore";
 import type { EmotionType } from "../types/script";
 import { isSegmentConfirmableReview, isSegmentNeedsReview } from "../utils/segmentReview";
@@ -186,6 +187,7 @@ export const TimelinePR: React.FC = () => {
   const ensureStageInitialized = useProjectStore((s) => s.ensureStageInitialized);
   const upsertStageCue = useProjectStore((s) => s.upsertStageCue);
   const deleteStageCue = useProjectStore((s) => s.deleteStageCue);
+  const theme = useThemeStore((s) => s.theme);
 
   const outerBodyRef = useRef<HTMLDivElement>(null);
   const waveContainerRef = useRef<HTMLDivElement>(null);
@@ -279,8 +281,8 @@ export const TimelinePR: React.FC = () => {
       ws = WaveSurfer.create({
         container,
         height: 44,
-        waveColor: "#6E7681",
-        progressColor: "#B0B8C1",
+        waveColor: theme === "light" ? "#C7C6C3" : "#6E7681",
+        progressColor: theme === "light" ? "#787774" : "#B0B8C1",
         cursorWidth: 0,
         interact: false,
         normalize: true,
@@ -309,7 +311,7 @@ export const TimelinePR: React.FC = () => {
         ws.destroy();
       }
     };
-  }, [vocalsSrc]);
+  }, [vocalsSrc, theme]);
 
   // 滚轮交互：Ctrl/Cmd/Alt + 滚轮缩放；Shift+滚轮或无纵向溢出时普通滚轮横向滚动时间轴
   useEffect(() => {

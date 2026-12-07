@@ -193,7 +193,11 @@ app.include_router(cluster_training_router)
 app.include_router(dubbing_workflow_router)
 
 # 静态文件挂载：供前端加载视频、纯人声/BGM、单句 TTS 音频以及 Live2D/VRM 模型
+# assets/models 在本机可能是指向其他盘符的目录联接/符号链接，先挂载其解析后的真实目录以避免 Starlette 报 "Paths don't have the same drive"
+_models_dir = (config.ASSETS_DIR / "models").resolve()
+_models_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/workspace", StaticFiles(directory=str(config.WORKSPACE_DIR)), name="workspace")
+app.mount("/assets/models", StaticFiles(directory=str(_models_dir)), name="assets_models")
 app.mount("/assets", StaticFiles(directory=str(config.ASSETS_DIR)), name="assets")
 
 

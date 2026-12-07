@@ -1,0 +1,8 @@
+{
+  "status": "error",
+  "id": "mesob",
+  "duration": 157.776,
+  "gold_speakers": 4,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\mesob.rttm",
+  "error": "Runner qwen38_omni_flash failed on sample mesob window 0: Expecting ',' delimiter: line 1 column 1678 (char 1677)"
+}

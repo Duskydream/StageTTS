@@ -53,7 +53,7 @@ _DEFAULT_SYNTH_TARGET_DBFS = -19.0
 
 _EMOTION_SAMPLING: dict[str, dict[str, float | int]] = {
     "whisper": {"top_k": 12, "top_p": 0.88, "temperature": 0.80},
-    "sad": {"top_k": 15, "top_p": 0.90, "temperature": 0.85},
+    "sad": {"top_k": 18, "top_p": 0.94, "temperature": 0.94},
     "neutral": {"top_k": 15, "top_p": 0.92, "temperature": 0.88},
     "happy": {"top_k": 18, "top_p": 0.95, "temperature": 0.95},
     "angry": {"top_k": 18, "top_p": 0.95, "temperature": 0.95},
@@ -177,7 +177,10 @@ def _resolve_ref_for_segment(
 ) -> tuple[EmotionRef, Path] | None:
     if script.parse_backend == "whisperx_diarizen":
         references = character.emotion_refs if character else {}
-        candidates = [references.get("neutral")]
+        candidates = []
+        if segment.emotion != "neutral" and (exact := references.get(segment.emotion)) is not None:
+            candidates.append(exact)
+        candidates.append(references.get("neutral"))
         for ref in candidates:
             if ref is not None:
                 try:
@@ -769,7 +772,7 @@ def _synthesize_single_line(
         sampling["top_p"] = min(float(sampling["top_p"]), 0.85)
         sampling["temperature"] = min(float(sampling["temperature"]), 0.78)
     if final_sampling is not None and is_gpt:
-        sampling = final_sampling
+        sampling.update(final_sampling)
     base_seed = deterministic_seed(seg.id, seg.target_text, ref.text, ref_path.name)
     base_payload = {
         "text": prepared_text,
@@ -907,7 +910,7 @@ def synthesize_segments_grouped(
                 seg.status = "error"
                 errors.append(f"片段 #{seg.id} 目标台词为空，跳过合成")
                 continue
-            key = (speaker, "neutral" if fixed_reference else seg.emotion)
+            key = (speaker, seg.emotion)
             try:
                 if key not in resolved_refs:
                     resolved_refs[key] = _resolve_ref_for_segment(script, character, seg)
@@ -1022,7 +1025,7 @@ def synthesize_segments_grouped(
 
                     out_name = f"seg_{seg.id:04d}.wav"
                     try:
-                        ref_obj, ref_path = resolved_refs[(speaker, "neutral" if fixed_reference else seg.emotion)]
+                        ref_obj, ref_path = resolved_refs[(speaker, seg.emotion)]
                         raw_wav = tmp_dir / out_name
                         aux_paths: list[Path] = []
                         if accepts_extended_args and not fixed_reference:

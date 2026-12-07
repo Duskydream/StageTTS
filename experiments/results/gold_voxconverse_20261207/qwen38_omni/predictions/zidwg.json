@@ -1,0 +1,117 @@
+{
+  "status": "ok",
+  "id": "zidwg",
+  "duration": 173.27,
+  "gold_speakers": 7,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\zidwg.rttm",
+  "elapsed_seconds": 25.442,
+  "cost_usd": 0.001232,
+  "usage": {
+    "input_tokens": 2188,
+    "output_tokens": 1922
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 29.84,
+      "speaker": "SPEAKER_00",
+      "text": "It is controversy pitting parents and students against each other. About 600 people packed a meeting in Pickens County last night to discuss a proposal to allow transgender students to use the bathroom of the sex that they identify with. For now, the superintendent has suspended making a decision, saying he wants to weigh the options to avoid a lawsuit that could bankrupt the district. Similar cases in other states could influence what happens here. Joe Hankey explains for us tonight."
+    },
+    {
+      "start": 30.24,
+      "end": 43.76,
+      "speaker": "SPEAKER_01",
+      "text": "Well, Jeff, as of right now, students in Pickens County at the schools there who identify as transgender can use a gender-neutral bathroom. But coming up, arguments in a case out of Florida could influence what happens here at Georgia schools."
+    },
+    {
+      "start": 44.48,
+      "end": 52.96,
+      "speaker": "SPEAKER_01",
+      "text": "A proposed Pickens County school policy change to allow transgender students to use the bathroom of the sex they identify with led to a lengthy debate Monday night."
+    },
+    {
+      "start": 53.04,
+      "end": 59.12,
+      "speaker": "SPEAKER_02",
+      "text": "This is gonna happen. So let's be standing together hand in hand for our kids."
+    },
+    {
+      "start": 59.12,
+      "end": 67.04,
+      "speaker": "SPEAKER_03",
+      "text": "Because before, if a man, if you walked in, were trying to go into a women's bathroom, I would say, hold up, what you doing?"
+    },
+    {
+      "start": 67.12,
+      "end": 77.84,
+      "speaker": "SPEAKER_01",
+      "text": "A majority of parents opposed the proposal and Superintendent Carlton Wilson heard calls for him to toss out the proposal or resign. Wilson says he is weighing concerns from parents but also legal advice."
+    },
+    {
+      "start": 77.84,
+      "end": 90.0,
+      "speaker": "SPEAKER_04",
+      "text": "Been told by legal counsel, uh, several different legal counsels that upon receiving a lawsuit that we will be, we will lose that lawsuit and it will cost us anywhere from several thousands dollars."
+    },
+    {
+      "start": 80.0,
+      "end": 90.96,
+      "speaker": "SPEAKER_04",
+      "text": "Several different legal counsels that upon receiving a lawsuit that we will be we will lose that lawsuit and it will cost us anywhere from several thousands dollars up to a million dollars."
+    },
+    {
+      "start": 91.04,
+      "end": 102.08,
+      "speaker": "SPK_W06",
+      "text": "In Georgia, there are no laws protecting transgender students wanting to use a particular bathroom, but the ACLU of Georgia says federally the 14th Amendment and Title IX allow students to use the bathroom they identify with."
+    },
+    {
+      "start": 102.16,
+      "end": 107.68,
+      "speaker": "SPK_W07",
+      "text": "The 14th Amendment guarantees you certain rights of privacy and gender identity would go under that."
+    },
+    {
+      "start": 107.84,
+      "end": 119.68,
+      "speaker": "SPK_W07",
+      "text": "And going into Title IX means that there's no sex discrimination that happens between in school systems. So your gender identity should not be one of those type of situations."
+    },
+    {
+      "start": 119.76,
+      "end": 130.32,
+      "speaker": "SPK_W06",
+      "text": "In August, a federal judge in Virginia ruled in favor of Gavin Grimm, who is transgender. His school district barred him from using the boys' bathroom, but the ban was struck down as unconstitutional and discriminatory under Title IX."
+    },
+    {
+      "start": 130.64,
+      "end": 148.64,
+      "speaker": "SPK_W06",
+      "text": "In Florida, Drew Adams also sued his school district after it said he could only use gender-neutral bathrooms. Adams won, and now the school district has appealed to the U.S. 11th Circuit of Appeals in Atlanta, a court covering three states including Georgia. Arguments will be heard in December, and his attorney with Lambda Legal says the case could set legal precedent."
+    },
+    {
+      "start": 148.88,
+      "end": 156.48,
+      "speaker": "SPK_W08",
+      "text": "While it will involve Drew Adams specifically, should provide critical guidance for schools throughout Georgia, Florida, and Alabama."
+    },
+    {
+      "start": 157.2,
+      "end": 170.0,
+      "speaker": "SPK_W06",
+      "text": "We have left messages today with the Pickens County superintendent to ask if he has any updates on when he will make a decision about a permanent policy. I'm told the school board is having an emergency meeting in executive session tonight on this topic. Coming up at six, I'll show you how other Georgia"
+    },
+    {
+      "start": 160.0,
+      "end": 172.48,
+      "speaker": "SPK_W06",
+      "text": "if he has any updates on when he will make a decision about a permanent policy. I'm told the school board is having an emergency meeting in executive session tonight on this topic. Coming up at six, I'll show you how other Georgia school districts are already handling this issue. Jeff."
+    },
+    {
+      "start": 172.48,
+      "end": 173.27,
+      "speaker": "SPK_W09",
+      "text": "A stage full of"
+    }
+  ]
+}

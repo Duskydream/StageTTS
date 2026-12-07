@@ -1,0 +1,96 @@
+{
+  "system": "Qwen3.8-Omni-Flash (90s/10s via 3425)",
+  "model": "qwen-cn/qwen3.8-omni-flash",
+  "evaluated": 11,
+  "total_target": 12,
+  "errors": [
+    {
+      "id": "mesob",
+      "error": "Runner qwen38_omni_flash failed on sample mesob window 0: Expecting ',' delimiter: line 1 column 1678 (char 1677)"
+    }
+  ],
+  "audio_seconds": 1974.1,
+  "infer_seconds": 344.63,
+  "rtf": 0.175,
+  "cost_usd_total": 0.01583,
+  "strict_der_pct": 28.4,
+  "strict_miss_pct": 5.86,
+  "strict_fa_pct": 5.79,
+  "strict_conf_pct": 16.74,
+  "dub_der_pct": 24.54,
+  "mean_jer_pct": 27.28,
+  "spk_count_mae": 1.18,
+  "bf1_025_pct": 52.1,
+  "bf1_050_pct": 60.6,
+  "total_segments": 265,
+  "tiny_lt125_pct": 18.1,
+  "short_lt250_pct": 31.7,
+  "per_recording": [
+    {
+      "id": "asxwr",
+      "der_strict_pct": 22.97,
+      "der_dub_pct": 20.29,
+      "jer_pct": 19.63
+    },
+    {
+      "id": "bwzyf",
+      "der_strict_pct": 2.77,
+      "der_dub_pct": 1.32,
+      "jer_pct": 5.39
+    },
+    {
+      "id": "ehpau",
+      "der_strict_pct": 23.29,
+      "der_dub_pct": 11.73,
+      "jer_pct": 29.37
+    },
+    {
+      "id": "eziem",
+      "der_strict_pct": 46.01,
+      "der_dub_pct": 39.72,
+      "jer_pct": 60.51
+    },
+    {
+      "id": "fsaal",
+      "der_strict_pct": 25.64,
+      "der_dub_pct": 23.55,
+      "jer_pct": 28.16
+    },
+    {
+      "id": "ipqqq",
+      "der_strict_pct": 41.32,
+      "der_dub_pct": 38.82,
+      "jer_pct": 34.99
+    },
+    {
+      "id": "nxgad",
+      "der_strict_pct": 18.73,
+      "der_dub_pct": 3.87,
+      "jer_pct": 19.01
+    },
+    {
+      "id": "tiams",
+      "der_strict_pct": 9.15,
+      "der_dub_pct": 7.77,
+      "jer_pct": 22.22
+    },
+    {
+      "id": "xiglo",
+      "der_strict_pct": 27.47,
+      "der_dub_pct": 25.35,
+      "jer_pct": 45.42
+    },
+    {
+      "id": "xmfzh",
+      "der_strict_pct": 32.2,
+      "der_dub_pct": 30.47,
+      "jer_pct": 22.44
+    },
+    {
+      "id": "zidwg",
+      "der_strict_pct": 35.81,
+      "der_dub_pct": 33.99,
+      "jer_pct": 12.9
+    }
+  ]
+}

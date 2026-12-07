@@ -1,0 +1,315 @@
+{
+  "status": "ok",
+  "id": "ehpau",
+  "duration": 155.376,
+  "gold_speakers": 3,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ehpau.rttm",
+  "elapsed_seconds": 33.466,
+  "cost_usd": 0.001524,
+  "usage": {
+    "input_tokens": 1755,
+    "output_tokens": 2682
+  },
+  "segments": [
+    {
+      "start": 0.08,
+      "end": 1.76,
+      "speaker": "SPEAKER_00",
+      "text": "How did you feel hearing that?"
+    },
+    {
+      "start": 4.32,
+      "end": 6.96,
+      "speaker": "SPEAKER_01",
+      "text": "Well, obviously it was very offensive."
+    },
+    {
+      "start": 7.12,
+      "end": 9.68,
+      "speaker": "SPEAKER_01",
+      "text": "However, I think it's totally irrelevant."
+    },
+    {
+      "start": 9.68,
+      "end": 17.68,
+      "speaker": "SPEAKER_01",
+      "text": "I mean, it was so long ago, and I do believe that most men will talk about women in ways that they would never talk about publicly."
+    },
+    {
+      "start": 17.68,
+      "end": 26.08,
+      "speaker": "SPEAKER_01",
+      "text": "And of course, if they would have known that they were being recorded, there's no doubt in my mind the conversation would have been totally different."
+    },
+    {
+      "start": 26.4,
+      "end": 27.84,
+      "speaker": "SPEAKER_01",
+      "text": "Nobody is perfect."
+    },
+    {
+      "start": 28.4,
+      "end": 29.6,
+      "speaker": "SPEAKER_01",
+      "text": "Here's the issues."
+    },
+    {
+      "start": 30.72,
+      "end": 34.24,
+      "speaker": "SPEAKER_01",
+      "text": "Last night in that debate, they defined their issues."
+    },
+    {
+      "start": 34.56,
+      "end": 36.24,
+      "speaker": "SPEAKER_01",
+      "text": "They lined the marks in the sand."
+    },
+    {
+      "start": 36.96,
+      "end": 38.8,
+      "speaker": "SPEAKER_01",
+      "text": "Number one, Roe v."
+    },
+    {
+      "start": 38.8,
+      "end": 38.88,
+      "speaker": "SPEAKER_01",
+      "text": "Wade."
+    },
+    {
+      "start": 40.16,
+      "end": 44.32,
+      "speaker": "SPEAKER_01",
+      "text": "Okay, Hillary Clinton doesn't care about murdering babies."
+    },
+    {
+      "start": 44.72,
+      "end": 46.64,
+      "speaker": "SPEAKER_01",
+      "text": "Dismembering abortions."
+    },
+    {
+      "start": 47.04,
+      "end": 48.24,
+      "speaker": "SPEAKER_01",
+      "text": "That's okay with her."
+    },
+    {
+      "start": 48.88,
+      "end": 49.2,
+      "speaker": "SPEAKER_01",
+      "text": "Okay?"
+    },
+    {
+      "start": 49.2,
+      "end": 49.92,
+      "speaker": "SPEAKER_00",
+      "text": "Wait a second."
+    },
+    {
+      "start": 50.16,
+      "end": 51.2,
+      "speaker": "SPEAKER_01",
+      "text": "Religious freedom."
+    },
+    {
+      "start": 51.2,
+      "end": 51.6,
+      "speaker": "SPEAKER_00",
+      "text": "We're talking."
+    },
+    {
+      "start": 51.6,
+      "end": 52.0,
+      "speaker": "SPEAKER_01",
+      "text": "Oh, yes, yes, yes."
+    },
+    {
+      "start": 52.0,
+      "end": 57.2,
+      "speaker": "SPEAKER_00",
+      "text": "I appreciate you talking about substance and that is important, Vicky, but we're talking about locker room conversation."
+    },
+    {
+      "start": 57.2,
+      "end": 57.52,
+      "speaker": "SPEAKER_01",
+      "text": "Yes."
+    },
+    {
+      "start": 57.52,
+      "end": 65.28,
+      "speaker": "SPEAKER_00",
+      "text": "My question was about, is it okay that a man who wants to be the president of the free world is bragging and admits to it?"
+    },
+    {
+      "start": 65.28,
+      "end": 67.68,
+      "speaker": "SPEAKER_00",
+      "text": "And yes, he's apologized to sexual assault."
+    },
+    {
+      "start": 67.68,
+      "end": 69.44,
+      "speaker": "SPEAKER_01",
+      "text": "Yeah, well, that's wrong."
+    },
+    {
+      "start": 69.44,
+      "end": 69.52,
+      "speaker": "SPEAKER_01",
+      "text": "Okay."
+    },
+    {
+      "start": 69.92,
+      "end": 74.48,
+      "speaker": "SPEAKER_01",
+      "text": "Yes, but that is wrong, absolutely."
+    },
+    {
+      "start": 74.88,
+      "end": 77.52,
+      "speaker": "SPEAKER_01",
+      "text": "But here's the thing, he's not running to be the pope."
+    },
+    {
+      "start": 77.76,
+      "end": 80.16,
+      "speaker": "SPEAKER_01",
+      "text": "Look at the culture of our country."
+    },
+    {
+      "start": 81.04,
+      "end": 87.76,
+      "speaker": "SPEAKER_01",
+      "text": "Everybody knew he had strip clubs, but still the millions of people chose him to be the nominee."
+    },
+    {
+      "start": 87.84,
+      "end": 91.68,
+      "speaker": "SPEAKER_01",
+      "text": "I mean, this is the this is the kind of person that needs to lead our country."
+    },
+    {
+      "start": 91.92,
+      "end": 93.84,
+      "speaker": "SPEAKER_01",
+      "text": "God can use anybody."
+    },
+    {
+      "start": 94.16,
+      "end": 96.08,
+      "speaker": "SPEAKER_01",
+      "text": "He used he used the harlots."
+    },
+    {
+      "start": 98.08,
+      "end": 101.68,
+      "speaker": "SPEAKER_01",
+      "text": "And that's the thing. It's all about what God can do."
+    },
+    {
+      "start": 102.4,
+      "end": 103.36,
+      "speaker": "SPEAKER_01",
+      "text": "God can do this."
+    },
+    {
+      "start": 103.52,
+      "end": 104.72,
+      "speaker": "SPEAKER_01",
+      "text": "God can use this man."
+    },
+    {
+      "start": 105.52,
+      "end": 106.56,
+      "speaker": "SPEAKER_02",
+      "text": "But you know, the things that we heard"
+    },
+    {
+      "start": 106.56,
+      "end": 107.6,
+      "speaker": "SPEAKER_01",
+      "text": "It's all a part of it."
+    },
+    {
+      "start": 108.32,
+      "end": 113.28,
+      "speaker": "SPEAKER_02",
+      "text": "from this adult man who is running to be president of the United States."
+    },
+    {
+      "start": 113.92,
+      "end": 117.76,
+      "speaker": "SPEAKER_02",
+      "text": "Millions of children heard that, boys and girls."
+    },
+    {
+      "start": 118.08,
+      "end": 123.52,
+      "speaker": "SPEAKER_02",
+      "text": "And boys may may take their cues from this guy who wants to be our president."
+    },
+    {
+      "start": 124.24,
+      "end": 125.44,
+      "speaker": "SPEAKER_02",
+      "text": "And behave in accordance with"
+    },
+    {
+      "start": 125.44,
+      "end": 128.24,
+      "speaker": "SPEAKER_01",
+      "text": "Okay, but here's the thing, when Bill Clinton was president,"
+    },
+    {
+      "start": 128.64,
+      "end": 134.88,
+      "speaker": "SPEAKER_01",
+      "text": "when Bill Clinton was president, my children came home from school and they had no idea it was actually called the Oval Office."
+    },
+    {
+      "start": 135.04,
+      "end": 140.32,
+      "speaker": "SPEAKER_01",
+      "text": "They thought it was called the Oral Office because of the the the talk in the elementary schools."
+    },
+    {
+      "start": 140.64,
+      "end": 144.8,
+      "speaker": "SPEAKER_01",
+      "text": "Bill Clinton educated my children at a much younger age than I wanted to."
+    },
+    {
+      "start": 144.88,
+      "end": 147.68,
+      "speaker": "SPEAKER_03",
+      "text": "But Vicki, Bill Clinton isn't running for president right now."
+    },
+    {
+      "start": 147.68,
+      "end": 148.0,
+      "speaker": "SPEAKER_02",
+      "text": "Exactly."
+    },
+    {
+      "start": 148.0,
+      "end": 149.36,
+      "speaker": "SPEAKER_03",
+      "text": "We're talking about Hillary Clinton."
+    },
+    {
+      "start": 149.36,
+      "end": 151.44,
+      "speaker": "SPEAKER_01",
+      "text": "No, but his wife is. His wife is."
+    },
+    {
+      "start": 151.68,
+      "end": 155.12,
+      "speaker": "SPEAKER_01",
+      "text": "And they are a pair. The two are one."
+    }
+  ]
+}

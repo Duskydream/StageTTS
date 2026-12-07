@@ -1,0 +1,237 @@
+{
+  "status": "ok",
+  "id": "fsaal",
+  "duration": 198.36,
+  "gold_speakers": 7,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\fsaal.rttm",
+  "elapsed_seconds": 42.028,
+  "cost_usd": 0.001951,
+  "usage": {
+    "input_tokens": 2528,
+    "output_tokens": 3345
+  },
+  "segments": [
+    {
+      "start": 1.76,
+      "end": 3.28,
+      "speaker": "SPEAKER_00",
+      "text": "I've never had a subpoena."
+    },
+    {
+      "start": 3.28,
+      "end": 7.6,
+      "speaker": "SPEAKER_01",
+      "text": "You state that you never received a subpoena. You did get one in March."
+    },
+    {
+      "start": 9.2,
+      "end": 15.28,
+      "speaker": "SPEAKER_02",
+      "text": "A war of words erupting over Hillary Clinton's exclusive interview here on CNN, and we're back with our panel."
+    },
+    {
+      "start": 15.84,
+      "end": 21.04,
+      "speaker": "SPEAKER_02",
+      "text": "Dan Pfeiffer, I'll start with you, the Democrat here. Did Hillary Clinton step in it when she said she didn't receive a subpoena?"
+    },
+    {
+      "start": 21.6,
+      "end": 28.4,
+      "speaker": "SPEAKER_03",
+      "text": "Well, look, I think she was technically correct, but probably overly precise, because if you spend the next few hours and days explaining what you mean, that's probably not ideal."
+    },
+    {
+      "start": 28.8,
+      "end": 38.64,
+      "speaker": "SPEAKER_03",
+      "text": "Obviously, but she, I think ultimately she achieved her strategic objective here, which was probably survive and do so and sort of end the media countdown clock for when will the interview start."
+    },
+    {
+      "start": 39.04,
+      "end": 44.32,
+      "speaker": "SPEAKER_03",
+      "text": "And she got an opportunity to do what I know she really wanted to do, which was paint the entire Republican Party with a Donald Trump brush."
+    },
+    {
+      "start": 44.32,
+      "end": 46.4,
+      "speaker": "SPEAKER_03",
+      "text": "So I think all in all, she did fine."
+    },
+    {
+      "start": 46.48,
+      "end": 55.12,
+      "speaker": "SPEAKER_03",
+      "text": "Over the course of time, she's going to have to, I think in these interviews, use them more as an opportunity to get her message out and less like a task to be endured."
+    },
+    {
+      "start": 55.28,
+      "end": 58.16,
+      "speaker": "SPEAKER_03",
+      "text": "But that's an easy thing for an operative to say to a candidate."
+    },
+    {
+      "start": 58.88,
+      "end": 64.24,
+      "speaker": "SPEAKER_02",
+      "text": "Okay, so let's talk to the person who ended that sit-in waiting for that national interview."
+    },
+    {
+      "start": 64.24,
+      "end": 65.04,
+      "speaker": "SPEAKER_02",
+      "text": "Congratulations, Brianna."
+    },
+    {
+      "start": 65.36,
+      "end": 69.04,
+      "speaker": "SPEAKER_02",
+      "text": "What was your read on how she handled the trust question in particular?"
+    },
+    {
+      "start": 69.12,
+      "end": 79.6,
+      "speaker": "SPEAKER_04",
+      "text": "I was surprised that she didn't show a little more contrition because talking to Democrats, including Democrats who really want to see her in the White House, they'll say she didn't handle the email situation right."
+    },
+    {
+      "start": 80.0,
+      "end": 84.64,
+      "speaker": "SPEAKER_04",
+      "text": "The Clinton Foundation controversy, that's also a self-inflicted wound."
+    },
+    {
+      "start": 83.88,
+      "end": 87.68,
+      "speaker": "SPEAKER_04",
+      "text": "And so I'm surprised that she didn't give more on that."
+    },
+    {
+      "start": 87.68,
+      "end": 92.64,
+      "speaker": "SPEAKER_04",
+      "text": "You said she's technically correct. I would say actually she's technically incorrect to say I've never had a subpoena."
+    },
+    {
+      "start": 92.64,
+      "end": 93.68,
+      "speaker": "SPEAKER_04",
+      "text": "That's not correct."
+    },
+    {
+      "start": 94.08,
+      "end": 100.56,
+      "speaker": "SPEAKER_04",
+      "text": "If you put in the context, what the campaign will say is that I was asking her about"
+    },
+    {
+      "start": 101.28,
+      "end": 105.84,
+      "speaker": "SPEAKER_04",
+      "text": "facing a subpoena that she wiped her server, they'll say that's not true."
+    },
+    {
+      "start": 105.84,
+      "end": 110.8,
+      "speaker": "SPEAKER_04",
+      "text": "But the other thing is the campaign hasn't been clear about when she wiped her server of her work emails."
+    },
+    {
+      "start": 111.04,
+      "end": 118.24,
+      "speaker": "SPEAKER_04",
+      "text": "So there's no way to even really completely fact check what she's saying because they don't want to get into all of the details of those things."
+    },
+    {
+      "start": 118.48,
+      "end": 124.4,
+      "speaker": "SPEAKER_04",
+      "text": "But I did think on the email answer, there were a number of things that didn't stand, that didn't pass the fact check."
+    },
+    {
+      "start": 124.4,
+      "end": 129.44,
+      "speaker": "SPEAKER_04",
+      "text": "Where, you know, she's basically arguing here, you know, I didn't delete the emails while under a subpoena."
+    },
+    {
+      "start": 129.68,
+      "end": 132.88,
+      "speaker": "SPEAKER_04",
+      "text": "When your argument is I wiped my server, but it was when I wasn't under a subpoena."
+    },
+    {
+      "start": 132.88,
+      "end": 136.88,
+      "speaker": "SPEAKER_04",
+      "text": "I don't know that you're really on some tremendous moral high ground."
+    },
+    {
+      "start": 136.88,
+      "end": 141.6,
+      "speaker": "SPEAKER_05",
+      "text": "Really quick from both of you, was there an uh-oh moment for Republicans saying, oh, that was good, we're in trouble?"
+    },
+    {
+      "start": 141.84,
+      "end": 142.8,
+      "speaker": "SPEAKER_06",
+      "text": "Probably too much of one."
+    },
+    {
+      "start": 142.8,
+      "end": 144.4,
+      "speaker": "SPEAKER_06",
+      "text": "Look, Hillary Clinton's not trustworthy."
+    },
+    {
+      "start": 144.4,
+      "end": 145.68,
+      "speaker": "SPEAKER_06",
+      "text": "Politicians aren't trustworthy."
+    },
+    {
+      "start": 145.68,
+      "end": 151.84,
+      "speaker": "SPEAKER_06",
+      "text": "And you're not going to win in 2016 by just asserting something that's built into most people's baseline that you can't trust Hillary Clinton."
+    },
+    {
+      "start": 152.16,
+      "end": 156.08,
+      "speaker": "SPEAKER_06",
+      "text": "You've got to show that you actually have positive solutions, that you can make life better for people."
+    },
+    {
+      "start": 156.32,
+      "end": 162.4,
+      "speaker": "SPEAKER_06",
+      "text": "And if the Republican Party does that and couples it with Hillary Clinton's lack of trustworthiness, I think she's the ideal person to go up against."
+    },
+    {
+      "start": 162.5,
+      "end": 168.5,
+      "speaker": "SPEAKER_05",
+      "text": "And and I guess when I meant uh-oh, what I mean is Republicans worried because she's strong on something."
+    },
+    {
+      "start": 168.8,
+      "end": 193.5,
+      "speaker": "SPEAKER_04",
+      "text": "Uh, I I didn't have an uh-oh moment. I had I I I had a moment that I thought I'd never had. She she actually makes me miss Obama because she's so scripted, so canned, so boring. It was a snooze fest. It was like, you know, Brianna was interviewing a, you know, this this person that just bobbed her head up and bobbed her head up and down every time she asked a question. I thought it was a very difficult interview to conduct because she wasn't giving you anything."
+    },
+    {
+      "start": 193.5,
+      "end": 195.5,
+      "speaker": "SPEAKER_05",
+      "text": "You know what I wish? I wish you would come here and tell us what you really thought."
+    },
+    {
+      "start": 195.5,
+      "end": 198.36,
+      "speaker": "SPEAKER_04",
+      "text": "Really? Stand by, guys."
+    }
+  ]
+}

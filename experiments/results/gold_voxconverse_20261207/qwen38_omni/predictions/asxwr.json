@@ -1,0 +1,153 @@
+{
+  "status": "ok",
+  "id": "asxwr",
+  "duration": 237.767,
+  "gold_speakers": 3,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\asxwr.rttm",
+  "elapsed_seconds": 32.363,
+  "cost_usd": 0.001504,
+  "usage": {
+    "input_tokens": 2709,
+    "output_tokens": 2335
+  },
+  "segments": [
+    {
+      "start": 0.32,
+      "end": 8.72,
+      "speaker": "SPEAKER_00",
+      "text": "First up, however, South Carolina Republican Senator Tim Scott and Congressman Trey Gowdy, they are out with a brand new book together on divisiveness in DC."
+    },
+    {
+      "start": 8.72,
+      "end": 15.52,
+      "speaker": "SPEAKER_00",
+      "text": "They say they got the idea for the book after the 2015 church shooting in Charleston, South Carolina."
+    },
+    {
+      "start": 15.84,
+      "end": 21.04,
+      "speaker": "SPEAKER_00",
+      "text": "The book is called Unified: How Our Unlikely Friendship Gives Us Hope for a Divided Country."
+    },
+    {
+      "start": 21.36,
+      "end": 23.84,
+      "speaker": "SPEAKER_00",
+      "text": "Joining me now, Senator Scott and Congressman Gowdy."
+    },
+    {
+      "start": 24.16,
+      "end": 26.24,
+      "speaker": "SPEAKER_00",
+      "text": "So, gentlemen, we're going to get to the book in just a moment."
+    },
+    {
+      "start": 26.24,
+      "end": 32.48,
+      "speaker": "SPEAKER_00",
+      "text": "First up, a shooting brought the two of you together, a horrific tragedy in your home state."
+    },
+    {
+      "start": 32.8,
+      "end": 34.56,
+      "speaker": "SPEAKER_00",
+      "text": "Are guns tearing us apart?"
+    },
+    {
+      "start": 35.68,
+      "end": 42.88,
+      "speaker": "SPEAKER_01",
+      "text": "I think the gun issue you could argue is, and I think there's a pretty reasonable way to approach it is we just don't do it that way."
+    },
+    {
+      "start": 43.04,
+      "end": 47.84,
+      "speaker": "SPEAKER_01",
+      "text": "Our approach to debating this is you don't support the Second Amendment and you support mass killings."
+    },
+    {
+      "start": 47.84,
+      "end": 50.72,
+      "speaker": "SPEAKER_01",
+      "text": "And certainly there's something in the middle."
+    },
+    {
+      "start": 50.88,
+      "end": 53.84,
+      "speaker": "SPEAKER_01",
+      "text": "I was a gun prosecutor for almost two decades."
+    },
+    {
+      "start": 53.84,
+      "end": 59.84,
+      "speaker": "SPEAKER_01",
+      "text": "So what I always say is how are we doing enforcing the current panoply of gun laws that we have?"
+    },
+    {
+      "start": 59.84,
+      "end": 64.16,
+      "speaker": "SPEAKER_01",
+      "text": "And the reality is for eight years, even under President Obama, gun prosecutions went down."
+    },
+    {
+      "start": 64.56,
+      "end": 73.28,
+      "speaker": "SPEAKER_01",
+      "text": "So if you're advocating for a new group of laws to enforce, one of the first questions you're going to get is how are you doing with the current crop of laws?"
+    },
+    {
+      "start": 73.44,
+      "end": 76.96,
+      "speaker": "SPEAKER_01",
+      "text": "If the answer is not good, you have a hard time advocating for new ones."
+    },
+    {
+      "start": 77.12,
+      "end": 79.84,
+      "speaker": "SPEAKER_00",
+      "text": "Sorry, I had to lean into your shot there, they had to grab something from my chair."
+    },
+    {
+      "start": 79.92,
+      "end": 81.28,
+      "speaker": "SPEAKER_00",
+      "text": "It's a live show, it happens."
+    },
+    {
+      "start": 80.0,
+      "end": 106.88,
+      "speaker": "SPEAKER_00",
+      "text": "It's a live show, it happens. Uh, but there are a lot of laws on the books and there are a vast majority of gun owners in this country are trained, they are self-aware, and they're very cognizant of those laws and of gun safety. I think it's very disingenuous when we have tragedies like this to immediately spew talking points as we've seen from some of these CEOs as Deirdre Bolton points out. How do we elevate the conversation?"
+    },
+    {
+      "start": 106.88,
+      "end": 145.68,
+      "speaker": "SPK_W03",
+      "text": "Well, we have to get to the main, there is a common denominator that we should pay more attention to and that's the mental health of these shooters. The reality of it is that when you take a look at the one fact that seems to be pervasive, mass shooting after mass shooting after mass shooting, there is a mental instability that is a part and parcel to the actual conversation that we're not having. We're running to the weapon of choice when in fact whether it's the bombs in Austin, shootings in Charleston, shootings in California, the one thing that we basically see consistently are suicides that follow a lot of these shootings. I'd say that we're missing a key element and we should spend more time on that common denominator."
+    },
+    {
+      "start": 145.68,
+      "end": 170.0,
+      "speaker": "SPEAKER_00",
+      "text": "And we do, but we also have to be careful not to paint mental illness with a broad brush and not personify objects because I look at the person who tried to mow down and kill as many people as he could on Halloween in a car on a bike path here in New York City. You know, I look at the Austin bomber, I look at the Parkland shooter, and you know, we don't know much about the shooting today, but the element is these"
+    },
+    {
+      "start": 160.0,
+      "end": 182.36,
+      "speaker": "SPEAKER_00",
+      "text": "Bike path here in New York City. You know, I look at the Austin bomber, I look at the Parkland shooter, and you know, we don't know much about the shooting today, but the element is these are people who are able to dehumanize other people and they are so disconnected from human nature and the common bond that we have. And that, you know, as a parent, that worries me."
+    },
+    {
+      "start": 182.56,
+      "end": 217.84,
+      "speaker": "SPK_W04",
+      "text": "I think you said earlier, Kennedy, that you can't legislate against hate, and it's very hard to see into the soul and see how dark that soul really is. Without being able to do those two things, you have to look for things that unify our country and find a rallying point. I think the common denominator is a very important part of the equation. I also think the conversation that we need to have as a country continues to unfold. Listen, less than a month ago we passed an expansion of the background check system in the last legislative vehicle that passed through Congress. The reality of it is we continue to address the issue, but we're not addressing the fine points within the issue because it's not popular."
+    },
+    {
+      "start": 217.84,
+      "end": 237.767,
+      "speaker": "SPEAKER_00",
+      "text": "And also being disingenuous about it, saying things like we don't have any background checks. That's simply not true. What is true is I think people want us to come together. I think people want commonality. I think when people see the president sitting down with Chuck Schumer and Nancy Pelosi, they're curious about it, but they want something positive and constructive to come from that."
+    }
+  ]
+}

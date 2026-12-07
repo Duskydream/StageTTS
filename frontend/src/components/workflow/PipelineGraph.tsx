@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import "@xyflow/react/dist/style.css";
 import { Film, Maximize2, Play, RotateCcw } from "lucide-react";
 import { useProjectStore } from "../../store/useProjectStore";
+import { useThemeStore } from "../../store/useThemeStore";
 import { type StageFlowNode, useWorkflowStore } from "../../store/useWorkflowStore";
 import { pipelineNodeHint, pipelineStartForNode } from "../../types/workflow";
 import { PipelineRunControls } from "./PipelineRunControls";
@@ -29,6 +30,7 @@ const PipelineGraphInner: React.FC = () => {
   const setWorkspacePreset = useWorkflowStore((s) => s.setWorkspacePreset);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
   const isExporting = useProjectStore((s) => s.isExporting);
+  const theme = useThemeStore((s) => s.theme);
   const hasSegments = useProjectStore((s) => Boolean(s.script && s.script.segments.length > 0));
   const startStep = pipelineStartForNode(selectedNodeId);
   const selectedTitle = nodes.find((node) => node.id === selectedNodeId)?.data.title;
@@ -142,10 +144,11 @@ const PipelineGraphInner: React.FC = () => {
         proOptions={{ hideAttribution: true }}
       >
         <Background
-          variant={BackgroundVariant.Lines}
-          gap={24}
+          variant={theme === "light" ? BackgroundVariant.Dots : BackgroundVariant.Lines}
+          gap={theme === "light" ? 20 : 24}
+          size={theme === "light" ? 1.25 : 1}
           lineWidth={1}
-          color="rgba(255, 255, 255, 0.03)"
+          color={theme === "light" ? "rgba(15, 23, 42, 0.15)" : "rgba(255, 255, 255, 0.03)"}
         />
         <Controls position="bottom-left" />
       </ReactFlow>

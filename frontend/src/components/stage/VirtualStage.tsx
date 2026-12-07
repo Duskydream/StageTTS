@@ -609,7 +609,7 @@ export const VirtualStage: React.FC = () => {
 
       {/* 居中按画幅自适应的统一 PixiJS 画布区（contain 适配，任何面板比例下都不拉伸画面） */}
       <div
-        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
+        className={`stage-overlay relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
           cleanPresentMode ? "bg-[#0d0d0d] p-0" : "bg-[#111111] p-2"
         }`}
       >

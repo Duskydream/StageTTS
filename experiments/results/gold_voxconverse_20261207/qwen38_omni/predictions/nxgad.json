@@ -1,0 +1,273 @@
+{
+  "status": "ok",
+  "id": "nxgad",
+  "duration": 169.92,
+  "gold_speakers": 2,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\nxgad.rttm",
+  "elapsed_seconds": 32.827,
+  "cost_usd": 0.001534,
+  "usage": {
+    "input_tokens": 1874,
+    "output_tokens": 2666
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 4.08,
+      "speaker": "SPEAKER_00",
+      "text": "I want to understand because I think a lot of people are very fearful of this."
+    },
+    {
+      "start": 4.32,
+      "end": 5.6,
+      "speaker": "SPEAKER_00",
+      "text": "Do you know of specific"
+    },
+    {
+      "start": 5.6,
+      "end": 5.92,
+      "speaker": "SPEAKER_01",
+      "text": "Yes, they are."
+    },
+    {
+      "start": 6.08,
+      "end": 17.04,
+      "speaker": "SPEAKER_00",
+      "text": "Do you know of specific instances where people are completely bypassing what is actually a quite labyrinth process for getting into the country?"
+    },
+    {
+      "start": 17.04,
+      "end": 19.2,
+      "speaker": "SPEAKER_00",
+      "text": "I mean, are you aware of any specific instances?"
+    },
+    {
+      "start": 19.2,
+      "end": 23.68,
+      "speaker": "SPEAKER_01",
+      "text": "I would encourage you to look at the Office of Refugee Resettlement."
+    },
+    {
+      "start": 23.68,
+      "end": 24.0,
+      "speaker": "SPEAKER_01",
+      "text": "Yeah."
+    },
+    {
+      "start": 24.0,
+      "end": 25.68,
+      "speaker": "SPEAKER_00",
+      "text": "Look, I certainly will, but I'm asking you."
+    },
+    {
+      "start": 25.68,
+      "end": 26.72,
+      "speaker": "SPEAKER_00",
+      "text": "You're talking about this."
+    },
+    {
+      "start": 26.72,
+      "end": 34.0,
+      "speaker": "SPEAKER_01",
+      "text": "And then I would encourage you, I would encourage you to go and look at some of the reception centers and talk with some of the caseworkers."
+    },
+    {
+      "start": 34.0,
+      "end": 35.2,
+      "speaker": "SPEAKER_01",
+      "text": "And I think that that would probably broaden your"
+    },
+    {
+      "start": 35.2,
+      "end": 36.0,
+      "speaker": "SPEAKER_00",
+      "text": "But that's not my question."
+    },
+    {
+      "start": 36.0,
+      "end": 37.04,
+      "speaker": "SPEAKER_01",
+      "text": "broaden your"
+    },
+    {
+      "start": 37.04,
+      "end": 37.2,
+      "speaker": "SPEAKER_00",
+      "text": "That's not my question."
+    },
+    {
+      "start": 37.2,
+      "end": 52.48,
+      "speaker": "SPEAKER_00",
+      "text": "My question is, are you aware of, I mean, I can go to these centers and look at this, but are you aware of instances where people are just being allowed right into the US even though they can't make it through what is quite a complicated approval?"
+    },
+    {
+      "start": 52.48,
+      "end": 54.64,
+      "speaker": "SPEAKER_00",
+      "text": "There is a vetting system."
+    },
+    {
+      "start": 54.64,
+      "end": 55.92,
+      "speaker": "SPEAKER_00",
+      "text": "There is a strong vetting system."
+    },
+    {
+      "start": 55.92,
+      "end": 61.68,
+      "speaker": "SPEAKER_00",
+      "text": "And every time I've asked someone associated with the, because this is a real fear for so many Americans."
+    },
+    {
+      "start": 61.68,
+      "end": 63.44,
+      "speaker": "SPEAKER_00",
+      "text": "I've asked people associated with the Trump campaign and the Trump transition."
+    },
+    {
+      "start": 63.44,
+      "end": 64.0,
+      "speaker": "SPEAKER_01",
+      "text": "Yeah, sure."
+    },
+    {
+      "start": 64.0,
+      "end": 64.4,
+      "speaker": "SPEAKER_01",
+      "text": "Rightfully so."
+    },
+    {
+      "start": 64.4,
+      "end": 68.08,
+      "speaker": "SPEAKER_00",
+      "text": "And I've asked them, okay, well, what's going to change?"
+    },
+    {
+      "start": 68.08,
+      "end": 71.84,
+      "speaker": "SPEAKER_00",
+      "text": "And they don't describe any change from what we already have."
+    },
+    {
+      "start": 71.84,
+      "end": 76.24,
+      "speaker": "SPEAKER_00",
+      "text": "They just make it sound like there isn't any sort of vetting process when there actually is."
+    },
+    {
+      "start": 77.12,
+      "end": 87.04,
+      "speaker": "SPEAKER_01",
+      "text": "The things that need to change and what needs to be done until there is a vetting process where you know the individuals are who they claim to be."
+    },
+    {
+      "start": 87.44,
+      "end": 88.0,
+      "speaker": "SPEAKER_00",
+      "text": "But we have that."
+    },
+    {
+      "start": 88.0,
+      "end": 89.36,
+      "speaker": "SPEAKER_01",
+      "text": "Then what we should do."
+    },
+    {
+      "start": 89.44,
+      "end": 90.32,
+      "speaker": "SPEAKER_01",
+      "text": "No, we don't."
+    },
+    {
+      "start": 90.72,
+      "end": 98.64,
+      "speaker": "SPEAKER_01",
+      "text": "And you need to have the DHS secretary and the president be able to confirm to Congress. You also need to be able"
+    },
+    {
+      "start": 98.64,
+      "end": 104.24,
+      "speaker": "SPEAKER_00",
+      "text": "You know, Syrian refugees have to jump through hoops for two years before they come into the country."
+    },
+    {
+      "start": 104.24,
+      "end": 106.16,
+      "speaker": "SPEAKER_01",
+      "text": "Tell me what it's going to cost."
+    },
+    {
+      "start": 106.56,
+      "end": 123.2,
+      "speaker": "SPEAKER_01",
+      "text": "And look at what the cost has been, look at what the cost will continue to be, confirm criminal actions or lack thereof, and be able to put all of this on paper around specific individuals."
+    },
+    {
+      "start": 123.52,
+      "end": 126.24,
+      "speaker": "SPEAKER_01",
+      "text": "Are there those who are coming into this country"
+    },
+    {
+      "start": 124.0,
+      "end": 126.24,
+      "speaker": "SPEAKER_00",
+      "text": "But they have that, but Congressman,"
+    },
+    {
+      "start": 126.4,
+      "end": 127.68,
+      "speaker": "SPEAKER_00",
+      "text": "Congressman, they have that."
+    },
+    {
+      "start": 126.72,
+      "end": 128.8,
+      "speaker": "SPEAKER_01",
+      "text": "who deserve, there are some"
+    },
+    {
+      "start": 129.12,
+      "end": 130.24,
+      "speaker": "SPEAKER_00",
+      "text": "Congressman, they have that."
+    },
+    {
+      "start": 130.24,
+      "end": 131.2,
+      "speaker": "SPEAKER_01",
+      "text": "who come through, Brianna."
+    },
+    {
+      "start": 131.2,
+      "end": 135.04,
+      "speaker": "SPEAKER_00",
+      "text": "They have that. They know, they go through the process of looking for"
+    },
+    {
+      "start": 135.84,
+      "end": 139.36,
+      "speaker": "SPEAKER_01",
+      "text": "For many individuals, yes, you are correct."
+    },
+    {
+      "start": 139.76,
+      "end": 151.6,
+      "speaker": "SPEAKER_01",
+      "text": "But there again, I would encourage you, look at what is happening on the southern border and individuals that come there and talk with those caseworkers and they will tell you many times they do not know."
+    },
+    {
+      "start": 151.6,
+      "end": 157.44,
+      "speaker": "SPEAKER_00",
+      "text": "But where are the people who are slipping through that you are talking about?"
+    },
+    {
+      "start": 157.84,
+      "end": 169.28,
+      "speaker": "SPEAKER_01",
+      "text": "Ask DHS and ask the Office of Refugee Resettlement how they follow these individuals once they are released in the country, and many times they will tell you they do not know."
+    }
+  ]
+}

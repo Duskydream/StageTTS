@@ -1,0 +1,153 @@
+{
+  "status": "ok",
+  "id": "xmfzh",
+  "duration": 181.394,
+  "gold_speakers": 10,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xmfzh.rttm",
+  "elapsed_seconds": 33.505,
+  "cost_usd": 0.001628,
+  "usage": {
+    "input_tokens": 2317,
+    "output_tokens": 2725
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 14.0,
+      "speaker": "SPEAKER_00",
+      "text": "Can people understand that Trump is a phony, that Trump is a pathological liar and a racist, and that he lied to the American people during his campaign."
+    },
+    {
+      "start": 15.5,
+      "end": 38.5,
+      "speaker": "SPEAKER_01",
+      "text": "One of the hot points of tonight's Democratic debate with Senator Bernie Sanders taking a direct shot at President Trump as many of the Democratic candidates have done. The question is, is that a winning strategy when it comes to the 2020 election? A lot of people are going to be talking about that. Let's send it upstairs to our voter panel about those comments and more. Michael Dowd is in the watch room and Michael, what's the feeling up there?"
+    },
+    {
+      "start": 39.2,
+      "end": 57.9,
+      "speaker": "SPEAKER_02",
+      "text": "Yeah, Mark, whether or not that winning strategy could be going after Trump or not was a topic of conversation and a lot of the people up here felt that it was almost like a speed dating exercise. 20 candidates in two nights. So in that thought process, I wanted to ask them, you know, basically who's getting a second date, who may not, and who really just stood out. And we'll start with you, Phil, just really quick."
+    },
+    {
+      "start": 58.1,
+      "end": 64.9,
+      "speaker": "SPEAKER_03",
+      "text": "Yeah, I think I'm going to go on a date with Buttigieg and Harris. And I think that Biden's probably the most electable."
+    },
+    {
+      "start": 65.2,
+      "end": 66.4,
+      "speaker": "SPEAKER_02",
+      "text": "Okay, and what about you?"
+    },
+    {
+      "start": 67.6,
+      "end": 76.5,
+      "speaker": "SPEAKER_04",
+      "text": "I agree, Buttigieg and Harris were the ones that stood out for me in this debate, but I'm still shopping, you know, I'm still looking, I'm still, you know, watching what happens."
+    },
+    {
+      "start": 76.8,
+      "end": 78.2,
+      "speaker": "SPEAKER_02",
+      "text": "And what's kind of weighing in on your mind?"
+    },
+    {
+      "start": 78.8,
+      "end": 90.0,
+      "speaker": "SPEAKER_04",
+      "text": "Electability is huge. I want to know what names that Trump might make up for whoever candidate is running against him, and I imagine what that might be."
+    },
+    {
+      "start": 80.0,
+      "end": 91.04,
+      "speaker": "SPEAKER_04",
+      "text": "Electability is huge. Um, I want to know what uh names uh that Trump might make up for whoever candidate is running against him, and I imagine what that might be for anybody."
+    },
+    {
+      "start": 91.12,
+      "end": 92.32,
+      "speaker": "SPK_W06",
+      "text": "Okay, and moving on, for you."
+    },
+    {
+      "start": 92.8,
+      "end": 108.48,
+      "speaker": "SPEAKER_04",
+      "text": "Um, second date would be Senator Harris and Senator and Mayor Pete, since I can't quite pronounce his name, Buttigieg. Um, and I think Biden and uh Bernie still survive. Um, and again, I'm still shopping around. For me, it's whoever is going is going to be able to beat Trump. So any any one of them."
+    },
+    {
+      "start": 109.76,
+      "end": 110.0,
+      "speaker": "SPK_W06",
+      "text": "G."
+    },
+    {
+      "start": 110.64,
+      "end": 127.84,
+      "speaker": "SPK_W07",
+      "text": "Any functioning adult except Trump in 2020. Um, I again, I uh Kamala and uh Mayor Pete, and I I just they're both intelligent, they're both really on the ball, and I think that um I don't think Biden's gonna, I really don't think he's gonna represent us well."
+    },
+    {
+      "start": 128.24,
+      "end": 131.6,
+      "speaker": "SPK_W06",
+      "text": "And now we'll just move on to the other side. What about you? Who stood out for you?"
+    },
+    {
+      "start": 132.08,
+      "end": 143.36,
+      "speaker": "SPK_W08",
+      "text": "Uh, Senator Harris with her 3am agenda, I love that. And I I'm still looking at Biden, but I'm not stuck yet because I'm still taking in consideration, yes, last night's uh debate as well."
+    },
+    {
+      "start": 143.6,
+      "end": 144.32,
+      "speaker": "SPK_W06",
+      "text": "Okay. And you."
+    },
+    {
+      "start": 144.8,
+      "end": 153.76,
+      "speaker": "SPK_W09",
+      "text": "I don't have any names for you, but what stood out to me were the family values of democracy and bringing our nation back to that. So those candidates."
+    },
+    {
+      "start": 154.0,
+      "end": 154.72,
+      "speaker": "SPK_W06",
+      "text": "And last one."
+    },
+    {
+      "start": 155.04,
+      "end": 162.24,
+      "speaker": "SPEAKER_05",
+      "text": "Buttigieg, Harris tonight won it. Uh, I won't vote for either one of them, but they need to move beyond the platitudes to get electability and beat Trump."
+    },
+    {
+      "start": 162.48,
+      "end": 169.2,
+      "speaker": "SPK_W06",
+      "text": "And last question, after watching the debate, did anyone by a show of hands actually feel like they've found their candidate for 2020 at this point?"
+    },
+    {
+      "start": 169.68,
+      "end": 170.72,
+      "speaker": "SPK_W11",
+      "text": "I have one of them."
+    },
+    {
+      "start": 170.96,
+      "end": 178.88,
+      "speaker": "SPK_W06",
+      "text": "You think you have one of them. So still a long way to go as you can see from our voter panel, but we have a long way to go before that election season. We'll send it back over to you, Barkley."
+    },
+    {
+      "start": 178.88,
+      "end": 181.36,
+      "speaker": "SPK_W12",
+      "text": "Boy, a long way to go is right, Michael. Thanks."
+    }
+  ]
+}

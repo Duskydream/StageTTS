@@ -1,0 +1,165 @@
+{
+  "status": "ok",
+  "id": "ipqqq",
+  "duration": 337.189,
+  "gold_speakers": 6,
+  "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ipqqq.rttm",
+  "elapsed_seconds": 53.151,
+  "cost_usd": 0.002333,
+  "usage": {
+    "input_tokens": 4145,
+    "output_tokens": 3640
+  },
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 39.68,
+      "speaker": "SPEAKER_00",
+      "text": "I'm joined by a team of political insiders, Julie Erflie, Democratic political and communications consultant at Erflie Uncuffed, Democratic State Representative Reginald Bowling of Levine, and Roy Herrera, an attorney and advisor to Democratic candidates. Welcome to you all. We will be talking about what the candidates said tonight and how that resonated with Arizona Democratic voters. Democratic primary is in March 2020. I want to start with an exchange between Joe Biden and Senator Kamala Harris. I think it was the exchange of the night. Keep in mind, Joe Biden, in one poll at least, is ahead of Donald Trump in Arizona. Let's listen to that bite."
+    },
+    {
+      "start": 41.52,
+      "end": 47.68,
+      "speaker": "SPEAKER_01",
+      "text": "I did not oppose busing in America. What I opposed is busing ordered by the Department of Education."
+    },
+    {
+      "start": 47.84,
+      "end": 55.84,
+      "speaker": "SPEAKER_02",
+      "text": "Yeah, I was part of the second class to integrate Berkeley, California public schools almost two decades after Brown v. Board of Education."
+    },
+    {
+      "start": 55.84,
+      "end": 59.2,
+      "speaker": "SPEAKER_01",
+      "text": "Because your city council made that decision. It was a local decision."
+    },
+    {
+      "start": 59.2,
+      "end": 67.2,
+      "speaker": "SPEAKER_02",
+      "text": "So that's why the federal government must step in. That's why we have the Voting Rights Act and the Civil Rights Act. That's why we need to pass the Equality Act."
+    },
+    {
+      "start": 68.88,
+      "end": 81.04,
+      "speaker": "SPEAKER_00",
+      "text": "An intense exchange right there. Senator Harris taking on the front runner nationally, the front runner in Arizona. Julie Erflie, did that take Joe Biden down a notch here in Arizona?"
+    },
+    {
+      "start": 81.52,
+      "end": 99.44,
+      "speaker": "SPEAKER_03",
+      "text": "I think so. Actually, I think Harris did a phenomenal job. She was really the only one that differentiated herself from Biden, and I think she got him on the fence. He got a very, um, defensive when he was defending his record with her, not just on this issue but also on immigration. And so I think she notched up a little bit and I think Biden may have notched down."
+    },
+    {
+      "start": 99.72,
+      "end": 116.52,
+      "speaker": "SPEAKER_00",
+      "text": "So let's talk about the issues that'll matter to the Democratic candidates in the March 2020 primary. Uh, Reginald Bolding, we heard a lot about immigration, guns, race and politics, health care. Which one is number one if you're running for that, uh, to win in Arizona?"
+    },
+    {
+      "start": 116.72,
+      "end": 146.12,
+      "speaker": "SPK_W06",
+      "text": "Well, you know what's interesting, you know, when I think about, you know, uh, Senator Sanders and also, uh, Senator Harris, they talked about wealth inequality in in interesting ways. And when you think about Arizona, in 2016, you know, Prop 206 to raise the minimum wage, that would have beaten Donald Trump. When you think about the Red for Ed movement and teachers saying they want to ensure that they can work one job and put food on their table, wealth inequal— wealth inequality is a major issue here in Arizona, and I saw that as a big time issue here, uh, throughout this debate."
+    },
+    {
+      "start": 146.36,
+      "end": 156.32,
+      "speaker": "SPEAKER_00",
+      "text": "In 2018, Roy Herrera, health care was the big issue across the board in Arizona. They spent the first half hour talking about it. Will that still be number one in 2020?"
+    },
+    {
+      "start": 156.48,
+      "end": 170.0,
+      "speaker": "SPK_W05",
+      "text": "I think so. And I think what we saw tonight was a real debate, really over not so much the end goal, because I think most people agreed what the end goal is, which is universal coverage, but how to get there. And I think you saw a real sort of divide between candidates that were on the stage."
+    },
+    {
+      "start": 160.0,
+      "end": 209.04,
+      "speaker": "SPK_W05",
+      "text": "over not so much the end goal because I think most people agreed what the end goal is, which is universal coverage, but how to get there. And I think you saw a real sort of divide between candidates that were on the stage that wanted to get right to single payer, right for Medicare for all, and other people who wanted to build on Obamacare. And I think that was the big debate. If I had to guess, given that we had this debate in 2016 a little bit between Bernie and Hillary, that Democratic primary voters in Arizona will prefer a more incremental or a build on Obamacare model of getting to universal health care."
+    },
+    {
+      "start": 209.04,
+      "end": 213.04,
+      "speaker": "SPK_W07",
+      "text": "And yet I think they all raised their hand when they said do you when they were asked do you favor Medicare for all. Am I right?"
+    },
+    {
+      "start": 213.04,
+      "end": 229.04,
+      "speaker": "SPK_W05",
+      "text": "That's right. So again, and this was talked about by Senator Gillibrand and others, how do you get there, right? So is it is it you going there immediately or is it you sort of building towards that because it is true that a lot of people, a lot of millions of Americans, millions of Arizonans like their private health care. So how do you make that transition? And I think that was a major subject of the debate tonight."
+    },
+    {
+      "start": 229.04,
+      "end": 246.04,
+      "speaker": "SPK_W07",
+      "text": "Okay, I want to bring in last night's debate as well as you answer this question. It has to do with immigration. There was some discussion of immigration, not very deep perhaps. We're a border state. What did they say tonight that will connect with Democratic voters? And where does immigration rank with Democratic voters?"
+    },
+    {
+      "start": 240.0,
+      "end": 265.72,
+      "speaker": "SPK_W07",
+      "text": "who are human smugglers or drug traffickers and those who are crossing because their country is in turmoil. And that's a humanitarian crisis. I think that Julian Castro did a wonderful job of trying to differentiate that last night. I think tonight there was also some progress made, for instance by Senator Harris, in which she was talking about immigration as well. And I think it's keeping the focus on that humanitarian issue that's going to matter most to Arizona Democrats."
+    },
+    {
+      "start": 265.72,
+      "end": 283.64,
+      "speaker": "SPK_W09",
+      "text": "And this question will be for all of you. There's a lot of anger at President Trump among Democrats here in Arizona. We hardly heard his name mentioned last night. Tonight I heard it maybe half a dozen times, maybe more. Should President Trump be more of an issue for a candidate who wants to win Arizona?"
+    },
+    {
+      "start": 283.64,
+      "end": 308.04,
+      "speaker": "SPK_W10",
+      "text": "Well, what we know here about candidates and constituents in Arizona is that they want issues that matter most to them. So I think we run the risk of just making it directly about President Trump. You do have to layer in some of the horrible policies that he's had, but you have to talk about how you're going to put food on the table for families. I mean, and that is going to be a key issue."
+    },
+    {
+      "start": 308.04,
+      "end": 311.44,
+      "speaker": "SPK_W09",
+      "text": "Okay, real quick. Should Trump be an issue, yes or no?"
+    },
+    {
+      "start": 311.44,
+      "end": 329.96,
+      "speaker": "SPK_W10",
+      "text": "Well, I think what we talked about a lot about tonight was on values, right? I mean, that's a common topic with all of these issues. Immigration, income inequality, health care. It's all about values and whether they reflect America, whether they reflect Arizona, and certainly whether they reflect Democratic voters in the primary. That was the debate tonight. I think with immigration, that's going to be a big issue."
+    },
+    {
+      "start": 330.0,
+      "end": 330.56,
+      "speaker": "SPK_W10",
+      "text": "All right."
+    },
+    {
+      "start": 330.64,
+      "end": 331.04,
+      "speaker": "SPK_W11",
+      "text": "No."
+    },
+    {
+      "start": 331.04,
+      "end": 331.68,
+      "speaker": "SPK_W10",
+      "text": "No? Okay."
+    },
+    {
+      "start": 331.68,
+      "end": 336.0,
+      "speaker": "SPK_W11",
+      "text": "We're giving him too much attention. And I think it's smart to keep it about the candidate."
+    },
+    {
+      "start": 336.16,
+      "end": 337.189,
+      "speaker": "SPK_W10",
+      "text": "Got to end it there."
+    }
+  ]
+}
