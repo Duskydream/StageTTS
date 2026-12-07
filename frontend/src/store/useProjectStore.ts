@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import {
   ApiError,
+  type ClearDubbingResponse,
+  clearProjectDubbing as apiClearProjectDubbing,
   deleteProject as apiDeleteProject,
   renameProject as apiRenameProject,
   restoreProjectSnapshot as apiRestoreProjectSnapshot,
@@ -178,6 +180,7 @@ interface ProjectState {
   updateCharacter: (speakerKey: string, patch: Partial<CharacterConfig>) => void;
   addCharacter: (name: string) => string | null;
   mergeCharacters: (source: string, destination: string) => void;
+  deleteCharacter: (speakerKey: string) => boolean;
   selectStageLayer: (layerId: string | null) => void;
   ensureStageInitialized: () => StageConfig | null;
   updateStage: (
@@ -214,6 +217,11 @@ interface ProjectState {
     message: string;
     issues?: string[];
   }>;
+  clearDubbing: (options?: {
+    segmentIds?: number[];
+    speaker?: string;
+    clearFinetuneWeights?: boolean;
+  }) => Promise<ClearDubbingResponse | null>;
   exportProjectVideo: (options?: {
     range?: TimeRange | null;
     burnWatermark?: boolean;
@@ -398,6 +406,61 @@ function applyPatchToSegments(
       segments,
     },
     markedPendingIds,
+  };
+}
+
+function syncEvidenceSegmentLinks(
+  evidence: ProjectScript["evidence"],
+  segments: Segment[],
+  addedSplitLink?: {
+    newId: number;
+    translationUnitIds?: string[];
+    performanceUnitIds?: string[];
+  },
+): ProjectScript["evidence"] {
+  if (!evidence) {
+    return evidence;
+  }
+  const validIds = new Set(segments.map((seg) => seg.id));
+  const addTransIds = new Set(addedSplitLink?.translationUnitIds ?? []);
+  const addPerfIds = new Set(addedSplitLink?.performanceUnitIds ?? []);
+  const filterUnits = <T extends { id: string; segment_ids?: number[] }>(
+    units: T[] | undefined,
+    appendIds: Set<string>,
+  ): { next: T[] | undefined; changed: boolean } => {
+    if (!units?.length) {
+      return { next: units, changed: false };
+    }
+    let changed = false;
+    const next = units.map((unit) => {
+      const current = unit.segment_ids ?? [];
+      let filtered = current.filter((id) => validIds.has(id));
+      if (
+        addedSplitLink &&
+        appendIds.has(unit.id) &&
+        validIds.has(addedSplitLink.newId) &&
+        !filtered.includes(addedSplitLink.newId)
+      ) {
+        filtered = [...filtered, addedSplitLink.newId];
+      }
+      if (filtered.length === current.length && filtered.every((id, idx) => id === current[idx])) {
+        return unit;
+      }
+      changed = true;
+      return { ...unit, segment_ids: filtered };
+    });
+    return { next: changed ? next : units, changed };
+  };
+
+  const transResult = filterUnits(evidence.translation_units, addTransIds);
+  const perfResult = filterUnits(evidence.performance_units, addPerfIds);
+  if (!transResult.changed && !perfResult.changed) {
+    return evidence;
+  }
+  return {
+    ...evidence,
+    translation_units: transResult.next,
+    performance_units: perfResult.next,
   };
 }
 
@@ -1120,9 +1183,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       .map((item) => (item.id === segmentId ? leftSeg : item))
       .concat(rightSeg)
       .sort((a, b) => a.start - b.start || a.id - b.id);
+    const evidence = syncEvidenceSegmentLinks(script.evidence, segments, {
+      newId,
+      translationUnitIds: rightSeg.translation_unit_ids,
+      performanceUnitIds: rightSeg.performance_unit_ids,
+    });
 
     set({
-      script: { ...script, segments },
+      script: { ...script, segments, evidence },
       selectedSegmentId: newId,
       selectedSegmentIds: [newId],
       pastScripts: pushPastScript(state.pastScripts, script),
@@ -1163,9 +1231,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const segments = sorted
       .filter((item) => item.id !== next.id)
       .map((item) => (item.id === curr.id ? merged : item));
+    const evidence = syncEvidenceSegmentLinks(script.evidence, segments);
 
     set({
-      script: { ...script, segments },
+      script: { ...script, segments, evidence },
       selectedSegmentId: curr.id,
       selectedSegmentIds: [curr.id],
       pastScripts: pushPastScript(state.pastScripts, script),
@@ -1278,9 +1347,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return false;
     }
     const segments = script.segments.filter((item) => item.id !== segmentId);
+    const evidence = syncEvidenceSegmentLinks(script.evidence, segments);
     const nextSelected = segments[idx]?.id ?? segments[idx - 1]?.id ?? null;
     set({
-      script: { ...script, segments },
+      script: { ...script, segments, evidence },
       selectedSegmentId: nextSelected,
       selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
       pastScripts: pushPastScript(state.pastScripts, script),
@@ -1304,11 +1374,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return 0;
     }
     const segments = script.segments.filter((item) => !idSet.has(item.id));
+    const evidence = syncEvidenceSegmentLinks(script.evidence, segments);
     const removedCount = script.segments.length - segments.length;
     const nextSelected =
       segments[firstRemovedIdx]?.id ?? segments[firstRemovedIdx - 1]?.id ?? segments[0]?.id ?? null;
     set({
-      script: { ...script, segments },
+      script: { ...script, segments, evidence },
       selectedSegmentId: nextSelected,
       selectedSegmentIds: nextSelected === null ? [] : [nextSelected],
       pastScripts: pushPastScript(state.pastScripts, script),
@@ -1625,6 +1696,51 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       };
     }),
 
+  deleteCharacter: (speakerKey) => {
+    const state = get();
+    const script = state.script;
+    const target = script?.characters[speakerKey];
+    if (!script || !target || speakerKey === "UNKNOWN") {
+      return false;
+    }
+    const displayName = target.display_name || speakerKey;
+    const affected = script.segments.filter((seg) => seg.speaker === speakerKey);
+    const characters: ProjectScript["characters"] = { ...script.characters };
+    delete characters[speakerKey];
+    let updatedScript: ProjectScript = { ...script, characters };
+    if (affected.length > 0) {
+      if (!characters.UNKNOWN) {
+        characters.UNKNOWN = {
+          display_name: "待确认说话人",
+          speaking_style: "",
+          color: "#9AA4B2",
+          gpt_weights: null,
+          sovits_weights: null,
+          emotion_refs: {},
+          avatar: null,
+        };
+      }
+      const patches: SegmentPatch[] = affected.map((seg) => ({
+        id: seg.id,
+        speaker: "UNKNOWN",
+        speaker_needs_review: true,
+      }));
+      updatedScript = applyPatchToSegments(updatedScript, patches).nextScript;
+    }
+    set({
+      isDirty: true,
+      script: updatedScript,
+      pastScripts: pushPastScript(state.pastScripts, script),
+      futureScripts: [],
+      lastUndoMergeKey: null,
+      lastSyncMessage:
+        affected.length > 0
+          ? `已删除角色「${displayName}」，${affected.length} 条台词已移交待确认说话人`
+          : `已删除角色「${displayName}」`,
+    });
+    return true;
+  },
+
   selectStageLayer: (layerId) => set({ selectedStageLayerId: layerId }),
 
   ensureStageInitialized: () => {
@@ -1871,7 +1987,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
     set({ isLoading: true, error: null });
     try {
-      const saved = await apiSaveProjectScript(script);
+      const syncedEvidence = syncEvidenceSegmentLinks(script.evidence, script.segments);
+      const payload =
+        syncedEvidence === script.evidence ? script : { ...script, evidence: syncedEvidence };
+      const saved = await apiSaveProjectScript(payload);
       if (get().script !== script) {
         set({ isLoading: false });
         return;
@@ -2051,6 +2170,103 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const message = err instanceof Error ? err.message : "合成失败";
       set({ isSynthesizing: false, error: message });
       return { simulated: false, message, issues: [message] };
+    }
+  },
+
+  clearDubbing: async (options) => {
+    const state = get();
+    const { script, backendStatus } = state;
+    if (!script || state.isSynthesizing || state.isExporting || state.isLoading) {
+      return null;
+    }
+
+    if (backendStatus === "offline") {
+      const idSet = options?.segmentIds ? new Set(options.segmentIds) : null;
+      const targetSpeaker = options?.speaker ?? null;
+      const nextCharacters = { ...script.characters };
+      const clearedSpeakers: string[] = [];
+      if (options?.clearFinetuneWeights) {
+        const speakerKeys = targetSpeaker ? [targetSpeaker] : Object.keys(nextCharacters);
+        for (const spk of speakerKeys) {
+          const ch = nextCharacters[spk];
+          if (
+            ch &&
+            (ch.gpt_weights || ch.sovits_weights || ch.gpt_v5_weights || ch.sovits_v5_weights)
+          ) {
+            nextCharacters[spk] = {
+              ...ch,
+              gpt_weights: null,
+              sovits_weights: null,
+              gpt_v5_weights: null,
+              sovits_v5_weights: null,
+            };
+            clearedSpeakers.push(spk);
+          }
+        }
+      }
+      const clearedSpeakerSet = new Set(clearedSpeakers);
+      const clearedIds: number[] = [];
+      const nextSegments = script.segments.map((seg) => {
+        const matched =
+          (idSet ? idSet.has(seg.id) : targetSpeaker ? seg.speaker === targetSpeaker : true) ||
+          (clearedSpeakerSet.has(seg.speaker) && !seg.keep_original);
+        if (!matched || (!seg.tts_wav && seg.status === "pending")) return seg;
+        clearedIds.push(seg.id);
+        return invalidateAudio(seg);
+      });
+      get().bumpAudioVersion(clearedIds);
+      set({
+        script: { ...script, characters: nextCharacters, segments: nextSegments },
+        pastScripts: pushPastScript(state.pastScripts, script),
+        futureScripts: [],
+        lastUndoMergeKey: null,
+        isDirty: true,
+        lastSyncMessage: `离线模式：已清除 ${clearedIds.length} 条配音状态`,
+      });
+      return null;
+    }
+
+    if (state.isDirty) {
+      await get().saveProjectScript();
+      const postSave = get();
+      if (postSave.script?.project_id !== script.project_id) return null;
+      if (postSave.error || postSave.isDirty) return null;
+    }
+
+    set({ isLoading: true, error: null });
+    try {
+      const res = await apiClearProjectDubbing(script.project_id, {
+        segment_ids: options?.segmentIds ?? null,
+        speaker: options?.speaker ?? null,
+        clear_finetune_weights: Boolean(options?.clearFinetuneWeights),
+        delete_files: true,
+      });
+      if (get().script?.project_id !== script.project_id) {
+        set({ isLoading: false });
+        return null;
+      }
+      get().bumpAudioVersion(res.cleared_segment_ids);
+      const parts = [`已清除 ${res.cleared_segment_ids.length} 条配音`];
+      if (res.cleared_speakers.length > 0) {
+        parts.push(`并解绑 ${res.cleared_speakers.length} 个角色的微调权重`);
+      }
+      set({
+        script: res.script,
+        isLoading: false,
+        isDirty: false,
+        pastScripts: [],
+        futureScripts: [],
+        lastUndoMergeKey: null,
+        backendStatus: "online",
+        lastSyncMessage: parts.join("，"),
+      });
+      return res;
+    } catch (err) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : "清除配音失败",
+      });
+      return null;
     }
   },
 

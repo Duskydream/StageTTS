@@ -36,6 +36,8 @@ from backend.schemas import (
     AgentAutoQaRequest,
     AgentChatRequest,
     AgentChatResponse,
+    ClearDubbingRequest,
+    ClearDubbingResponse,
     ExportDirOption,
     ExportDirsResponse,
     GpuStatusResponse,
@@ -1053,6 +1055,88 @@ def synthesize_project_segments(project_id: str, req: SynthesizeRequest) -> Synt
         "warn" if result.errors else "success",
     )
     return result
+
+
+@app.post("/api/projects/{project_id}/clear-dubbing", response_model=ClearDubbingResponse)
+def clear_project_dubbing(
+    project_id: str,
+    req: ClearDubbingRequest | None = None,
+) -> ClearDubbingResponse:
+    """清除指定范围或全片的已生成配音并重置为待合成状态（可选解绑微调权重）。"""
+    safe_id = _validate_project_id(project_id)
+    opts = req or ClearDubbingRequest()
+    with project_task_guard(safe_id):
+        script = load_project_script(safe_id)
+        tts_dir = (config.WORKSPACE_DIR / safe_id / "tts").resolve()
+
+        if opts.segment_ids is not None:
+            id_set = set(opts.segment_ids)
+            selected = [seg for seg in script.segments if seg.id in id_set]
+        elif opts.speaker is not None:
+            selected = [seg for seg in script.segments if seg.speaker == opts.speaker]
+        else:
+            selected = list(script.segments)
+
+        cleared_speakers: list[str] = []
+        if opts.clear_finetune_weights:
+            weight_fields = ("gpt_weights", "sovits_weights", "gpt_v5_weights", "sovits_v5_weights")
+            target_speakers = (
+                [opts.speaker]
+                if opts.speaker is not None
+                else (
+                    sorted({seg.speaker for seg in selected})
+                    if opts.segment_ids is not None
+                    else list(script.characters.keys())
+                )
+            )
+            for spk in target_speakers:
+                char_cfg = script.characters.get(spk)
+                if char_cfg is None:
+                    continue
+                if any(getattr(char_cfg, field) for field in weight_fields):
+                    for field in weight_fields:
+                        setattr(char_cfg, field, None)
+                    cleared_speakers.append(spk)
+            if cleared_speakers:
+                cleared_spk_set = set(cleared_speakers)
+                selected_ids = {seg.id for seg in selected}
+                for seg in script.segments:
+                    if seg.speaker in cleared_spk_set and not seg.keep_original and seg.id not in selected_ids:
+                        selected.append(seg)
+                        selected_ids.add(seg.id)
+
+        cleared_segment_ids: list[int] = []
+        deleted_files = 0
+        for seg in selected:
+            has_dub_state = (
+                bool(seg.tts_wav)
+                or seg.status != "pending"
+                or seg.actual_duration is not None
+                or seg.applied_speed_factor is not None
+                or seg.tts_source_rms_dbfs is not None
+            )
+            if not has_dub_state:
+                continue
+            if opts.delete_files and seg.tts_wav:
+                try:
+                    resolved = config.resolve_media_path(seg.tts_wav).resolve()
+                    if resolved.is_relative_to(tts_dir) and resolved.is_file():
+                        resolved.unlink()
+                        deleted_files += 1
+                except (ValueError, OSError):
+                    pass
+            seg.invalidate_audio()
+            seg.tts_source_rms_dbfs = None
+            cleared_segment_ids.append(seg.id)
+
+        save_project_script(script)
+        return ClearDubbingResponse(
+            project_id=safe_id,
+            cleared_segment_ids=cleared_segment_ids,
+            cleared_speakers=cleared_speakers,
+            deleted_files=deleted_files,
+            script=script,
+        )
 
 
 @app.post("/api/projects/{project_id}/agent/auto-qa", response_model=AgentChatResponse)

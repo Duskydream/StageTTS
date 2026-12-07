@@ -1,7 +1,8 @@
-import { Mic, MoveHorizontal, Volume2, X } from "lucide-react";
+import { Mic, MoveHorizontal, RotateCcw, Volume2, X } from "lucide-react";
 import type React from "react";
 import { useProjectStore } from "../../store/useProjectStore";
 import type { EmotionType, ProjectScript } from "../../types/script";
+import { confirmAction } from "../modals/ConfirmDialog";
 
 const EMOTION_OPTIONS: Array<{ id: EmotionType; label: string }> = [
   { id: "neutral", label: "平淡" },
@@ -21,6 +22,7 @@ export const BatchSelectionBar: React.FC<{
 }> = ({ script, selectedIds, editsDisabled }) => {
   const batchUpdateSegmentsLocal = useProjectStore((s) => s.batchUpdateSegmentsLocal);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
+  const clearDubbing = useProjectStore((s) => s.clearDubbing);
   const clearMultiSelection = useProjectStore((s) => s.clearMultiSelection);
 
   if (selectedIds.length <= 1) return null;
@@ -30,6 +32,9 @@ export const BatchSelectionBar: React.FC<{
   if (selectedSegments.length <= 1) return null;
   const synthesizableIds = selectedSegments
     .filter((seg) => !seg.keep_original)
+    .map((seg) => seg.id);
+  const clearableIds = selectedSegments
+    .filter((seg) => !seg.keep_original && (seg.status === "ready" || Boolean(seg.tts_wav)))
     .map((seg) => seg.id);
   const speakers = Object.keys(script.characters);
 
@@ -162,6 +167,24 @@ export const BatchSelectionBar: React.FC<{
       </div>
 
       <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={editsDisabled || clearableIds.length === 0}
+          onClick={async () => {
+            const ok = await confirmAction({
+              title: "清除所选配音？",
+              message: `清除所选 ${clearableIds.length} 条已生成的配音音频并重置为待合成状态？`,
+              confirmLabel: "清除配音",
+              tone: "danger",
+            });
+            if (ok) void clearDubbing({ segmentIds: clearableIds });
+          }}
+          title={clearableIds.length === 0 ? "所选片段暂无已生成的配音" : undefined}
+          className="flex h-6 items-center gap-1 rounded-[3px] border border-white/[0.08] bg-[#262626] px-2 text-[11px] text-secondary transition-colors hover:bg-[#332727] hover:text-status-error disabled:opacity-45"
+        >
+          <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+          <span>清除配音 ({clearableIds.length})</span>
+        </button>
         <button
           type="button"
           disabled={editsDisabled || synthesizableIds.length === 0}

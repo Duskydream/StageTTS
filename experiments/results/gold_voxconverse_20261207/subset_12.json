@@ -1,0 +1,520 @@
+{
+  "dataset": "VoxConverse v0.3 dev shard 0",
+  "rttm_dir": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev",
+  "audio_dir": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev",
+  "total_shard0": 44,
+  "eligible_30_360s": 28,
+  "buckets": {
+    "2-3": 10,
+    "4-6": 12,
+    "7+": 5
+  },
+  "all_recordings": [
+    {
+      "id": "asxwr",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\asxwr.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\asxwr.rttm",
+      "duration": 237.767,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "bauzd",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bauzd.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bauzd.rttm",
+      "duration": 500.28,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "bdopb",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bdopb.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bdopb.rttm",
+      "duration": 954.336,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    },
+    {
+      "id": "bspxd",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bspxd.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bspxd.rttm",
+      "duration": 336.36,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "bwzyf",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bwzyf.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bwzyf.rttm",
+      "duration": 80.17,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "bxpwa",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bxpwa.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bxpwa.rttm",
+      "duration": 426.144,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "cmfyw",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\cmfyw.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\cmfyw.rttm",
+      "duration": 483.888,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "crixb",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\crixb.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\crixb.rttm",
+      "duration": 300.264,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "dbugl",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\dbugl.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\dbugl.rttm",
+      "duration": 797.492,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 8
+    },
+    {
+      "id": "edixl",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\edixl.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\edixl.rttm",
+      "duration": 311.688,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "ehpau",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ehpau.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ehpau.rttm",
+      "duration": 155.376,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "esrit",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\esrit.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\esrit.rttm",
+      "duration": 215.136,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "evtyi",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\evtyi.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\evtyi.rttm",
+      "duration": 866.586,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "eziem",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\eziem.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\eziem.rttm",
+      "duration": 178.464,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 8
+    },
+    {
+      "id": "fsaal",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\fsaal.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\fsaal.rttm",
+      "duration": 198.36,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    },
+    {
+      "id": "fvyvb",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\fvyvb.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\fvyvb.rttm",
+      "duration": 787.67,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    },
+    {
+      "id": "hycgx",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\hycgx.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\hycgx.rttm",
+      "duration": 249.992,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "imbqf",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\imbqf.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\imbqf.rttm",
+      "duration": 351.72,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "ipqqq",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ipqqq.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ipqqq.rttm",
+      "duration": 337.189,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "jtagk",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\jtagk.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\jtagk.rttm",
+      "duration": 292.008,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "jyirt",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\jyirt.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\jyirt.rttm",
+      "duration": 85.056,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "kckqn",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\kckqn.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\kckqn.rttm",
+      "duration": 349.753,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "kefgo",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\kefgo.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\kefgo.rttm",
+      "duration": 379.69,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "mesob",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\mesob.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\mesob.rttm",
+      "duration": 157.776,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "ndkwv",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ndkwv.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ndkwv.rttm",
+      "duration": 759.38,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    },
+    {
+      "id": "nfqjx",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\nfqjx.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\nfqjx.rttm",
+      "duration": 765.312,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "nnqfq",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\nnqfq.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\nnqfq.rttm",
+      "duration": 145.344,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "ntchr",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ntchr.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ntchr.rttm",
+      "duration": 406.488,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "nxgad",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\nxgad.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\nxgad.rttm",
+      "duration": 169.92,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "onpra",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\onpra.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\onpra.rttm",
+      "duration": 287.608,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "ppgjx",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ppgjx.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ppgjx.rttm",
+      "duration": 522.768,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "qpylu",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\qpylu.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\qpylu.rttm",
+      "duration": 44.513,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "rcxzg",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\rcxzg.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\rcxzg.rttm",
+      "duration": 178.782,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "rxgun",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\rxgun.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\rxgun.rttm",
+      "duration": 220.082,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 8
+    },
+    {
+      "id": "tfvyr",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\tfvyr.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\tfvyr.rttm",
+      "duration": 27.977,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 1
+    },
+    {
+      "id": "tiams",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\tiams.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\tiams.rttm",
+      "duration": 151.171,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "udjij",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\udjij.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\udjij.rttm",
+      "duration": 562.872,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "vmaiq",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\vmaiq.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\vmaiq.rttm",
+      "duration": 739.512,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 17
+    },
+    {
+      "id": "willh",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\willh.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\willh.rttm",
+      "duration": 125.544,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "xiglo",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\xiglo.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xiglo.rttm",
+      "duration": 111.0,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "xmfzh",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\xmfzh.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xmfzh.rttm",
+      "duration": 181.394,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 10
+    },
+    {
+      "id": "ylnza",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ylnza.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ylnza.rttm",
+      "duration": 540.891,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 10
+    },
+    {
+      "id": "ysgbf",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ysgbf.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ysgbf.rttm",
+      "duration": 120.085,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 1
+    },
+    {
+      "id": "zidwg",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\zidwg.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\zidwg.rttm",
+      "duration": 173.27,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    }
+  ],
+  "subset_12": [
+    {
+      "id": "asxwr",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\asxwr.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\asxwr.rttm",
+      "duration": 237.767,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "bwzyf",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\bwzyf.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\bwzyf.rttm",
+      "duration": 80.17,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "ehpau",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ehpau.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ehpau.rttm",
+      "duration": 155.376,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "eziem",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\eziem.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\eziem.rttm",
+      "duration": 178.464,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 8
+    },
+    {
+      "id": "fsaal",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\fsaal.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\fsaal.rttm",
+      "duration": 198.36,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    },
+    {
+      "id": "ipqqq",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\ipqqq.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\ipqqq.rttm",
+      "duration": 337.189,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 6
+    },
+    {
+      "id": "mesob",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\mesob.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\mesob.rttm",
+      "duration": 157.776,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 4
+    },
+    {
+      "id": "nxgad",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\nxgad.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\nxgad.rttm",
+      "duration": 169.92,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 2
+    },
+    {
+      "id": "tiams",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\tiams.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\tiams.rttm",
+      "duration": 151.171,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 5
+    },
+    {
+      "id": "xiglo",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\xiglo.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xiglo.rttm",
+      "duration": 111.0,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 3
+    },
+    {
+      "id": "xmfzh",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\xmfzh.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\xmfzh.rttm",
+      "duration": 181.394,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 10
+    },
+    {
+      "id": "zidwg",
+      "wav": "F:\\Download\\StageTTS\\datasets\\voxconverse\\audio\\dev\\zidwg.wav",
+      "rttm": "F:\\Download\\StageTTS\\datasets\\voxconverse\\refs\\voxconverse-24bf60be297701cd7e4ef18550c6d390c1b87365\\dev\\zidwg.rttm",
+      "duration": 173.27,
+      "sr": 16000,
+      "channels": 1,
+      "gold_speakers": 7
+    }
+  ]
+}

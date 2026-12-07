@@ -7,6 +7,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Scissors,
   Trash2,
   ZoomIn,
@@ -173,6 +174,7 @@ export const TimelinePR: React.FC = () => {
   const setDubbingRange = useProjectStore((s) => s.setDubbingRange);
   const toggleTrackState = useProjectStore((s) => s.toggleTrackState);
   const synthesizeSegment = useProjectStore((s) => s.synthesizeSegment);
+  const clearDubbing = useProjectStore((s) => s.clearDubbing);
   const commitHistoryCheckpoint = useProjectStore((s) => s.commitHistoryCheckpoint);
   const updateSegmentLocal = useProjectStore((s) => s.updateSegmentLocal);
   const batchUpdateSegmentsLocal = useProjectStore((s) => s.batchUpdateSegmentsLocal);
@@ -620,6 +622,16 @@ export const TimelinePR: React.FC = () => {
     () =>
       script
         ? script.segments.filter((seg) => !seg.keep_original && seg.status !== "ready").length
+        : 0,
+    [script],
+  );
+
+  const readyDubCount = useMemo(
+    () =>
+      script
+        ? script.segments.filter(
+            (seg) => !seg.keep_original && (seg.status === "ready" || Boolean(seg.tts_wav)),
+          ).length
         : 0,
     [script],
   );
@@ -1237,6 +1249,25 @@ export const TimelinePR: React.FC = () => {
                   ? `合成待处理 (${pendingCount})`
                   : "重合成待处理"}
             </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={editsDisabled || readyDubCount === 0}
+            title="清除全片已生成的配音音频并重置为待合成状态"
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: "清除全片配音？",
+                message: `清除全片 ${readyDubCount} 条已生成的配音音频并重置为待合成状态？原片、译文与参考音均不受影响。`,
+                confirmLabel: "清除配音",
+                tone: "danger",
+              });
+              if (ok) void clearDubbing();
+            }}
+            className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] border border-white/[0.08] bg-[#262626] px-2 py-1 text-[11px] text-secondary transition-colors hover:bg-[#332727] hover:text-status-error disabled:opacity-40"
+          >
+            <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+            <span>清除配音</span>
           </button>
 
           <div className="flex shrink-0 items-center gap-1">

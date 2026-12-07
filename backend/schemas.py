@@ -778,7 +778,7 @@ class ProjectScript(BaseModel):
                     raise ValueError(f"Segment {segment.id}: dangling {name}")
         for unit in [*self.evidence.translation_units, *self.evidence.performance_units]:
             if not set(unit.segment_ids) <= segment_ids:
-                raise ValueError("Evidence links to a missing segment")
+                unit.segment_ids = [sid for sid in unit.segment_ids if sid in segment_ids]
         return self
 
 
@@ -962,6 +962,37 @@ class SynthesizeResponse(BaseModel):
     )
     errors: List[str] = Field(default_factory=list, json_schema_extra={"default": []})
     qa_summary: Optional[str] = Field(default=None, description="合成后 Agent 自动质检与调优摘要")
+    script: ProjectScript
+
+
+class ClearDubbingRequest(BaseModel):
+    """清除已生成配音音频及可选解绑角色微调权重的请求。"""
+
+    segment_ids: Optional[List[int]] = Field(
+        default=None,
+        description="待清除配音的片段 ID 列表；为空时按 speaker 或全片范围清除",
+    )
+    speaker: Optional[str] = Field(
+        default=None,
+        description="仅清除指定角色名下片段（与 segment_ids 均为空时清除全片）",
+    )
+    clear_finetune_weights: bool = Field(
+        default=False,
+        description="同时清空目标角色绑定的 GPT-SoVITS v2/v5 微调权重路径",
+    )
+    delete_files: bool = Field(
+        default=True,
+        description="同时删除 workspace/{project_id}/tts/ 下对应的配音 WAV 文件",
+    )
+
+
+class ClearDubbingResponse(BaseModel):
+    """清除配音状态返回结果。"""
+
+    project_id: str
+    cleared_segment_ids: List[int] = Field(default_factory=list, json_schema_extra={"default": []})
+    cleared_speakers: List[str] = Field(default_factory=list, json_schema_extra={"default": []})
+    deleted_files: int = 0
     script: ProjectScript
 
 

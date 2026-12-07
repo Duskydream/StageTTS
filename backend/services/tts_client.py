@@ -209,6 +209,27 @@ def _resolve_ref_for_segment(
     )
 
 
+def _supports_aux_ref_audio(engine: str) -> bool:
+    """GPT-SoVITS only supports multi-ref aux_ref_audio_paths on v1/v2/v2Pro/v2ProPlus.
+
+    V3/V4/V5 flow-matching models store raw_audio in prompt_cache; passing aux_ref_audio_paths
+    overwrites prompt_cache['raw_audio'] with the last auxiliary clip while keeping the primary
+    ref's prompt_semantic, causing CFMV5 mel mismatch and garbled static audio.
+    """
+    if not config.is_gpt_sovits_engine(engine) or engine == "gpt_sovits_v5":
+        return False
+    _, _, config_path = config.gpt_sovits_runtime(engine)
+    if config_path:
+        try:
+            settings = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
+            version = str((settings.get("custom") or {}).get("version") or "").strip().lower()
+            if version.startswith(("v3", "v4", "v5")):
+                return False
+        except (OSError, yaml.YAMLError, AttributeError, TypeError):
+            pass
+    return True
+
+
 def _default_weights(engine: str = "gpt_sovits") -> dict[str, str | None]:
     _, _, config_path = config.gpt_sovits_runtime(engine)
     weights = {}
@@ -765,7 +786,7 @@ def _synthesize_single_line(
         "repetition_penalty": 1.35,
         **sampling,
     }
-    if is_gpt and aux_ref_paths:
+    if _supports_aux_ref_audio(engine) and aux_ref_paths:
         primary_resolved = ref_path.resolve()
         aux_list = [str(p) for p in aux_ref_paths if p.resolve() != primary_resolved and p.is_file()]
         if aux_list:
@@ -1015,7 +1036,7 @@ def synthesize_segments_grouped(
                                         ref_path,
                                         acoustics=acoustics,
                                     )
-                                    if is_gpt
+                                    if _supports_aux_ref_audio(engine)
                                     else []
                                 )
                             aux_paths = aux_cache[aux_key]

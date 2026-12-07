@@ -490,5 +490,77 @@ class SpeakerMarginTest(unittest.TestCase):
         self.assertEqual(report["cosine_mean"], 1.0)
 
 
+class ClearDubbingApiTest(unittest.TestCase):
+    def test_clear_dubbing_project_and_speaker_scopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(config, "WORKSPACE_DIR", root):
+                proj = root / "cdub"
+                (proj / "tts").mkdir(parents=True)
+                wav_a = proj / "tts" / "seg_0000.wav"
+                wav_b = proj / "tts" / "seg_0001.wav"
+                _write_blocks(wav_a, [(0.05, 1.0, 0.3)], 1.2, rate=32000)
+                _write_blocks(wav_b, [(0.05, 1.0, 0.3)], 1.2, rate=32000)
+                script = ProjectScript(
+                    project_id="cdub",
+                    media=MediaInfo(duration=4.0),
+                    characters={
+                        "A": CharacterConfig(
+                            display_name="角色A",
+                            gpt_weights="GPT_weights_v2Pro/a.ckpt",
+                            sovits_weights="SoVITS_weights_v2Pro/a.pth",
+                        ),
+                        "B": CharacterConfig(
+                            display_name="角色B",
+                            gpt_v5_weights="GPT_weights_v5/b.ckpt",
+                            sovits_v5_weights="SoVITS_weights_v5/b.pth",
+                        ),
+                    },
+                    segments=[
+                        Segment(
+                            id=0, start=0.0, end=1.5, speaker="A", status="ready",
+                            tts_wav="/workspace/cdub/tts/seg_0000.wav", actual_duration=1.2,
+                            applied_speed_factor=1.0, tts_source_rms_dbfs=-18.0,
+                        ),
+                        Segment(
+                            id=1, start=1.6, end=3.0, speaker="B", status="ready",
+                            tts_wav="/workspace/cdub/tts/seg_0001.wav", actual_duration=1.2,
+                            applied_speed_factor=1.0, tts_source_rms_dbfs=-18.0,
+                        ),
+                    ],
+                )
+                (proj / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
+
+                with TestClient(app) as client:
+                    # 1. Speaker-scoped clear without unbinding weights
+                    res1 = client.post("/api/projects/cdub/clear-dubbing", json={"speaker": "A"})
+                    self.assertEqual(res1.status_code, 200, res1.text)
+                    d1 = res1.json()
+                    self.assertEqual(d1["cleared_segment_ids"], [0])
+                    self.assertEqual(d1["cleared_speakers"], [])
+                    self.assertEqual(d1["deleted_files"], 1)
+                    self.assertFalse(wav_a.exists())
+                    self.assertTrue(wav_b.exists())
+                    self.assertEqual(d1["script"]["segments"][0]["status"], "pending")
+                    self.assertIsNone(d1["script"]["segments"][0]["tts_wav"])
+                    self.assertEqual(d1["script"]["characters"]["A"]["gpt_weights"], "GPT_weights_v2Pro/a.ckpt")
+
+                    # 2. Project-wide clear + unbind finetune weights
+                    res2 = client.post(
+                        "/api/projects/cdub/clear-dubbing",
+                        json={"clear_finetune_weights": True},
+                    )
+                    self.assertEqual(res2.status_code, 200, res2.text)
+                    d2 = res2.json()
+                    self.assertEqual(d2["cleared_segment_ids"], [1])
+                    self.assertEqual(set(d2["cleared_speakers"]), {"A", "B"})
+                    self.assertEqual(d2["deleted_files"], 1)
+                    self.assertFalse(wav_b.exists())
+                    self.assertIsNone(d2["script"]["characters"]["A"]["gpt_weights"])
+                    self.assertIsNone(d2["script"]["characters"]["A"]["sovits_weights"])
+                    self.assertIsNone(d2["script"]["characters"]["B"]["gpt_v5_weights"])
+                    self.assertIsNone(d2["script"]["characters"]["B"]["sovits_v5_weights"])
+
+
 if __name__ == "__main__":
     unittest.main()

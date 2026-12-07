@@ -54,6 +54,7 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const updateBgmVolume = useProjectStore((s) => s.updateBgmVolume);
   const updateStemVolume = useProjectStore((s) => s.updateStemVolume);
   const updateAutoDucking = useProjectStore((s) => s.updateAutoDucking);
+  const clearDubbing = useProjectStore((s) => s.clearDubbing);
 
   const pipelineConfig = useWorkflowStore((s) => s.pipelineConfig);
   const isPipelineRunning = useWorkflowStore((s) => s.isPipelineRunning);
@@ -62,6 +63,7 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
 
   const [reclustering, setReclustering] = useState(false);
   const [switchingTts, setSwitchingTts] = useState(false);
+  const [clearingDub, setClearingDub] = useState(false);
   const [matchingLoudness, setMatchingLoudness] = useState(false);
   const [nodeNote, setNodeNote] = useState<string | null>(null);
 
@@ -515,6 +517,16 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
     const pending = script
       ? script.segments.filter((seg) => !seg.keep_original && seg.status !== "ready").length
       : 0;
+    const readyCount = script
+      ? script.segments.filter(
+          (seg) => !seg.keep_original && (seg.status === "ready" || Boolean(seg.tts_wav)),
+        ).length
+      : 0;
+    const finetunedSpeakers = script
+      ? Object.entries(script.characters).filter(([, ch]) =>
+          Boolean(ch.gpt_weights || ch.sovits_weights || ch.gpt_v5_weights || ch.sovits_v5_weights),
+        )
+      : [];
     const isCosyVoice = ttsSettings?.engine === "cosyvoice3";
     const isV5 = ttsSettings?.engine === "gpt_sovits_v5";
     const engineLabel =
@@ -589,6 +601,65 @@ const NodeInlineOptions: React.FC<{ nodeId: string }> = ({ nodeId }) => {
             </span>
           </div>
         </div>
+        {script && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={disabled || clearingDub || readyCount === 0}
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: "清除全片配音？",
+                  message: `清除全片 ${readyCount} 条已生成的配音音频并重置为待合成状态？`,
+                  confirmLabel: "清除配音",
+                  tone: "danger",
+                });
+                if (!ok) return;
+                setClearingDub(true);
+                setNodeNote(null);
+                try {
+                  const res = await clearDubbing();
+                  if (res) setNodeNote(`已清除 ${res.cleared_segment_ids.length} 条配音`);
+                } finally {
+                  setClearingDub(false);
+                }
+              }}
+              className="flex-1 rounded-[3px] border border-white/[0.08] bg-[#222222] px-1.5 py-0.5 text-[10px] text-secondary hover:bg-[#302424] hover:text-status-error disabled:opacity-40"
+            >
+              {clearingDub ? "清除中…" : "清除配音"}
+            </button>
+            {finetunedSpeakers.length > 0 && (
+              <button
+                type="button"
+                disabled={disabled || clearingDub}
+                title="解绑全部角色的微调权重并清空现有配音，恢复默认零样本参考音合成"
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: "重置微调并重配？",
+                    message: `将解绑 ${finetunedSpeakers.length} 个角色的微调权重（回退到参考音零样本合成）并清空全片已有配音。原微调模型文件保留在磁盘。`,
+                    confirmLabel: "重置微调",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
+                  setClearingDub(true);
+                  setNodeNote(null);
+                  try {
+                    const res = await clearDubbing({ clearFinetuneWeights: true });
+                    if (res) {
+                      setNodeNote(
+                        `已解绑 ${res.cleared_speakers.length} 角色权重、清除 ${res.cleared_segment_ids.length} 条配音`,
+                      );
+                    }
+                  } finally {
+                    setClearingDub(false);
+                  }
+                }}
+                className="flex-1 rounded-[3px] border border-white/[0.08] bg-[#222222] px-1.5 py-0.5 text-[10px] text-status-warning hover:bg-[#302424] hover:text-status-error disabled:opacity-40"
+              >
+                重置微调 ({finetunedSpeakers.length})
+              </button>
+            )}
+          </div>
+        )}
         {nodeNote && <p className="text-[10px] leading-snug text-secondary">{nodeNote}</p>}
       </div>
     );

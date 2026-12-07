@@ -482,6 +482,35 @@ export function synthesizeSegments(
   );
 }
 
+export interface ClearDubbingRequest {
+  segment_ids?: number[] | null;
+  speaker?: string | null;
+  clear_finetune_weights?: boolean;
+  delete_files?: boolean;
+}
+
+export interface ClearDubbingResponse {
+  project_id: string;
+  cleared_segment_ids: number[];
+  cleared_speakers: string[];
+  deleted_files: number;
+  script: ProjectScript;
+}
+
+export function clearProjectDubbing(
+  projectId: string,
+  options: ClearDubbingRequest = {},
+): Promise<ClearDubbingResponse> {
+  return requestJson<ClearDubbingResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/clear-dubbing`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    },
+  );
+}
+
 export function runAutoQa(
   projectId: string,
   options?: { maxRounds?: number; autoSynthesize?: boolean },

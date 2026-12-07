@@ -58,6 +58,7 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
             patch.object(config, "TTS_AUTO_MANAGE", True),
             patch.object(config, "GPT_SOVITS_ROOT", gsv_root),
             patch.object(config, "GPT_SOVITS_PYTHON", str(gsv_py)),
+            patch.object(config, "GPT_SOVITS_V5_ROOT", self.root / "gsv_v5"),
             patch.object(config, "TTS_API_URL", "http://127.0.0.1:9880"),
             patch.object(config, "COSYVOICE3_ROOT", cv_root),
             patch.object(config, "COSYVOICE3_MODEL_DIR", cv_model),
@@ -248,6 +249,55 @@ class TtsSettingsAndRoutingTest(unittest.TestCase):
                  "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/s2Gv5dev.pth"),
             ],
         )
+
+    def test_v5_skips_aux_ref_audio_paths_while_v2pro_keeps_them(self) -> None:
+        script, wav_bytes = self._synthesis_fixture()
+        happy_ref = config.WORKSPACE_DIR / "cv_proj" / "references" / "ref_happy.wav"
+        _write_pcm_wav(happy_ref, seconds=3.5, sr=32000)
+        script.characters["S01"].emotion_refs["happy"] = EmotionRef(
+            wav="/workspace/cv_proj/references/ref_happy.wav",
+            text="Happy sample line.",
+            lang="en",
+        )
+        self.addCleanup(tts_client.reset_active_weights_cache)
+
+        # V5 must NOT pass aux_ref_audio_paths (it overwrites raw_audio in prompt_cache).
+        v5_client = MagicMock()
+        v5_client.__enter__.return_value = v5_client
+        v5_client.get.return_value = MagicMock(status_code=200)
+        v5_client.post.return_value = MagicMock(status_code=200, content=wav_bytes)
+        with (
+            patch.object(config, "GPT_SOVITS_V5_API_URL", "http://127.0.0.1:9882"),
+            patch.object(tts_client, "_active_tts_engine", return_value="gpt_sovits_v5"),
+            patch.object(tts_client, "ensure_tts_running"),
+            patch.object(tts_client.httpx, "Client", return_value=v5_client),
+        ):
+            synth_ids, errors = tts_client.synthesize_segments_grouped(script)
+        self.assertEqual((synth_ids, errors), ([0], []))
+        v5_payload = v5_client.post.call_args.kwargs["json"]
+        self.assertNotIn("aux_ref_audio_paths", v5_payload)
+
+        # Reset segment for v2Pro comparison: v2Pro retains aux_ref_audio_paths.
+        script.segments[0].status = "pending"
+        script.segments[0].tts_wav = None
+        script.characters["S01"].gpt_weights = None
+        script.characters["S01"].sovits_weights = None
+        v2_cfg = self.root / "v2pro.yaml"
+        v2_cfg.write_text("custom:\n  version: v2Pro\n", encoding="utf-8")
+        v2_client = MagicMock()
+        v2_client.__enter__.return_value = v2_client
+        v2_client.get.return_value = MagicMock(status_code=200)
+        v2_client.post.return_value = MagicMock(status_code=200, content=wav_bytes)
+        with (
+            patch.object(config, "GPT_SOVITS_CONFIG", str(v2_cfg)),
+            patch.object(tts_client, "_active_tts_engine", return_value="gpt_sovits"),
+            patch.object(tts_client, "ensure_tts_running"),
+            patch.object(tts_client.httpx, "Client", return_value=v2_client),
+        ):
+            synth_ids2, errors2 = tts_client.synthesize_segments_grouped(script)
+        self.assertEqual((synth_ids2, errors2), ([0], []))
+        v2_payload = v2_client.post.call_args.kwargs["json"]
+        self.assertIn("aux_ref_audio_paths", v2_payload)
 
 
 if __name__ == "__main__":

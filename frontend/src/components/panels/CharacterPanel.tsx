@@ -389,6 +389,7 @@ function SpeakerEditor({
   const updateCharacter = useProjectStore((s) => s.updateCharacter);
   const setScript = useProjectStore((s) => s.setScript);
   const mergeCharacters = useProjectStore((s) => s.mergeCharacters);
+  const clearDubbing = useProjectStore((s) => s.clearDubbing);
   const batchUpdateSegments = useProjectStore((s) => s.batchUpdateSegmentsLocal);
   const confirmAllPendingReviews = useProjectStore((s) => s.confirmAllPendingReviews);
   const focusSegment = useProjectStore((s) => s.focusSegment);
@@ -401,6 +402,7 @@ function SpeakerEditor({
   const [allowUnreviewed, setAllowUnreviewed] = useState(false);
   const [presetName, setPresetName] = useState("");
   const [startingFinetune, setStartingFinetune] = useState(false);
+  const [clearingDub, setClearingDub] = useState(false);
   const [finetuneMsg, setFinetuneMsg] = useState("");
   const [finetuneStatus, setFinetuneStatus] = useState<FinetuneJobStatus | null>(null);
   const [presetRefreshKey, setPresetRefreshKey] = useState(0);
@@ -536,6 +538,15 @@ function SpeakerEditor({
     (ref) => ref?.wav && ref.text?.trim() && ref.lang?.trim(),
   ).length;
   const pendingReviewCount = segments.filter((seg) => isSegmentConfirmableReview(seg)).length;
+  const hasCustomWeights = Boolean(
+    character.gpt_weights ||
+      character.sovits_weights ||
+      character.gpt_v5_weights ||
+      character.sovits_v5_weights,
+  );
+  const readySpeakerCount = segments.filter(
+    (seg) => !seg.keep_original && (seg.status === "ready" || Boolean(seg.tts_wav)),
+  ).length;
 
   return (
     <div className="space-y-2 text-[11px]">
@@ -766,6 +777,62 @@ function SpeakerEditor({
         {clipStats.belowMinimum && (
           <div className="text-[10px] text-muted">微调至少需 2 句且累计 ≥ 6s 无重叠干声</div>
         )}
+        {(hasCustomWeights || readySpeakerCount > 0) && (
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {hasCustomWeights && (
+              <button
+                type="button"
+                disabled={busy || clearingDub}
+                onClick={async () => {
+                  const displayName = character.display_name || speaker;
+                  const ok = await confirmAction({
+                    title: "清空角色微调权重？",
+                    message: `将解绑「${displayName}」绑定的 GPT-SoVITS 微调权重（恢复使用参考音合成）并清除其名下已生成配音。`,
+                    confirmLabel: "清空权重",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
+                  setClearingDub(true);
+                  try {
+                    await clearDubbing({ speaker, clearFinetuneWeights: true });
+                    setFinetuneMsg("已解绑微调权重并清空本角色配音");
+                  } finally {
+                    setClearingDub(false);
+                  }
+                }}
+                className="rounded bg-[#2C2C2C] px-2 py-1 text-[10px] text-status-warning hover:bg-[#3A2828] hover:text-status-error disabled:opacity-40"
+              >
+                {clearingDub ? "处理中…" : "清空微调权重"}
+              </button>
+            )}
+            {readySpeakerCount > 0 && (
+              <button
+                type="button"
+                disabled={busy || clearingDub}
+                onClick={async () => {
+                  const displayName = character.display_name || speaker;
+                  const ok = await confirmAction({
+                    title: "清除本角色配音？",
+                    message: `清除「${displayName}」名下 ${readySpeakerCount} 条已生成的配音音频并重置为待合成状态？`,
+                    confirmLabel: "清除配音",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
+                  setClearingDub(true);
+                  try {
+                    await clearDubbing({ speaker });
+                    setFinetuneMsg(`已清除 ${readySpeakerCount} 条配音`);
+                  } finally {
+                    setClearingDub(false);
+                  }
+                }}
+                className="rounded bg-[#2C2C2C] px-2 py-1 text-[10px] text-secondary hover:bg-[#3A2828] hover:text-status-error disabled:opacity-40"
+              >
+                清除本角色配音 ({readySpeakerCount})
+              </button>
+            )}
+          </div>
+        )}
         {finetuneMsg && <div className="text-[10px] text-secondary">{finetuneMsg}</div>}
         {finetuneStatus && finetuneStatus.stage !== "idle" && (
           <div className="space-y-1 rounded bg-[#181818] p-2 text-[10px]">
@@ -906,6 +973,7 @@ export function CharacterPanel({ script }: { script: ProjectScript }) {
   const [verifyMsg, setVerifyMsg] = useState("");
   const [verifyResult, setVerifyResult] = useState<SpeakerVerifyResponse | null>(null);
   const addCharacter = useProjectStore((s) => s.addCharacter);
+  const deleteCharacter = useProjectStore((s) => s.deleteCharacter);
   const setScript = useProjectStore((s) => s.setScript);
   const mergeCharacters = useProjectStore((s) => s.mergeCharacters);
   const batchUpdateSegments = useProjectStore((s) => s.batchUpdateSegmentsLocal);
@@ -1126,18 +1194,45 @@ export function CharacterPanel({ script }: { script: ProjectScript }) {
 
       {speaker && (
         <>
-          <select
-            className={field}
-            aria-label="选择要编辑的角色"
-            value={speaker}
-            onChange={(e) => setSpeakerKey(e.target.value)}
-          >
-            {Object.entries(script.characters).map(([id, character]) => (
-              <option key={id} value={id}>
-                {character.display_name || id}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1">
+            <select
+              className={field}
+              aria-label="选择要编辑的角色"
+              value={speaker}
+              onChange={(e) => setSpeakerKey(e.target.value)}
+            >
+              {Object.entries(script.characters).map(([id, character]) => (
+                <option key={id} value={id}>
+                  {character.display_name || id}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              title={speaker === "UNKNOWN" ? "保留默认待确认说话人，不可删除" : "删除当前角色"}
+              aria-label="删除当前角色"
+              disabled={panelBusy || speaker === "UNKNOWN"}
+              onClick={async () => {
+                const segCount = script.segments.filter((seg) => seg.speaker === speaker).length;
+                const displayName = script.characters[speaker]?.display_name || speaker;
+                const ok = await confirmAction({
+                  title: "删除角色？",
+                  message:
+                    segCount === 0
+                      ? `确定删除空角色「${displayName}」吗？（可通过 Ctrl+Z 撤销）`
+                      : `角色「${displayName}」名下仍有 ${segCount} 条台词。删除后这些台词将移交至「待确认说话人」（如需并入其他角色，请使用下方「合并角色」；可通过 Ctrl+Z 撤销）。`,
+                  confirmLabel: "删除角色",
+                  tone: "danger",
+                });
+                if (ok && deleteCharacter(speaker)) {
+                  setSpeakerKey("");
+                }
+              }}
+              className="shrink-0 rounded bg-[#2C2C2C] p-1.5 text-status-error hover:bg-[#3A2828] disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+            </button>
+          </div>
           <SpeakerEditor key={speaker} script={script} speaker={speaker} busy={panelBusy} />
         </>
       )}
