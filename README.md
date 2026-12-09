@@ -1,3 +1,5 @@
+![StageTTS 主架构图：script.json 连接声学解析与双模生产](assets/main_architecture.png)
+
 # StageTTS — 本地可控的多角色视频配音与虚拟演播平台
 
 > **《人工智能专业导论》课程落地项目 · 单卡 8GB 消费级显存全流程音视频生产工作台**  
@@ -221,8 +223,6 @@ StageTTS **严禁 LLM 裸写 Shell 或直接拼接 FFmpeg 命令**，全部修�
 ---
 
 ## 4. 核心工程架构：8GB 显存串行接力、环境隔离与数据契约
-
-![StageTTS 主架构图：script.json 连接声学解析与双模生产](assets/main_architecture.png)
 
 ### 4.1 单卡 8GB 显存全局互斥锁接力（`backend/services/task_runner.py`）
 在一张 8GB VRAM 显卡上同时跑下四轨分离、大模型 ASR/Diarization 与 3 套 TTS 引擎，StageTTS 采用严格的三段式 **GPU 互斥锁 + 子进程物理隔离接力**：
