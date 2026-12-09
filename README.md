@@ -3,6 +3,8 @@
 > **《人工智能专业导论》课程落地项目 · 单卡 8GB 消费级显存全流程音视频生产工作台**  
 > StageTTS 将「**音轨四轨分离 → 双引擎语音识别与说话人聚类 → 声学精细切分 → 源声证据留存 → 双层导演制口语译制 → 三引擎 TTS 配音与角色微调 → 自主质检 Agent 闭环 → 电影级混音字幕导出与 Live2D 虚拟演播室**」打通为一条全本地可控的生产级流水线，全链路以 [`workspace/{project_id}/script.json`](ARCHITECTURE.md) 作为唯一真相源（Single Source of Truth）。
 
+> **在线预览演示文稿**：[https://duskydream.github.io/StageTTS/](https://duskydream.github.io/StageTTS/)
+
 ---
 
 ## 目录索引（可兼作项目介绍视频分镜大纲）
